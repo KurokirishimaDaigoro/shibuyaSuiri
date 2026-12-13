@@ -1,0 +1,268 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { World } from './world.js';
+import { U } from './shaders.js';
+import { buildCity, FONT } from './city.js';
+import { buildStreets } from './streets.js';
+import { Env, Mirror, bakeLightMap, LightPicker } from './env.js';
+import { Traffic, Driver } from './cars.js';
+import { Crowd } from './peds.js';
+import { Player } from './player.js';
+import { HUD } from './hud.js';
+import { Mission, FX } from './mission.js';
+import { Sound } from './sound.js';
+
+const $ = (s) => document.querySelector(s);
+const setLoad = (p, t) => { $('#lbar').style.width = (p * 100).toFixed(0) + '%'; if (t) $('#lmsg').textContent = t; };
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+async function load() {
+  setLoad(.02, '地図データを読み込み中…');
+  const res = await fetch('shibuya.json'); const total = +res.headers.get('Content-Length') || 1200000;
+  const rd = res.body.getReader(); const chunks = []; let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.length; setLoad(.02 + .28 * Math.min(1, got / total), `地図データを読み込み中… ${(got / 1e6).toFixed(1)} MB`); }
+  const buf = new Uint8Array(got); let o = 0; for (const c of chunks) { buf.set(c, o); o += c.length; }
+  const data = JSON.parse(new TextDecoder().decode(buf));
+  try { await Promise.race([Promise.all([document.fonts.load(`900 40px "Dela Gothic One"`, 'カラオケ'), document.fonts.load(`700 20px "M PLUS 1p"`, '渋谷')]), new Promise(r => setTimeout(r, 2500))]); } catch (e) { }
+  return data;
+}
+
+const TOUCH = matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+async function main() {
+  const data = await load();
+  if (TOUCH) document.body.classList.add('touch');
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+  const PRMAX = TOUCH ? 1 : 1.5; let pr = Math.min(devicePixelRatio, PRMAX); renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight);
+  $('#app').appendChild(renderer.domElement);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x05050a);
+  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, .1, 2200); camera.layers.enable(1); camera.layers.enable(2);
+
+  setLoad(.34, '街を生成中…'); await tick();
+  const world = new World(data); U.uR.value = world.R;
+  const lights = [];
+  const MR = TOUCH ? .45 : .62; const mirror = new Mirror(Math.floor(innerWidth * pr * MR), Math.floor(innerHeight * pr * MR));
+  setLoad(.45, '道路と信号を配置中…'); await tick();
+  const streets = buildStreets(world, scene, lights, mirror);
+  setLoad(.6, `建物 ${world.buildings.length.toLocaleString()} 棟を建設中…`); await tick();
+  const city = buildCity(world, scene, lights);
+  setLoad(.75, 'ネオンを灯しています…'); await tick();
+  U.uLightMap.value = bakeLightMap(lights, world.R);
+  const picker = new LightPicker(lights);
+  const env = new Env(scene, TOUCH ? 11000 : 22000);
+  setLoad(.85, '車と人を配置中…'); await tick();
+  const traffic = new Traffic(world, scene, TOUCH ? 220 : 340);
+  const crowd = new Crowd(world, scene, TOUCH ? 280 : 460, TOUCH ? 100 : 140);
+  const player = new Player(scene);
+  // 開始地点：ハチ公前からスクランブル交差点を望む
+  player.x = 12; player.z = 40; player.h = Math.PI;
+  for (let t = 0; t < 40 && world.buildingAt(player.x, player.z); t++) player.z += 2;
+  const driver = new Driver(world); const hud = new HUD(world); const fx = new FX(scene); const mission = new Mission(scene, traffic, fx);
+  const sound = new Sound();
+
+  // 標準マテリアル用の近傍ライト（看板・街灯の色を人物や車に落とす）
+  const pool = []; for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(0xffffff, 0, 14, 1.6); scene.add(l); pool.push(l); }
+  // 自車のヘッドライト
+  const heads = [0, 1].map(() => { const s = new THREE.SpotLight(0xfff1dd, 0, 70, .5, .55, 1.2); scene.add(s); scene.add(s.target); return s; });
+  const tail = new THREE.PointLight(0xff1a0a, 0, 8, 1.5); scene.add(tail);
+  const rim = new THREE.PointLight(0x8fb8ff, 3, 7, 1.5); scene.add(rim); // 主人公の輪郭光
+
+  // 車内（一人称）
+  const cockpit = new THREE.Group(); scene.add(cockpit); cockpit.visible = false;
+  {
+    const dark = new THREE.MeshBasicMaterial({ color: 0x050506 }), trim = new THREE.MeshBasicMaterial({ color: 0x101013 }), seat = new THREE.MeshBasicMaterial({ color: 0x0a090a });
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(1.62, .22, .55), dark); dash.position.set(0, .86, .74); cockpit.add(dash);
+    const dtop = new THREE.Mesh(new THREE.BoxGeometry(1.6, .04, .3), trim); dtop.position.set(0, .985, .66); dtop.rotation.x = .12; cockpit.add(dtop);
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(.18, .022, 8, 28), trim); wheel.position.set(-.37, .86, .44); wheel.rotation.x = -.42; cockpit.add(wheel); cockpit.userData.wheel = wheel;
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(.34, .035, .02), trim); wheel.add(spoke); const hub = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .03, 12).rotateX(Math.PI / 2), trim); wheel.add(hub);
+    const meter = new THREE.Mesh(new THREE.PlaneGeometry(.3, .08), new THREE.MeshBasicMaterial({ color: new THREE.Color(.15, .9, 1.2) })); meter.position.set(-.37, .99, .6); meter.rotation.x = -1.2; cockpit.add(meter);
+    const nav = new THREE.Mesh(new THREE.PlaneGeometry(.2, .12), new THREE.MeshBasicMaterial({ color: new THREE.Color(.6, .25, .9) })); nav.position.set(0, .93, .5); nav.rotation.x = -.35; cockpit.add(nav);
+    for (const sx of [1, -1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.05, .62, .07), dark); p.position.set(sx * .74, 1.22, .62); p.rotation.x = -.7; cockpit.add(p); }
+    const roofL = new THREE.Mesh(new THREE.BoxGeometry(1.5, .04, .9), seat); roofL.position.set(0, 1.4, .1); cockpit.add(roofL);
+    const mirrorM = new THREE.Mesh(new THREE.BoxGeometry(.22, .06, .03), trim); mirrorM.position.set(0, 1.33, .5); cockpit.add(mirrorM);
+    const wipers = []; for (const x of [-.6, .05]) { const w = new THREE.Group(); w.position.set(x, 1.0, .98); const b = new THREE.Mesh(new THREE.BoxGeometry(.6, .012, .012), dark); b.position.x = .3; w.add(b); cockpit.add(w); wipers.push(w); }
+    cockpit.userData.wipers = wipers;
+    cockpit.traverse(o => { if (o.isMesh) { o.layers.set(3); } });
+  }
+  camera.layers.enable(3);
+
+  // ポストエフェクト
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), .55, .45, 1.0); composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  const grade = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFlash: { value: 0 }, uRain: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uFlash, uRain; varying vec2 vUv;
+      float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+      void main(){ vec2 d=vUv-.5; float r=dot(d,d);
+        vec3 c; c.r=texture2D(tDiffuse,vUv+d*r*.012).r; c.g=texture2D(tDiffuse,vUv).g; c.b=texture2D(tDiffuse,vUv-d*r*.012).b;
+        c*=1.-r*.9; c+=(h(vUv*vec2(1920.,1080.)+fract(uT)*100.)-.5)*.035;
+        c=mix(c,vec3(1.,.95,.7),uFlash);
+        gl_FragColor=vec4(c,1.); }`,
+  });
+  composer.addPass(grade);
+
+  // 入力
+  const keys = {}; let drag = null; let yaw = Math.PI * 0 + 0.0, pitch = .28, dist = 4.6, lastDrag = -9, fp = false, showMap = false, help = true;
+  yaw = player.h + Math.PI;
+  addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase(); keys[k] = true; if (e.code === 'Space') keys[' '] = true;
+    if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+    if (k === 'e') toggleCar(); if (k === 'v' && driver.car) fp = !fp; if (k === 'm') { showMap = !showMap; $('#mapov').hidden = !showMap; }
+    if (k === 't') { env.timeScale = env.timeScale > 10 ? 10 : 600; toast(env.timeScale > 10 ? '時間を早送り（×60）' : '時間の流れを通常に'); }
+    if (k === 'r') { env.setWeather((env.weatherMode + 1) % 4); toast('天気：' + ['自動', '雨上がり', '小雨', '本降り'][env.weatherMode]); }
+    if (k === 'h') { help = !help; $('#help').classList.toggle('min', !help); }
+    sound.start();
+  });
+  addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; if (e.code === 'Space') keys[' '] = false; });
+  const cv = renderer.domElement;
+  cv.addEventListener('pointerdown', (e) => { if (drag) return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; try { cv.setPointerCapture(e.pointerId); } catch (_) { } sound.start(); });
+  cv.addEventListener('pointermove', (e) => { if (!drag || e.pointerId !== drag.id) return; const k = e.pointerType === 'touch' ? 1.5 : 1; yaw -= (e.clientX - drag.x) * .0055 * k; pitch = Math.max(-.15, Math.min(1.25, pitch + (e.clientY - drag.y) * .004 * k)); drag.x = e.clientX; drag.y = e.clientY; lastDrag = clock.elapsedTime; });
+  const endDrag = (e) => { if (drag && e.pointerId === drag.id) drag = null; }; cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+  cv.addEventListener('wheel', (e) => { dist = Math.max(2.5, Math.min(14, dist * (1 + Math.sign(e.deltaY) * .1))); }, { passive: true });
+  let toastT; const toast = (s) => { const t = $('#toast'); t.textContent = s; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800); };
+
+  // ---- タッチ操作 ----
+  const stick = { x: 0, y: 0, id: null, cx: 0, cy: 0 };
+  if (TOUCH) {
+    const zone = $('#szone'), base = $('#stick'), knob = $('#knob'); const RAD = 56;
+    const home = () => { base.style.left = (Math.max(90, innerWidth * .13)) + 'px'; base.style.top = (innerHeight - Math.max(100, innerHeight * .24)) + 'px'; };
+    home(); addEventListener('resize', home);
+    const move = (e) => { let dx = e.clientX - stick.cx, dy = e.clientY - stick.cy; const l = Math.hypot(dx, dy); if (l > RAD) { dx *= RAD / l; dy *= RAD / l; } knob.style.transform = `translate(${dx}px,${dy}px)`; stick.x = dx / RAD; stick.y = -dy / RAD; knob.classList.toggle('run', Math.hypot(stick.x, stick.y) > .92 && !driver.car); };
+    zone.addEventListener('pointerdown', (e) => { if (stick.id !== null) return; e.preventDefault(); stick.id = e.pointerId; try { zone.setPointerCapture(e.pointerId); } catch (_) { } stick.cx = e.clientX; stick.cy = e.clientY; base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; base.classList.add('on'); move(e); sound.start(); });
+    zone.addEventListener('pointermove', (e) => { if (e.pointerId === stick.id) move(e); });
+    const up = (e) => { if (e.pointerId !== stick.id) return; stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; knob.classList.remove('run'); base.classList.remove('on'); home(); };
+    zone.addEventListener('pointerup', up); zone.addEventListener('pointercancel', up);
+    const btn = (id, down, upF) => { const b = $(id); b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (_) { } b.classList.add('down'); sound.start(); down && down(); }); const u = () => { b.classList.remove('down'); upF && upF(); }; b.addEventListener('pointerup', u); b.addEventListener('pointercancel', u); };
+    btn('#bAct', () => toggleCar());
+    btn('#bJump', () => { keys[' '] = true; }, () => { keys[' '] = false; });
+    btn('#bView', () => { if (driver.car) fp = !fp; else dist = dist > 6 ? 3.2 : dist > 4 ? 8 : 4.6; });
+    const tap = (id, f) => $(id).addEventListener('click', (e) => { e.preventDefault(); sound.start(); f(); });
+    tap('#bMap', () => { showMap = !showMap; $('#mapov').hidden = !showMap; if (showMap) hud.drawBigMap({ x: driver.car ? driver.car.x : player.x, z: driver.car ? driver.car.z : player.z, heading: driver.car ? driver.car.h : player.h, target: mission.car && mission.state === 'active' ? { x: mission.car.rx, z: mission.car.rz } : null }); });
+    $('#mapov').addEventListener('click', () => { showMap = false; $('#mapov').hidden = true; });
+    tap('#bTime', () => { env.timeScale = env.timeScale > 10 ? 10 : 600; toast(env.timeScale > 10 ? '時間を早送り（×60）' : '時間の流れを通常に'); });
+    tap('#bWx', () => { env.setWeather((env.weatherMode + 1) % 4); toast('天気：' + ['自動', '雨上がり', '小雨', '本降り'][env.weatherMode]); });
+    tap('#bFs', () => { const d = document.documentElement; try { if (document.fullscreenElement) document.exitFullscreen(); else { const r = (d.requestFullscreen || d.webkitRequestFullscreen)?.call(d); if (r && r.catch) r.catch(() => toast('この画面では全画面にできません')); else if (!r && !d.webkitRequestFullscreen) toast('この画面では全画面にできません'); } } catch (e) { toast('この画面では全画面にできません'); } });
+    tap('#bHelp', () => { $('#tguide').hidden = false; });
+    $('#tgo').addEventListener('click', () => { $('#tguide').hidden = true; sound.start(); });
+    $('#tguide').hidden = false;
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  function toggleCar() {
+    if (driver.car) {
+      const c = driver.exit(); const rx = -Math.cos(c.h), rz = Math.sin(c.h);
+      for (const sd of [1, -1]) { const x = c.x + rx * sd * (c.wid / 2 + .8), z = c.z + rz * sd * (c.wid / 2 + .8); if (!world.buildingAt(x, z)) { player.x = x; player.z = z; break; } }
+      player.h = c.h; player.root.visible = true; fp = false; dist = 4.6; sound.engine(0, 0); return;
+    }
+    const c = nearCar(); if (!c) return;
+    if (mission.car === c && mission.state === 'active') return;
+    driver.enter(c); player.root.visible = false; dist = 7.5; yaw = c.h + Math.PI; toast(c.type === 'bus' ? 'バスに乗った' : c.type === 'taxi' ? 'タクシーに乗った' : c.type === 'truck' ? 'トラックに乗った' : '車に乗った');
+  }
+  const nearCar = () => { let best = null, bd = 1e9; for (const c of traffic.cars) { const d = Math.hypot(c.rx - player.x, c.rz - player.z) - c.len / 2; if (d < 2.2 && d < bd) { bd = d; best = c; } } return best; };
+
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+    mirror.setSize(Math.floor(innerWidth * pr * MR), Math.floor(innerHeight * pr * MR)); bloom.setSize(innerWidth / 2, innerHeight / 2);
+  });
+
+  const clock = new THREE.Clock(); let shake = 0; let fpsAcc = 0, fpsN = 0, fpsT = 0, sigT = 0; const camT = new THREE.Vector3(), vel = new THREE.Vector3(), prevCam = new THREE.Vector3();
+  window.__G = { stick, TOUCH, player, driver, traffic, crowd, env, mission, world, camera, keys, toggleCar, setYaw: (y, p, d) => { yaw = y; if (p != null) pitch = p; if (d != null) dist = d; }, setFP: (v) => fp = v, map: (v) => { showMap = v; $('#mapov').hidden = !v; }, stats: () => renderer.info.render };
+
+  $('#loading').classList.add('done'); setTimeout(() => $('#loading').remove(), 900);
+
+  function frame() {
+    requestAnimationFrame(frame);
+    const rawDt = Math.min(.05, clock.getDelta()); const slow = fx.update(rawDt); const dt = rawDt * slow;
+    U.uTime.value += dt;
+    const t = U.uTime.value;
+    const inp = { f: keys.w || keys.arrowup, b: keys.s || keys.arrowdown, l: keys.a || keys.arrowleft, r: keys.d || keys.arrowright, run: keys.shift, jump: keys[' '], hb: keys[' '], ax: stick.x, ay: stick.y };
+    const car = driver.car;
+    if (car) driver.update(dt, inp, traffic, (v) => { shake = Math.min(1, v / 15); sound.crash(v); });
+    else player.update(dt, inp, yaw, world, traffic.cars);
+    const fxp = car ? car.x : player.x, fzp = car ? car.z : player.z, heading = car ? car.h : player.h;
+    const night = U.uDay.value < .55;
+    traffic.update(dt, sigT, { x: fxp, z: fzp }, car ? [] : [{ x: player.x, z: player.z, r: 1.2, len: 1 }], night);
+    crowd.update(dt, sigT, { x: fxp, z: fzp }, env.rain, car ? [{ x: car.x + Math.sin(car.h) * 3, z: car.z + Math.cos(car.h) * 3, r: 5.5, v: car.v }] : []);
+    sigT += dt; if ((sigT * 4 | 0) !== ((sigT - dt) * 4 | 0)) streets.updateSignals(sigT);
+    const target = mission.update(dt, fxp, fzp, !!car);
+    // カメラ
+    if (car && !fp) {
+      if (clock.elapsedTime - lastDrag > 1.4) { let d = car.h + Math.PI - yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw += d * Math.min(1, dt * 2.5); pitch += (.2 - pitch) * Math.min(1, dt * 1.5); }
+      camT.set(car.x, 1.6, car.z);
+    } else if (!car) camT.set(player.x, 1.55 + player.y, player.z);
+    let cd = car ? dist + Math.min(4, car.v * .08) : dist;
+    if (car && fp) {
+      const hx = Math.sin(car.h), hz = Math.cos(car.h), rx = -hz, rz = hx; // 右ハンドル
+      camera.position.set(car.x + hx * (-.05) + rx * .37, car.type === 'bus' ? 2.3 : car.type === 'truck' ? 2.2 : car.type === 'kei' ? 1.3 : 1.17, car.z + hz * (-.05) + rz * .37);
+      const ly = car.h + (clock.elapsedTime - lastDrag < 1.4 ? (yaw - (car.h + Math.PI)) : 0);
+      camera.lookAt(camera.position.x + Math.sin(car.h) * 10, camera.position.y - .6, camera.position.z + Math.cos(car.h) * 10);
+      cockpit.visible = car.type !== 'bus' && car.type !== 'truck'; cockpit.position.set(car.x, car.type === 'kei' ? .1 : 0, car.z); cockpit.rotation.set(0, car.h, 0);
+      cockpit.userData.wheel.rotation.z = -driver.steer * 4;
+      cockpit.userData.wipers.forEach((w) => { w.rotation.set(-.62, 0, (Math.sin(t * 2.6) * .5 + .5) * 1.45 * (env.rain > .1 ? 1 : 0), 'YXZ'); });
+    } else {
+      cockpit.visible = false;
+      // 建物にめり込まないよう距離を詰める
+      const dx = Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
+      let lim = cd; for (let s = .5; s < cd; s += .4) { const b = world.buildingAt(camT.x + dx * s, camT.z + dz * s, camT.y + dy * s); if (b) { lim = Math.max(1.2, s - .5); break; } }
+      const cy = Math.max(.35, camT.y + dy * lim);
+      camera.position.set(camT.x + dx * lim, cy, camT.z + dz * lim);
+      camera.lookAt(camT.x, camT.y + (car ? .2 : .15), camT.z);
+    }
+    if (shake > 0) { camera.position.x += (Math.random() - .5) * shake * .4; camera.position.y += (Math.random() - .5) * shake * .3; shake = Math.max(0, shake - dt * 3); }
+    vel.subVectors(camera.position, prevCam).divideScalar(Math.max(1e-3, dt)); prevCam.copy(camera.position);
+    env.update(dt, camera.position, car ? vel : new THREE.Vector3());
+
+    // ライト：近くの車の灯火
+    const dyn = [];
+    if (car && night) for (const sx of [1, -1]) { const hx = Math.sin(car.h), hz = Math.cos(car.h); dyn.push({ x: car.x + hx * car.len / 2 - hz * sx * .6, y: .75, z: car.z + hz * car.len / 2 + hx * sx * .6, r: 9, g: 8.2, b: 7, rad: 55, dx: hx, dy: -.06, dz: hz, cut: .86 }); }
+    if (night) {
+      const near = traffic.cars.filter(c => c !== car && !c.hidden).map(c => [Math.hypot(c.rx - camera.position.x, c.rz - camera.position.z), c]).filter(a => a[0] < 110).sort((a, b) => a[0] - b[0]).slice(0, 9);
+      for (const [, c] of near) { const hx = Math.sin(c.rh), hz = Math.cos(c.rh); dyn.push({ x: c.rx + hx * c.len / 2, y: .7, z: c.rz + hz * c.len / 2, r: 6, g: 5.5, b: 4.8, rad: 32, dx: hx, dy: -.08, dz: hz, cut: .8 }); dyn.push({ x: c.rx - hx * (c.len / 2 + .5), y: .7, z: c.rz - hz * (c.len / 2 + .5), r: 2.5 + c.brake * 4, g: .1, b: .05, rad: 6, cut: -2 }); }
+    }
+    const nearL = picker.update(camera.position.x * .5 + fxp * .5, camera.position.z * .5 + fzp * .5, dyn);
+    for (let i = 0; i < pool.length; i++) { const l = pool[i]; const a = nearL[i]; if (!a) { l.intensity = 0; continue; } const L = a[1]; l.position.set(L.x, Math.max(1.5, L.y), L.z); l.color.setRGB(L.r, L.g, L.b); l.intensity = L.i * 14 * U.uNeon.value; l.distance = L.rad; }
+    for (let i = 0; i < 2; i++) {
+      const s = heads[i]; if (!car) { s.intensity = 0; continue; } const hx = Math.sin(car.h), hz = Math.cos(car.h), sx = i ? 1 : -1;
+      s.position.set(car.x + hx * car.len / 2 - hz * sx * .6, .8, car.z + hz * car.len / 2 + hx * sx * .6); s.target.position.set(s.position.x + hx * 20, 0, s.position.z + hz * 20); s.intensity = night ? 160 : 0;
+    }
+    rim.position.set(player.x - Math.sin(yaw) * -1.2, 2.6, player.z - Math.cos(yaw) * -1.2); rim.intensity = car ? 0 : 4 * U.uNeon.value;
+    if (car) { tail.position.set(car.x - Math.sin(car.h) * (car.len / 2 + .4), .8, car.z - Math.cos(car.h) * (car.len / 2 + .4)); tail.intensity = night ? (car.brake ? 9 : 3) : 0; } else tail.intensity = 0;
+    world.lampGlow.color.setScalar(.08 + Math.max(0, (U.uNeon.value - .25) / .75) * .92);
+    city.beacon.color.setRGB(Math.sin(t * 2.5) > .3 ? 6 : .3, .15, .08);
+
+    // 反射 → 本描画
+    mirror.render(renderer, scene, camera);
+    grade.uniforms.uT.value = t; grade.uniforms.uFlash.value = Math.max(0, (fx.slow - 1.15)) * 2.4;
+    composer.render(rawDt);
+
+    // HUD
+    const kmh = car ? Math.abs(driver.v) * 3.6 : player.speed * 3.6;
+    hud.update(rawDt, { x: fxp, z: fzp, heading, camYaw: car && fp ? car.h + Math.PI : yaw, clock: env.clock, weather: env.weatherName, kmh, inCar: !!car, camera, target: target ? { x: target.rx, z: target.rz } : null });
+    if (showMap && ((t * 4) | 0) !== (((t - dt) * 4) | 0)) hud.drawBigMap({ x: fxp, z: fzp, heading, target: target ? { x: target.rx, z: target.rz } : null });
+    const nc = !car && nearCar(); const pe = $('#prompt');
+    if (car) { pe.innerHTML = '<b>E</b> 降りる　<b>V</b> ' + (fp ? '三人称' : '車内視点'); pe.classList.add('show'); }
+    else if (nc && !(mission.car === nc && mission.state === 'active')) { pe.innerHTML = '<b>E</b> 乗る' + (nc.type === 'taxi' ? '（タクシー）' : nc.type === 'bus' ? '（バス）' : ''); pe.classList.add('show'); }
+    else pe.classList.remove('show');
+    if (TOUCH) {
+      const ba = $('#bAct'), ready = !!car || !!(nc && !(mission.car === nc && mission.state === 'active'));
+      const lab = car ? '降りる' : '乗る'; if (ba.textContent !== lab) ba.textContent = lab; ba.classList.toggle('ready', ready && !car); ba.style.opacity = ready ? '' : '.4';
+      const bj = $('#bJump'), lj = car ? 'ブレーキ' : 'ジャンプ'; if (bj.textContent !== lj) bj.textContent = lj;
+      const bv = $('#bView'), lv = car ? (fp ? '三人称' : '車内') : '距離'; if (bv.textContent !== lv) bv.textContent = lv;
+    }
+    sound.update(env.rain, car ? Math.abs(driver.v) : 0, !!car, inp.f && !!car);
+    // 解像度の自動調整
+    fpsAcc += rawDt; fpsN++; fpsT += rawDt;
+    if (fpsT > 2.5) { const fps = fpsN / fpsAcc; fpsAcc = fpsN = fpsT = 0; const want = fps < 38 ? Math.max(.6, pr - .2) : fps > 57 ? Math.min(Math.min(devicePixelRatio, PRMAX), pr + .1) : pr; if (Math.abs(want - pr) > .01) { pr = want; renderer.setPixelRatio(pr); composer.setPixelRatio(pr); mirror.setSize(Math.floor(innerWidth * pr * MR), Math.floor(innerHeight * pr * MR)); } $('#fps').textContent = Math.round(fps) + ' fps'; }
+  }
+  frame();
+}
+
+main().catch(e => { console.error(e); $('#lmsg').textContent = '読み込みに失敗しました：' + e.message; });

@@ -1,0 +1,115 @@
+// HUD：ミニマップ、速度・時刻・天気、地名、操作案内、全体地図、浮かぶ地名ラベル
+import * as THREE from 'three';
+import { MAJOR } from './world.js';
+
+const $ = (s) => document.querySelector(s);
+const ALIAS = { '渋谷センター街': 'センター街', '松涛文化村ストリート': '文化村通り', '青山通り(金王坂)': '青山通り（金王坂）', 'Tamagawa-dori': '玉川通り' };
+// 道路名がない場所の地名（位置は地図から推定）
+const ZONES = [
+  { n: 'スクランブル交差点', x: 0, z: 0, r: 34, big: 1 },
+  { n: 'ハチ公前広場', x: 22, z: 52, r: 26 },
+  { n: '渋谷駅', x: 95, z: 120, r: 45 },
+  { n: '宮下通り', x: 150, z: -250, r: 90 },
+];
+const LABELS = ['スクランブル交差点', 'センター街', '宮下通り', '公園通り', '道玄坂', '文化村通り', '明治通り', '井ノ頭通り', 'スペイン坂', '宮益坂', '玉川通り', 'ハチ公前広場', '渋谷駅', 'キャットストリート', '青山通り', '渋谷中央通り'];
+
+export class HUD {
+  constructor(world) {
+    this.W = world; this.mini = $('#mini'); this.mg = this.mini.getContext('2d');
+    this.buildMapImage();
+    this.areaEl = $('#area'); this.area = ''; this.areaT = 0;
+    // 地名ラベルの位置
+    const byName = new Map();
+    for (const E of world.edges) { if (!E.name || E.elev) continue; const n = ALIAS[E.name] || E.name; let a = byName.get(n); if (!a) byName.set(n, a = []); a.push(E); }
+    this.byName = byName; this.labels = [];
+    const box = $('#labels');
+    for (const n of LABELS) {
+      let x, z, y = 7;
+      const zn = ZONES.find(q => q.n === n);
+      if (zn) { x = zn.x; z = zn.z; y = zn.big ? 13 : 8; }
+      else { const es = byName.get(n); if (!es) continue; let cx = 0, cz = 0, k = 0; for (const E of es) for (let i = 0; i < E.pts.length; i += 2) { cx += E.pts[i]; cz += E.pts[i + 1]; k++; } cx /= k; cz /= k; let bd = 1e9; for (const E of es) for (let i = 0; i < E.pts.length; i += 2) { const d = Math.hypot(E.pts[i] - cx, E.pts[i + 1] - cz); if (d < bd) { bd = d; x = E.pts[i]; z = E.pts[i + 1]; } } }
+      const el = document.createElement('div'); el.className = 'lbl' + (zn && zn.big ? ' big' : ''); el.textContent = n; box.appendChild(el);
+      this.labels.push({ n, x, y, z, el });
+    }
+    this.v = new THREE.Vector3(); this.t = 0;
+  }
+  buildMapImage() {
+    const S = 1800, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'); const R = this.W.R; const k = S / (2 * R);
+    g.fillStyle = '#0b0b12'; g.fillRect(0, 0, S, S);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    const road = (E, w, c) => { g.strokeStyle = c; g.lineWidth = w * k; g.beginPath(); const p = E.pts; g.moveTo((p[0] + R) * k, (p[1] + R) * k); for (let i = 2; i < p.length; i += 2) g.lineTo((p[i] + R) * k, (p[i + 1] + R) * k); g.stroke(); };
+    for (const E of this.W.edges) if (!E.elev && !E.drive) road(E, Math.max(2, E.w), '#262634');
+    for (const E of this.W.edges) if (E.drive && !MAJOR.has(E.cls)) road(E, E.w + 2, '#3a3a4c');
+    for (const E of this.W.edges) if (E.drive && MAJOR.has(E.cls)) road(E, E.w + 3, '#5b4a6e');
+    for (const E of this.W.edges) if (E.elev) road(E, E.w, 'rgba(255,140,60,.35)');
+    g.fillStyle = '#1b1b26'; g.strokeStyle = '#2b2b3a'; g.lineWidth = 1;
+    for (const b of this.W.buildings) { g.beginPath(); const p = b.p; g.moveTo((p[0] + R) * k, (p[1] + R) * k); for (let i = 2; i < p.length; i += 2) g.lineTo((p[i] + R) * k, (p[i + 1] + R) * k); g.closePath(); g.fill(); g.stroke(); }
+    // スクランブル
+    g.strokeStyle = '#ff2d8a'; g.lineWidth = 3; g.beginPath(); g.arc(R * k, R * k, 22 * k, 0, 7); g.stroke();
+    this.mapImg = cv; this.mapK = k;
+  }
+  // 現在地の地名
+  areaAt(x, z) {
+    for (const q of ZONES) if (Math.hypot(x - q.x, z - q.z) < q.r) return q.n;
+    let best = '', bd = 22; const o = {};
+    for (const [n, es] of this.byName) {
+      if (/号線|出口|^\(|B\dF|JR|地下|東京メトロ|東急|首都高/.test(n)) continue;
+      for (const E of es) { const p = E.pts; for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], ex = p[i + 2] - ax, ez = p[i + 3] - az; const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); const d = Math.hypot(x - ax - ex * t, z - az - ez * t) - E.w / 2; if (d < bd) { bd = d; best = n; } } }
+    }
+    return best;
+  }
+  update(dt, st) {
+    this.t += dt;
+    // 地名
+    this.areaT -= dt;
+    if (this.areaT <= 0) {
+      this.areaT = .5; const a = this.areaAt(st.x, st.z);
+      if (a && a !== this.area) { this.area = a; this.areaEl.innerHTML = ''; const s = document.createElement('span'); s.textContent = a; this.areaEl.appendChild(s); this.areaEl.classList.remove('show'); void this.areaEl.offsetWidth; this.areaEl.classList.add('show'); }
+    }
+    $('#clock').textContent = st.clock; $('#weather').textContent = st.weather;
+    $('#spd').textContent = Math.round(st.kmh); $('#spdu').textContent = st.inCar ? 'km/h' : 'km/h　徒歩';
+    this.drawMini(st);
+    // 浮かぶラベル
+    const cam = st.camera; const v = this.v; const chk = (this.fr = (this.fr || 0) + 1) % 8 === 0;
+    for (const L of this.labels) {
+      const d = Math.hypot(L.x - cam.position.x, L.z - cam.position.z);
+      if (d > 260 || d < 8) { L.el.style.opacity = 0; continue; }
+      if (chk) { // 建物に隠れているか（2Dで線をたどる）
+        L.hid = false; const n = Math.ceil(d / 4);
+        for (let i = 2; i < n - 1; i++) { const t = i / n; const x = cam.position.x + (L.x - cam.position.x) * t, z = cam.position.z + (L.z - cam.position.z) * t, y = cam.position.y + (L.y - cam.position.y) * t; if (this.W.buildingAt(x, z, y)) { L.hid = true; break; } }
+      }
+      if (L.hid) { L.el.style.opacity = 0; continue; }
+      v.set(L.x, L.y, L.z).project(cam);
+      if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) { L.el.style.opacity = 0; continue; }
+      const sx = (v.x * .5 + .5) * innerWidth, sy = (-v.y * .5 + .5) * innerHeight;
+      L.el.style.transform = `translate(-50%,-100%) translate(${sx}px,${sy}px) scale(${Math.max(.55, Math.min(1.25, 90 / d))})`;
+      // タッチ画面では上部のHUD帯（ミニマップ・ボタン）にかかるラベルを消す
+      const top = document.body.classList.contains('touch') ? 150 : 0;
+      L.el.style.opacity = Math.min(1, (260 - d) / 60) * Math.min(1, (d - 8) / 10) * Math.max(0, Math.min(1, (sy - top) / 40));
+    }
+  }
+  drawMini(st) {
+    const g = this.mg, c = this.mini, S = c.width; const R = this.W.R, k = this.mapK; const zoom = st.inCar ? 1.05 + Math.min(1, st.kmh / 100) * .5 : .8; // m→px
+    g.save(); g.clearRect(0, 0, S, S); g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 2, 0, 7); g.clip();
+    g.fillStyle = '#07070c'; g.fillRect(0, 0, S, S);
+    g.translate(S / 2, S / 2); g.rotate(st.camYaw); g.scale(1 / zoom, 1 / zoom);
+    g.drawImage(this.mapImg, -(st.x + R) * k, -(st.z + R) * k);
+    // 目標
+    if (st.target) { const tx = (st.target.x - st.x) * k, tz = (st.target.z - st.z) * k; const r = S / 2 * zoom - 10; const d = Math.hypot(tx, tz); const f = d > r ? r / d : 1; g.fillStyle = '#ffd400'; g.shadowColor = '#ffd400'; g.shadowBlur = 12; g.beginPath(); g.arc(tx * f, tz * f, (7 + Math.sin(this.t * 8) * 2) * zoom, 0, 7); g.fill(); g.shadowBlur = 0; }
+    g.restore();
+    // 自分
+    g.save(); g.translate(S / 2, S / 2); g.rotate(-st.heading + st.camYaw + Math.PI);
+    g.fillStyle = '#29e6ff'; g.shadowColor = '#29e6ff'; g.shadowBlur = 10; g.beginPath(); g.moveTo(0, -9); g.lineTo(6.5, 7); g.lineTo(0, 3.5); g.lineTo(-6.5, 7); g.closePath(); g.fill(); g.restore();
+    // 方位
+    g.save(); g.translate(S / 2, S / 2); g.rotate(st.camYaw); g.fillStyle = '#ff2d8a'; g.font = '700 13px "M PLUS 1p",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', 0, -S / 2 + 13); g.restore();
+  }
+  drawBigMap(st) {
+    const cv = $('#bigmap'); const s = Math.min(innerWidth, innerHeight) * .86; cv.width = cv.height = Math.floor(s * Math.min(2, devicePixelRatio)); cv.style.width = cv.style.height = s + 'px';
+    const g = cv.getContext('2d'); const S = cv.width; const R = this.W.R;
+    g.drawImage(this.mapImg, 0, 0, S, S); const k = S / (2 * R);
+    g.font = `700 ${Math.round(S / 70)}px "M PLUS 1p",sans-serif`; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.85)';
+    for (const L of this.labels) { g.fillText(L.n, (L.x + R) * k, (L.z + R) * k); }
+    if (st.target) { g.fillStyle = '#ffd400'; g.beginPath(); g.arc((st.target.x + R) * k, (st.target.z + R) * k, S / 120, 0, 7); g.fill(); }
+    g.save(); g.translate((st.x + R) * k, (st.z + R) * k); g.rotate(-st.heading + Math.PI); g.fillStyle = '#29e6ff'; g.beginPath(); g.moveTo(0, -S / 80); g.lineTo(S / 120, S / 100); g.lineTo(-S / 120, S / 100); g.closePath(); g.fill(); g.restore();
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "shibuya-suiri",
+  "version": "1.0.0",
+  "description": "夜の雨の渋谷を舞台にした three.js の3Dオープンワールド（OpenStreetMapデータ使用）",
+  "scripts": {
+    "build": "sh build.sh",
+    "serve": "npm run build && cd dist && python3 -m http.server 8123"
+  },
+  "keywords": [],
+  "author": "",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.170.0"
+  },
+  "private": true
+}

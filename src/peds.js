@@ -1,0 +1,120 @@
+// 歩行者：インスタンス描画、歩道を歩く群衆＋スクランブル交差点を渡る人々
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { pedMaterial } from './shaders.js';
+import { rng, MAJOR } from './world.js';
+
+const left = (dx, dz) => [dz, -dx];
+function part(g, p, joint = 0, jy = 0) { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const n = g.attributes.position.count; const a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([p, joint, jy], i * 3); g.setAttribute('aJ', new THREE.Float32BufferAttribute(a, 3)); return g; }
+export function pedGeometry() {
+  const B = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const ps = [
+    part(B(.15, .78, .17, .1, .47, 0), 2, 1, .86), part(B(.15, .78, .17, -.1, .47, 0), 2, 2, .86),
+    part(B(.16, .09, .28, .1, .05, .04), 3, 1, .86), part(B(.16, .09, .28, -.1, .05, .04), 3, 2, .86),
+    part(new THREE.CylinderGeometry(.2, .19, .62, 8).scale(1.1, 1, .7).translate(0, 1.16, 0), 1),
+    part(B(.1, .6, .12, .27, 1.12, 0), 1, 3, 1.4), part(B(.1, .6, .12, -.27, 1.12, 0), 1, 4, 1.4),
+    part(new THREE.SphereGeometry(.115, 10, 8).scale(1, 1.12, 1).translate(0, 1.6, 0), 0),
+    part(new THREE.SphereGeometry(.125, 10, 6, 0, 6.3, 0, 1.6).translate(0, 1.63, -.01), 4),
+    // 傘（右手で持つ）
+    part(new THREE.ConeGeometry(.58, .28, 10, 1).translate(-.12, 2.12, .05), 5),
+    part(new THREE.CylinderGeometry(.012, .012, .9, 4).translate(-.12, 1.6, .05), 6),
+    part(B(.08, .3, .26, .25, 1.0, -.05), 7),
+  ];
+  return mergeGeometries(ps);
+}
+
+const COATS = [[.05, .05, .06], [.08, .08, .1], [.25, .22, .2], [.4, .36, .3], [.12, .14, .22], [.5, .5, .5], [.6, .58, .55], [.3, .08, .1], [.1, .2, .15], [.7, .65, .55], [.02, .02, .02], [.35, .3, .45]];
+const UMB = [[.92, .94, .96], [.92, .94, .96], [.92, .94, .96], [.03, .03, .04], [.05, .07, .15], [.5, .05, .08], [.6, .5, .35], [.12, .3, .3], [.7, .3, .5]];
+
+export class Crowd {
+  constructor(world, scene, n = 420, nScr = 130) {
+    this.W = world; this.R = rng(99); this.o = {};
+    this.walkEdges = world.edges.filter(e => !e.elev && (e.drive || e.cls === 'footway' || e.cls === 'pedestrian') && e.len > 4);
+    this.weights = this.walkEdges.map(e => { const p = e.pts; const d = Math.hypot(p[0], p[1]); return e.len * (e.cls === 'pedestrian' || e.cls === 'footway' ? 2 : MAJOR.has(e.cls) ? 1.5 : 1) * (1 + 6 * Math.exp(-d / 200)); });
+    this.wsum = this.weights.reduce((a, b) => a + b, 0);
+    const N = n + nScr; this.N = N;
+    const g = pedGeometry(); this.aP = new Float32Array(N * 4); const c1 = new Float32Array(N * 3), c2 = new Float32Array(N * 3);
+    g.setAttribute('aP', new THREE.InstancedBufferAttribute(this.aP, 4).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aC1', new THREE.InstancedBufferAttribute(c1, 3)); g.setAttribute('aC2', new THREE.InstancedBufferAttribute(c2, 3));
+    this.mesh = new THREE.InstancedMesh(g, pedMaterial(), N); this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(this.mesh);
+    this.peds = [];
+    for (let i = 0; i < N; i++) {
+      const p = { i, x: 0, z: 0, h: 0, ph: this.R() * 6, sp: 1.1 + this.R() * .6, um: this.R(), scr: i >= n, wait: 0, dodge: 0, dx: 0, dz: 0 };
+      c1.set(COATS[Math.floor(this.R() * COATS.length)], i * 3); c2.set(UMB[Math.floor(this.R() * UMB.length)], i * 3);
+      this.peds.push(p);
+      if (p.scr) this.initScr(p); else this.spawn(p, 0, 0, 0, 600);
+    }
+    this.ob = new THREE.Object3D();
+  }
+  pick() { let r = this.R() * this.wsum; for (let i = 0; i < this.weights.length; i++) { r -= this.weights[i]; if (r <= 0) return this.walkEdges[i]; } return this.walkEdges[0]; }
+  offsetFor(E, side) { return E.drive ? side * (E.w / 2 + 1.2 + this.R() * 1.3) : side * (this.R() - .5) * Math.min(E.w * .8, 3); }
+  spawn(p, px, pz, rmin, rmax) {
+    for (let t = 0; t < 50; t++) {
+      const E = this.pick(); const s = this.R() * E.len; this.W.edgePoint(E, s, this.o);
+      const d = Math.hypot(this.o.x - px, this.o.z - pz); if (d < rmin || d > rmax) continue;
+      p.e = E; p.dir = this.R() < .5 ? 1 : -1; p.s = p.dir > 0 ? s : E.len - s; p.side = this.R() < .5 ? 1 : -1; p.off = this.offsetFor(E, p.side);
+      if (!this.ok(p)) continue;
+      this.pos(p); p.rx = p.x; p.rz = p.z; return;
+    }
+  }
+  ok(p) { this.pos(p); return !this.W.buildingAt(p.x, p.z) && (p.e.drive ? this.W.road(p.x, p.z) < .5 : true); }
+  pos(p) {
+    const E = p.e; const ss = p.dir > 0 ? p.s : E.len - p.s; this.W.edgePoint(E, ss, this.o);
+    let dx = this.o.dx, dz = this.o.dz; if (p.dir < 0) { dx = -dx; dz = -dz; } const [lx, lz] = left(dx, dz);
+    p.x = this.o.x + lx * p.off; p.z = this.o.z + lz * p.off; p.h = Math.atan2(dx, dz);
+  }
+  initScr(p) {
+    const sg = this.W.signals.find(s => s.scramble); this.sg = sg; if (!sg || !sg.corners) { p.scr = false; this.spawn(p, 0, 0, 0, 300); return; }
+    const k = Math.floor(this.R() * sg.corners.length); p.corner = k; const c = sg.corners[k];
+    const a = this.R() * 6.28, r = Math.sqrt(this.R()) * 5.5; p.x = c[0] + Math.cos(a) * r; p.z = c[1] + Math.sin(a) * r; p.rx = p.x; p.rz = p.z;
+    p.h = Math.atan2(sg.x - p.x, sg.z - p.z); p.tx = null; p.state = 'wait';
+  }
+  update(dt, t, focus, rain, threats) {
+    const sg = this.sg; const st = sg ? this.W.signalState(sg, t) : null;
+    const ob = this.ob; const aP = this.aP;
+    for (const p of this.peds) {
+      let moving = true;
+      if (p.scr && sg && sg.corners) {
+        if (p.state === 'wait') {
+          moving = false; p.h += (Math.atan2(sg.x - p.x, sg.z - p.z) - p.h) * 0; // 待機
+          if (st.ped && !st.pedBlink && this.R() < dt * 1.5) {
+            let k = Math.floor(this.R() * sg.corners.length); if (k === p.corner) k = (k + 1 + Math.floor(this.R() * (sg.corners.length - 1))) % sg.corners.length;
+            const c = sg.corners[k]; const a = this.R() * 6.28, r = Math.sqrt(this.R()) * 5; p.tx = c[0] + Math.cos(a) * r; p.tz = c[1] + Math.sin(a) * r; p.corner = k; p.state = 'go'; p.sp = 1.3 + this.R() * .5;
+          }
+        } else {
+          const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
+          const sp = p.sp * (st.pedBlink || !st.ped ? 1.7 : 1);
+          if (d < .4) { p.state = 'wait'; moving = false; }
+          else { p.x += dx / d * sp * dt; p.z += dz / d * sp * dt; p.h = Math.atan2(dx, dz); }
+        }
+      } else {
+        const dF = Math.hypot(p.x - focus.x, p.z - focus.z);
+        if (dF > 230) { this.spawn(p, focus.x, focus.z, 90, 200); }
+        p.s += p.sp * dt;
+        if (p.s >= p.e.len) {
+          const n = p.dir > 0 ? p.e.b : p.e.a; const opts = this.W.nodeEdges[n].filter(i => this.W.edges[i] !== p.e && !this.W.edges[i].elev && (this.W.edges[i].drive || this.W.edges[i].cls === 'footway' || this.W.edges[i].cls === 'pedestrian'));
+          if (opts.length) { const E = this.W.edges[opts[Math.floor(this.R() * opts.length)]]; p.e = E; p.dir = E.a === n ? 1 : -1; p.s = 0; p.off = this.offsetFor(E, p.side); }
+          else { p.dir = -p.dir; p.s = 0; p.side = -p.side; p.off = -p.off; }
+        }
+        this.pos(p);
+        if (this.W.buildingAt(p.x, p.z)) { p.off *= .3; this.pos(p); }
+      }
+      // 車やプレイヤーから逃げる
+      for (const th of threats) {
+        const dx = p.x - th.x, dz = p.z - th.z, d2 = dx * dx + dz * dz;
+        if (d2 < th.r * th.r && th.v > 3) { const d = Math.sqrt(d2) || 1; p.dodge = .6; p.ddx = dx / d * 6; p.ddz = dz / d * 6; }
+      }
+      if (p.dodge > 0) { p.dodge -= dt; p.x += p.ddx * dt; p.z += p.ddz * dt; if (!p.scr) p.off += (p.ddx * Math.cos(p.h) - p.ddz * Math.sin(p.h)) * dt * 0; }
+      const k = p.scr ? 1 : Math.min(1, dt * 10);
+      p.rx = (p.rx ?? p.x) + (p.x - (p.rx ?? p.x)) * k; p.rz = (p.rz ?? p.z) + (p.z - (p.rz ?? p.z)) * k;
+      if (p.dodge > 0 && !p.scr) { p.rx = p.x; p.rz = p.z; }
+      let dh = p.h - (p.rh ?? p.h); dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.rh = (p.rh ?? p.h) + dh * Math.min(1, dt * 8);
+      if (moving) p.ph += dt * p.sp * 4.2 * (p.dodge > 0 ? 2 : 1);
+      const vis = Math.hypot(p.rx - focus.x, p.rz - focus.z) < 170 ? 1 : 0;
+      aP[p.i * 4] = p.ph; aP[p.i * 4 + 1] = moving ? .55 : 0; aP[p.i * 4 + 2] = p.um < rain * 1.1 - .1 ? 1 : 0; aP[p.i * 4 + 3] = vis;
+      ob.position.set(p.rx, 0, p.rz); ob.rotation.set(0, p.rh, 0); const sc = .93 + (p.i % 7) * .025; ob.scale.set(sc, sc, sc); ob.updateMatrix(); this.mesh.setMatrixAt(p.i, ob.matrix);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true; this.mesh.geometry.attributes.aP.needsUpdate = true;
+  }
+}

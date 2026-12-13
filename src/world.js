@@ -1,0 +1,150 @@
+// 地図データ：道路グラフ・路面マスク・建物の当たり判定
+export const DRIVE = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street', 'service']);
+export const MAJOR = new Set(['trunk', 'primary', 'secondary']);
+export const WALK = new Set(['footway', 'pedestrian', 'steps', 'path', 'cycleway']);
+
+export function hash(n) { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n = n ^ (n >>> 4); n = Math.imul(n, 0x27d4eb2d); n = n ^ (n >>> 15); return (n >>> 0) / 4294967296; }
+export function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }; }
+
+export class World {
+  constructor(d) {
+    this.R = d.R;
+    this.MS = 4096; // マスク解像度
+    const nn = d.nodes.length / 2;
+    this.nodes = new Float32Array(d.nodes);
+    this.nodeEdges = Array.from({ length: nn }, () => []);
+    this.edges = d.edges.map((e, i) => {
+      const pts = new Float32Array(e.p); const n = pts.length / 2;
+      const cum = new Float32Array(n); for (let k = 1; k < n; k++) cum[k] = cum[k - 1] + Math.hypot(pts[2 * k] - pts[2 * k - 2], pts[2 * k + 1] - pts[2 * k - 1]);
+      const E = { i, a: e.a, b: e.b, cls: e.c, w: e.w, name: e.n, elev: e.e, pts, cum, len: cum[n - 1], drive: DRIVE.has(e.c) && !e.e, walk: !e.e };
+      if (!E.elev) { this.nodeEdges[e.a].push(i); this.nodeEdges[e.b].push(i); }
+      return E;
+    });
+    this.buildings = d.buildings.map((b, i) => {
+      const p = new Float32Array(b.p); let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, cx = 0, cz = 0;
+      for (let k = 0; k < p.length; k += 2) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); z0 = Math.min(z0, p[k + 1]); z1 = Math.max(z1, p[k + 1]); cx += p[k]; cz += p[k + 1]; }
+      const n = p.length / 2;
+      return { i, h: b.h, m: b.m, p, x0, z0, x1, z1, cx: cx / n, cz: cz / n, cls: b.c };
+    });
+    this.buildMask();
+    this.buildGrid();
+    this.buildSignals();
+  }
+  edgePoint(E, s, out) { // 距離sの位置と向き
+    const { pts, cum } = E; const n = cum.length; s = Math.max(0, Math.min(E.len, s));
+    let k = 1; while (k < n - 1 && cum[k] < s) k++;
+    const t = (s - cum[k - 1]) / Math.max(1e-6, cum[k] - cum[k - 1]);
+    const ax = pts[2 * k - 2], az = pts[2 * k - 1], bx = pts[2 * k], bz = pts[2 * k + 1];
+    const l = Math.hypot(bx - ax, bz - az) || 1;
+    out.x = ax + (bx - ax) * t; out.z = az + (bz - az) * t; out.dx = (bx - ax) / l; out.dz = (bz - az) / l; return out;
+  }
+  // ---- 路面マスク（R=車道, G=舗装歩行者空間）----
+  buildMask() {
+    const S = this.MS, R = this.R, cv = document.createElement('canvas'); cv.width = cv.height = S;
+    const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
+    const k = S / (2 * R); g.lineCap = 'round'; g.lineJoin = 'round';
+    const draw = (E, w, col) => { g.strokeStyle = col; g.lineWidth = w * k; g.beginPath(); const p = E.pts; g.moveTo((p[0] + R) * k, (p[1] + R) * k); for (let i = 2; i < p.length; i += 2) g.lineTo((p[i] + R) * k, (p[i + 1] + R) * k); g.stroke(); };
+    g.globalCompositeOperation = 'lighter';
+    for (const E of this.edges) if (!E.elev && WALK.has(E.cls)) draw(E, E.w + 0.6, '#003000');
+    for (const E of this.edges) if (E.drive) draw(E, E.w + 6, '#001800'); // 歩道
+    g.globalCompositeOperation = 'source-over';
+    // 歩道分を潰さないよう車道はR成分のみ上書き
+    const img = g.getImageData(0, 0, S, S).data;
+    const c2 = document.createElement('canvas'); c2.width = c2.height = S; const g2 = c2.getContext('2d');
+    g2.fillStyle = '#000'; g2.fillRect(0, 0, S, S); g2.lineCap = 'round'; g2.lineJoin = 'round';
+    for (const E of this.edges) if (E.drive) { g2.strokeStyle = '#fff'; g2.lineWidth = E.w * k; g2.beginPath(); const p = E.pts; g2.moveTo((p[0] + R) * k, (p[1] + R) * k); for (let i = 2; i < p.length; i += 2) g2.lineTo((p[i] + R) * k, (p[i + 1] + R) * k); g2.stroke(); }
+    // スクランブル交差点の広い舗装
+    g2.beginPath(); g2.arc(R * k, R * k, 26 * k, 0, 7); g2.fillStyle = '#fff'; g2.fill();
+    const im2 = g2.getImageData(0, 0, S, S).data;
+    const mask = new Uint8Array(S * S * 2);
+    for (let i = 0, j = 0; i < S * S; i++, j += 4) { mask[i * 2] = im2[j]; mask[i * 2 + 1] = Math.min(255, img[j + 1] * 3); }
+    this.mask = mask; this.maskK = k;
+    this.mapCanvas = null;
+  }
+  road(x, z) { const S = this.MS, k = this.maskK; const i = Math.floor((x + this.R) * k), j = Math.floor((z + this.R) * k); if (i < 0 || j < 0 || i >= S || j >= S) return 0; return this.mask[(j * S + i) * 2] / 255; }
+  paved(x, z) { const S = this.MS, k = this.maskK; const i = Math.floor((x + this.R) * k), j = Math.floor((z + this.R) * k); if (i < 0 || j < 0 || i >= S || j >= S) return 0; return this.mask[(j * S + i) * 2 + 1] / 255; }
+  // ---- 建物グリッド ----
+  buildGrid() {
+    this.GC = 16; this.GN = Math.ceil(2 * this.R / this.GC) + 2; this.grid = Array.from({ length: this.GN * this.GN }, () => []);
+    for (const b of this.buildings) {
+      const i0 = this.gi(b.x0), i1 = this.gi(b.x1), j0 = this.gi(b.z0), j1 = this.gi(b.z1);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.grid[j * this.GN + i].push(b.i);
+    }
+  }
+  gi(v) { return Math.max(0, Math.min(this.GN - 1, Math.floor((v + this.R) / this.GC) + 1)); }
+  near(x, z) { return this.grid[this.gi(z) * this.GN + this.gi(x)]; }
+  inside(b, x, z) {
+    if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) return false;
+    const p = b.p, n = p.length / 2; let c = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) { const xi = p[2 * i], zi = p[2 * i + 1], xj = p[2 * j], zj = p[2 * j + 1]; if (((zi > z) !== (zj > z)) && (x < (xj - xi) * (z - zi) / (zj - zi) + xi)) c = !c; }
+    return c;
+  }
+  buildingAt(x, z, y = 0) { for (const id of this.near(x, z)) { const b = this.buildings[id]; if (y < b.h && y >= b.m - 0.01 && this.inside(b, x, z)) return b; } return null; }
+  // 円の押し出し（地上の建物のみ）。返り値: 押し出しベクトルと法線
+  collide(x, z, r, out) {
+    out.x = x; out.z = z; out.hit = false; out.nx = 0; out.nz = 0;
+    for (let it = 0; it < 2; it++) {
+      for (const id of this.near(out.x, out.z)) {
+        const b = this.buildings[id]; if (b.m > 2) continue;
+        if (out.x < b.x0 - r || out.x > b.x1 + r || out.z < b.z0 - r || out.z > b.z1 + r) continue;
+        const p = b.p, n = p.length / 2; const ins = this.inside(b, out.x, out.z);
+        let best = 1e9, bx = 0, bz = 0;
+        for (let i = 0, j = n - 1; i < n; j = i++) {
+          const ax = p[2 * j], az = p[2 * j + 1], ex = p[2 * i] - ax, ez = p[2 * i + 1] - az;
+          const t = Math.max(0, Math.min(1, ((out.x - ax) * ex + (out.z - az) * ez) / (ex * ex + ez * ez || 1)));
+          const qx = ax + ex * t, qz = az + ez * t, d = Math.hypot(out.x - qx, out.z - qz);
+          if (d < best) { best = d; bx = qx; bz = qz; }
+        }
+        if (ins || best < r) {
+          let nx = out.x - bx, nz = out.z - bz; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+          if (ins) { nx = -nx; nz = -nz; }
+          const push = ins ? best + r : r - best;
+          out.x += nx * push; out.z += nz * push; out.hit = true; out.nx = nx; out.nz = nz;
+        }
+      }
+    }
+    return out;
+  }
+  // ---- 信号（3本以上の車道が集まる、幹線を含む交差点）----
+  buildSignals() {
+    this.signals = []; this.nodeSignal = new Int32Array(this.nodeEdges.length).fill(-1);
+    const rank = { trunk: 4, primary: 4, secondary: 3, tertiary: 2, residential: 1, unclassified: 1, service: 0, living_street: 0 };
+    for (let n = 0; n < this.nodeEdges.length; n++) {
+      const es = this.nodeEdges[n].filter(i => this.edges[i].drive && this.edges[i].len > 6);
+      if (es.length < 3) continue;
+      const r = es.map(i => rank[this.edges[i].cls] || 0).sort((a, b) => b - a);
+      if (r[0] + r[1] < 4) continue;
+      const x = this.nodes[2 * n], z = this.nodes[2 * n + 1];
+      if (Math.hypot(x, z) > this.R - 40) continue;
+      // 近すぎる信号はまとめる
+      let dup = false; for (const s of this.signals) if (Math.hypot(s.x - x, s.z - z) < 22) { dup = true; this.nodeSignal[n] = s.id; s.nodes.push(n); break; }
+      if (dup) continue;
+      const id = this.signals.length;
+      this.signals.push({ id, n, nodes: [n], x, z, phase: hash(n) * 60, scramble: Math.hypot(x, z) < 30 });
+      this.nodeSignal[n] = id;
+    }
+    // 腕の向き：各信号に入る道路の方位を2グループ（主軸と直交軸）に分ける
+    for (const s of this.signals) {
+      const arms = [];
+      for (const n of s.nodes) for (const ei of this.nodeEdges[n]) {
+        const E = this.edges[ei]; if (!E.drive) continue;
+        const o = {}; const atA = E.a === n; this.edgePoint(E, atA ? Math.min(8, E.len) : Math.max(0, E.len - 8), o);
+        let ang = Math.atan2(o.z - s.z, o.x - s.x);
+        arms.push({ ei, atA, ang, w: E.w });
+      }
+      const base = arms.reduce((a, b) => (b.w > a.w ? b : a), arms[0]).ang;
+      for (const a of arms) { let d = Math.abs(((a.ang - base) % Math.PI + Math.PI) % Math.PI); d = Math.min(d, Math.PI - d); a.grp = d < Math.PI / 4 ? 0 : 1; }
+      s.arms = arms; s.base = base;
+    }
+  }
+  // 信号状態：group 0/1 それぞれの車の灯火 0=青 1=黄 2=赤、歩行者 ped=true で青
+  signalState(s, t) {
+    const T = s.scramble ? 70 : 56; const u = ((t + s.phase) % T + T) % T;
+    if (s.scramble) { // 0-22 主軸青, 22-25黄, 25-27全赤, 27-47 従軸, 47-50黄, 50-52全赤, 52-70 歩行者スクランブル
+      const g0 = u < 22 ? 0 : u < 25 ? 1 : 2; const g1 = u >= 27 && u < 47 ? 0 : u >= 47 && u < 50 ? 1 : 2;
+      return { g: [g0, g1], ped: u >= 52 && u < 67, pedBlink: u >= 64 && u < 67, all: u >= 52 };
+    }
+    const g0 = u < 23 ? 0 : u < 26 ? 1 : 2; const g1 = u >= 28 && u < 51 ? 0 : u >= 51 && u < 54 ? 1 : 2;
+    return { g: [g0, g1], ped: false, pedG: [g1 === 0 ? 1 : 0, g0 === 0 ? 1 : 0] };
+  }
+}

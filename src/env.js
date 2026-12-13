@@ -1,0 +1,121 @@
+// 昼夜・天気・空・雨・ライトマップ・近傍ライトの選択・路面反射
+import * as THREE from 'three';
+import { U, NL, skyMaterial, rainMaterial } from './shaders.js';
+
+// ---- 平面反射（y=0） ----
+export class Mirror {
+  constructor(w, h) {
+    this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 0 });
+    this.cam = new THREE.PerspectiveCamera(); this.texMat = new THREE.Matrix4();
+    this.v = { n: new THREE.Vector3(0, 1, 0), cp: new THREE.Vector3(), view: new THREE.Vector3(), target: new THREE.Vector3(), look: new THREE.Vector3(), rot: new THREE.Matrix4(), plane: new THREE.Plane(), clip: new THREE.Vector4(), q: new THREE.Vector4() };
+  }
+  setSize(w, h) { this.rt.setSize(w, h); }
+  render(renderer, scene, camera) {
+    const v = this.v, cam = this.cam;
+    v.cp.setFromMatrixPosition(camera.matrixWorld);
+    if (v.cp.y <= 0.05) return;
+    v.view.set(v.cp.x, -v.cp.y, v.cp.z);
+    v.rot.extractRotation(camera.matrixWorld); v.look.set(0, 0, -1).applyMatrix4(v.rot).add(v.cp);
+    v.target.set(v.look.x, -v.look.y, v.look.z);
+    cam.position.copy(v.view); cam.up.set(0, 1, 0).applyMatrix4(v.rot); cam.up.y *= -1; cam.lookAt(v.target);
+    cam.far = camera.far; cam.near = camera.near; cam.updateMatrixWorld(); cam.projectionMatrix.copy(camera.projectionMatrix);
+    this.texMat.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1); this.texMat.multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+    // 斜めクリップ面
+    v.plane.setFromNormalAndCoplanarPoint(v.n, new THREE.Vector3(0, 0, 0)); v.plane.applyMatrix4(cam.matrixWorldInverse);
+    v.clip.set(v.plane.normal.x, v.plane.normal.y, v.plane.normal.z, v.plane.constant);
+    const pm = cam.projectionMatrix; const q = v.q;
+    q.x = (Math.sign(v.clip.x) + pm.elements[8]) / pm.elements[0]; q.y = (Math.sign(v.clip.y) + pm.elements[9]) / pm.elements[5]; q.z = -1; q.w = (1 + pm.elements[10]) / pm.elements[14];
+    v.clip.multiplyScalar(2 / v.clip.dot(q));
+    pm.elements[2] = v.clip.x; pm.elements[6] = v.clip.y; pm.elements[10] = v.clip.z + 1 - .003; pm.elements[14] = v.clip.w;
+    cam.layers.set(0);
+    const prev = renderer.getRenderTarget(); renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(scene, cam); renderer.setRenderTarget(prev);
+  }
+}
+
+// ---- 静的ライト（街灯・看板）のライトマップ焼き込み ----
+export function bakeLightMap(lights, R, N = 1024) {
+  const k = N / (2 * R); const acc = new Float32Array(N * N * 3);
+  for (const l of lights) {
+    const rad = l.rad * (l.lamp ? 1 : .8); if (!l.i) continue;
+    const hf = Math.exp(-Math.max(0, l.y - 2) / 9); const I = l.i * hf * .2;
+    const cx = (l.x + R) * k, cz = (l.z + R) * k, rp = rad * k; const i0 = Math.max(0, Math.floor(cx - rp)), i1 = Math.min(N - 1, Math.ceil(cx + rp)), j0 = Math.max(0, Math.floor(cz - rp)), j1 = Math.min(N - 1, Math.ceil(cz + rp));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const d = Math.hypot(i + .5 - cx, j + .5 - cz) / rp; if (d >= 1) continue; const f = (1 - d) * (1 - d) * I; const o = (j * N + i) * 3;
+      acc[o] += l.r * f; acc[o + 1] += l.g * f; acc[o + 2] += l.b * f;
+    }
+  }
+  const data = new Uint16Array(N * N * 4);
+  for (let p = 0; p < N * N; p++) { for (let c = 0; c < 3; c++) { const v = acc[p * 3 + c]; data[p * 4 + c] = THREE.DataUtils.toHalfFloat(v / (1 + v * .6)); } data[p * 4 + 3] = THREE.DataUtils.toHalfFloat(1); }
+  const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.HalfFloatType); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+
+// ---- 近傍ライトの選択（静的は空間ハッシュ、動的は毎フレーム） ----
+export class LightPicker {
+  constructor(lights) {
+    this.L = lights; this.cell = 30; this.map = new Map();
+    lights.forEach((l, i) => { const k = this.key(Math.floor(l.x / this.cell), Math.floor(l.z / this.cell)); let a = this.map.get(k); if (!a) this.map.set(k, a = []); a.push(i); });
+    this.tmp = [];
+  }
+  key(i, j) { return (i + 1000) * 4096 + (j + 1000); }
+  update(cx, cz, dyn) {
+    const out = this.tmp; out.length = 0; const ci = Math.floor(cx / this.cell), cj = Math.floor(cz / this.cell);
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const a = this.map.get(this.key(ci + i, cj + j)); if (!a) continue; for (const k of a) { const l = this.L[k]; if (!l.i || l.nl) continue; const d = Math.hypot(l.x - cx, l.z - cz); out.push([d - l.i * 3, l, 0]); } }
+    out.sort((a, b) => a[0] - b[0]);
+    const nStatic = Math.min(out.length, NL - Math.min(dyn.length, 18));
+    const P = U.uLP.value, C = U.uLC.value, D = U.uLD.value; let n = 0;
+    for (let i = 0; i < nStatic; i++) { const l = out[i][1]; P[n].set(l.x, l.y, l.z, l.rad * 1.1); C[n].set(l.r * l.i * 2.2, l.g * l.i * 2.2, l.b * l.i * 2.2, 0); D[n].set(0, -1, 0, -2); n++; }
+    for (let i = 0; i < dyn.length && n < NL; i++) { const l = dyn[i]; P[n].set(l.x, l.y, l.z, l.rad); C[n].set(l.r, l.g, l.b, 1); D[n].set(l.dx || 0, l.dy || -1, l.dz || 0, l.cut ?? -2); n++; }
+    for (; n < NL; n++) { P[n].set(0, -999, 0, .01); C[n].set(0, 0, 0, 0); }
+    return out;
+  }
+}
+
+// ---- 時刻と天気 ----
+const lerp = (a, b, t) => a + (b - a) * t;
+export class Env {
+  constructor(scene, rainN = 22000) {
+    this.scene = scene; this.hour = 23 + 17 / 60; this.timeScale = 10; // 実1秒=10秒
+    this.rain = .75; this.rainTarget = .75; this.weatherMode = 0; this.nextChange = 60;
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 32, 16), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = -1; scene.add(this.sky);
+    // 雨
+    const N = rainN; const q = new THREE.InstancedBufferGeometry(); q.index = null;
+    q.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+    const a = new Float32Array(N * 4); for (let i = 0; i < N; i++) { a[i * 4] = Math.random(); a[i * 4 + 1] = Math.random(); a[i * 4 + 2] = Math.random(); a[i * 4 + 3] = Math.random(); }
+    q.setAttribute('aR', new THREE.InstancedBufferAttribute(a, 4)); q.instanceCount = N;
+    this.rainMat = rainMaterial(); this.rainMesh = new THREE.Mesh(q, this.rainMat); this.rainMesh.frustumCulled = false; this.rainMesh.layers.set(2); scene.add(this.rainMesh);
+    this.hemi = new THREE.HemisphereLight(0x5060a0, 0x201810, .3); scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xffffff, 0); this.sun.position.set(100, 200, 50); scene.add(this.sun);
+    scene.fog = new THREE.FogExp2(0x101018, .006);
+  }
+  setWeather(m) { this.weatherMode = m; this.rainTarget = [null, 0, .35, 1][m] ?? this.rainTarget; }
+  get weatherName() { const r = this.rain; return r < .08 ? '曇り' : r < .45 ? '小雨' : r < .8 ? '雨' : '本降り'; }
+  get clock() { const h = Math.floor(this.hour) % 24, m = Math.floor((this.hour % 1) * 60); return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); }
+  update(dt, cam, vel) {
+    this.hour = (this.hour + dt * this.timeScale / 3600) % 24;
+    if (this.weatherMode === 0) { this.nextChange -= dt; if (this.nextChange < 0) { this.nextChange = 50 + Math.random() * 70; this.rainTarget = [0, .3, .6, .85, 1][Math.floor(Math.random() * 5)]; } }
+    this.rain += (this.rainTarget - this.rain) * Math.min(1, dt * .08);
+    const h = this.hour; const sunE = Math.sin((h - 6) / 12 * Math.PI);
+    const day = THREE.MathUtils.smoothstep(sunE, -.12, .25); const dusk = Math.max(0, 1 - Math.abs(sunE) * 4) * (h > 12 ? 1 : .7);
+    const rain = this.rain;
+    U.uDay.value = day; U.uRain.value = rain;
+    U.uWet.value += (Math.min(1, rain * 1.6 + .25) - U.uWet.value) * Math.min(1, dt * .05);
+    U.uNeon.value = lerp(1, .25, day);
+    // 深夜は窓明かりが減る
+    const late = h < 5 ? 1 - THREE.MathUtils.smoothstep(h, 0, 4) * .5 : 1;
+    U.uWinLit.value = lerp(.45 * late, .08, day);
+    const fogN = new THREE.Color(.018, .018, .03).lerp(new THREE.Color(.04, .03, .05), rain * .6);
+    const fogD = new THREE.Color(.55, .58, .62).lerp(new THREE.Color(.42, .44, .47), rain);
+    const fogDusk = new THREE.Color(.7, .42, .35);
+    const fc = fogN.clone().lerp(fogD, day).lerp(fogDusk, dusk * (1 - rain * .7) * .7);
+    U.uFogColor.value.copy(fc); this.scene.fog.color.copy(fc);
+    const dens = lerp(.0028, .0055, rain) * lerp(1, .6, day);
+    U.uFogDensity.value = dens; this.scene.fog.density = dens;
+    U.uSkyCol.value.copy(new THREE.Color(.03, .03, .06).lerp(new THREE.Color(.35, .5, .75).lerp(new THREE.Color(.5, .52, .55), rain), day));
+    U.uAmb.value.copy(new THREE.Color(.045, .045, .065).lerp(new THREE.Color(.4, .42, .45), day));
+    const sd = new THREE.Vector3(Math.cos((h - 6) / 12 * Math.PI) * .8, Math.max(.05, sunE), .35).normalize(); U.uSunDir.value.copy(sd);
+    U.uSunCol.value.copy(new THREE.Color(1, .9, .75).multiplyScalar(day * (1 - rain * .75) * 1.6).lerp(new THREE.Color(1, .5, .3), dusk * .5));
+    this.sun.position.copy(sd).multiplyScalar(300); this.sun.intensity = day * (1 - rain * .7) * 2.2; this.sun.color.copy(U.uSunCol.value).multiplyScalar(1 / Math.max(.01, day * 1.6));
+    this.hemi.intensity = lerp(.35, 1.4, day); this.hemi.color.setRGB(lerp(.3, .7, day), lerp(.32, .75, day), lerp(.55, .85, day));
+    this.rainMat.uniforms.uCam.value.copy(cam); this.rainMat.uniforms.uVel.value.copy(vel);
+  }
+}
