@@ -27,4 +27,41 @@ export class Sound {
     if (!this.ctx) return; const c = this.ctx; const s = c.createBufferSource(); s.buffer = this.noise; const g = c.createGain(); const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
     g.gain.setValueAtTime(Math.min(.8, v / 15), c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + .5); s.connect(lp).connect(g).connect(c.destination); s.start(); s.stop(c.currentTime + .6);
   }
+  // ---- 戦闘・警察の音（聞き手からの距離で音量とこもり具合を変える）----
+  att(x, z, ref = 25) { const l = this.lis || { x: 0, z: 0 }; const d = Math.hypot(x - l.x, z - l.z); return { g: 1 / (1 + d / ref), lp: 18000 / (1 + d / 12) }; }
+  burst(gain, f, dur, x, z, type = 'lowpass', q = .7) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime; const a = x == null ? { g: 1, lp: 20000 } : this.att(x, z);
+    const s = c.createBufferSource(); s.buffer = this.noise; s.playbackRate.value = .8 + Math.random() * .4; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = Math.min(f, a.lp); fl.Q.value = q;
+    const g = c.createGain(); g.gain.setValueAtTime(gain * a.g, t); g.gain.exponentialRampToValueAtTime(.0005, t + dur); s.connect(fl).connect(g).connect(c.destination); s.start(t, Math.random() * 2); s.stop(t + dur + .05);
+  }
+  tone(f0, f1, gain, dur, type = 'sine', x, z) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime; const a = x == null ? { g: 1 } : this.att(x, z); const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    const g = c.createGain(); g.gain.setValueAtTime(gain * a.g, t); g.gain.exponentialRampToValueAtTime(.0005, t + dur); o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + .02);
+  }
+  shot(x, z, robot) {
+    if (robot) { this.tone(1800, 300, .25, .12, 'square', x, z); this.burst(.5, 5000, .12, x, z, 'bandpass', 2); return; }
+    this.burst(1.1, 7000, .18, x, z); this.tone(140, 40, .9, .22, 'sine', x, z); this.burst(.35, 900, .9, x, z); // 発砲＋ビルの谷間の残響
+  }
+  swing(kind, x, z) { this.burst(kind === 'knife' ? .25 : .18, kind === 'knife' ? 4000 : 1800, .12, x, z, 'bandpass', 1.5); }
+  hit(kind, x, z) { if (kind === 'knife') { this.burst(.5, 1200, .2, x, z); this.tone(90, 50, .5, .15, 'sine', x, z); } else { this.tone(120, 60, .7, .12, 'sine', x, z); this.burst(.45, 1500, .08, x, z); } }
+  ui(kind) {
+    if (kind === 'alarm') { for (let i = 0; i < 3; i++) setTimeout(() => this.tone(880, 660, .18, .35, 'square'), i * 420); }
+    else if (kind === 'reveal') { this.tone(55, 40, .8, 2.2, 'sawtooth'); this.tone(110, 82, .3, 2.2, 'triangle'); }
+    else if (kind === 'repair') this.tone(660, 990, .12, .25, 'triangle');
+    else if (kind === 'done') { this.tone(523, 1046, .18, .4, 'triangle'); setTimeout(() => this.tone(784, 1568, .15, .5, 'triangle'), 120); }
+    else if (kind === 'bus') { this.tone(311, 300, .25, .7, 'sawtooth'); this.tone(392, 380, .2, .7, 'sawtooth'); }
+    else if (kind === 'reload') { this.burst(.25, 3000, .05); setTimeout(() => this.burst(.3, 2500, .06), 260); }
+    else if (kind === 'empty') this.burst(.2, 4000, .03);
+    else if (kind === 'pick') this.tone(880, 1320, .12, .15, 'triangle');
+    else if (kind === 'star') this.tone(440, 220, .2, .3, 'square');
+  }
+  // サイレン（手配度に応じて）とドローンの羽音
+  police(stars, droneD) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime;
+    if (!this.sir) { this.sir = c.createOscillator(); this.sir.type = 'triangle'; this.sirG = c.createGain(); this.sirG.gain.value = 0; this.sir.connect(this.sirG).connect(c.destination); this.sir.start();
+      this.dr = c.createOscillator(); this.dr.type = 'sawtooth'; this.dr.frequency.value = 180; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 3; this.drG = c.createGain(); this.drG.gain.value = 0; this.dr.connect(f).connect(this.drG).connect(c.destination); this.dr.start(); }
+    this.sir.frequency.setTargetAtTime((Math.floor(t * 1.6) % 2) ? 760 : 590, t, .03);
+    this.sirG.gain.setTargetAtTime(stars >= 2 ? .015 + stars * .006 : 0, t, .3);
+    this.dr.frequency.setTargetAtTime(170 + Math.sin(t * 7) * 8, t, .05); this.drG.gain.setTargetAtTime(droneD < 60 ? .05 / (1 + droneD / 10) : 0, t, .2);
+  }
 }

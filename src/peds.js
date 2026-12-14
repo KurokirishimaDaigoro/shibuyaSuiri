@@ -40,7 +40,7 @@ export class Crowd {
     scene.add(this.mesh);
     this.peds = [];
     for (let i = 0; i < N; i++) {
-      const p = { i, x: 0, z: 0, h: 0, ph: this.R() * 6, sp: 1.1 + this.R() * .6, um: this.R(), scr: i >= n, wait: 0, dodge: 0, dx: 0, dz: 0 };
+      const p = { i, x: 0, z: 0, h: 0, ph: this.R() * 6, hp: 40, dead: false, deadT: 0, panic: 0, free: false, sp: 1.1 + this.R() * .6, um: this.R(), scr: i >= n, wait: 0, dodge: 0, dx: 0, dz: 0 };
       c1.set(COATS[Math.floor(this.R() * COATS.length)], i * 3); c2.set(UMB[Math.floor(this.R() * UMB.length)], i * 3);
       this.peds.push(p);
       if (p.scr) this.initScr(p); else this.spawn(p, 0, 0, 0, 600);
@@ -75,6 +75,27 @@ export class Crowd {
     const ob = this.ob; const aP = this.aP;
     for (const p of this.peds) {
       let moving = true;
+      if (p.dead) {
+        // 倒れた人：しばらく残り、見えない所で起き上がって別の場所へ
+        p.deadT += dt; const far = Math.hypot(p.x - focus.x, p.z - focus.z) > 140;
+        if (p.deadT > 120 || (p.deadT > 40 && far)) { p.dead = false; p.hp = 40; p.free = false; p.panic = 0; if (p.scr) { p.scr = false; } this.spawn(p, focus.x, focus.z, 120, 220); p.rx = p.x; p.rz = p.z; }
+        else {
+          const k = Math.min(1, p.deadT / .45); aP[p.i * 4 + 1] = 0; aP[p.i * 4 + 2] = 0; aP[p.i * 4 + 3] = Math.hypot(p.x - focus.x, p.z - focus.z) < 170 ? 1 : 0;
+          ob.position.set(p.x, .1 * k, p.z); ob.rotation.set(-p.fall * 1.45 * k * k, p.rh, 0, 'YXZ'); ob.scale.setScalar(1); ob.updateMatrix(); this.mesh.setMatrixAt(p.i, ob.matrix); continue;
+        }
+      }
+      if (p.panic > 0 || p.free) {
+        // パニック：音のした方から走って逃げる（道から外れて自由に動く）
+        p.panic -= dt; const sp = p.panic > 0 ? 4.6 : 1.3; p.free = true;
+        if (p.panic > 0) { let dh = p.fleeH - p.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.h += dh * Math.min(1, dt * 5); }
+        const nx = p.x + Math.sin(p.h) * sp * dt, nz = p.z + Math.cos(p.h) * sp * dt;
+        if (this.W.buildingAt(nx, nz)) { p.h += 1.6 + this.R(); p.fleeH = p.h; } else { p.x = nx; p.z = nz; }
+        if (p.panic <= 0 && Math.hypot(p.x - focus.x, p.z - focus.z) > 70) { p.free = false; p.scr = false; this.spawn(p, focus.x, focus.z, 90, 200); p.rx = p.x; p.rz = p.z; }
+        p.rx = p.x; p.rz = p.z; let dh = p.h - (p.rh ?? p.h); dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.rh = (p.rh ?? p.h) + dh * Math.min(1, dt * 10);
+        p.ph += dt * sp * (p.panic > 0 ? 2.4 : 4.2);
+        aP[p.i * 4] = p.ph; aP[p.i * 4 + 1] = p.panic > 0 ? 1 : .55; aP[p.i * 4 + 2] = p.panic > 0 ? 0 : (p.um < rain * 1.1 - .1 ? 1 : 0); aP[p.i * 4 + 3] = Math.hypot(p.rx - focus.x, p.rz - focus.z) < 170 ? 1 : 0;
+        ob.position.set(p.rx, 0, p.rz); ob.rotation.set(p.panic > 0 ? .2 : 0, p.rh, 0, 'YXZ'); const sc = .93 + (p.i % 7) * .025; ob.scale.set(sc, sc, sc); ob.updateMatrix(); this.mesh.setMatrixAt(p.i, ob.matrix); continue;
+      }
       if (p.scr && sg && sg.corners) {
         if (p.state === 'wait') {
           moving = false; p.h += (Math.atan2(sg.x - p.x, sg.z - p.z) - p.h) * 0; // 待機
@@ -113,8 +134,16 @@ export class Crowd {
       if (moving) p.ph += dt * p.sp * 4.2 * (p.dodge > 0 ? 2 : 1);
       const vis = Math.hypot(p.rx - focus.x, p.rz - focus.z) < 170 ? 1 : 0;
       aP[p.i * 4] = p.ph; aP[p.i * 4 + 1] = moving ? .55 : 0; aP[p.i * 4 + 2] = p.um < rain * 1.1 - .1 ? 1 : 0; aP[p.i * 4 + 3] = vis;
-      ob.position.set(p.rx, 0, p.rz); ob.rotation.set(0, p.rh, 0); const sc = .93 + (p.i % 7) * .025; ob.scale.set(sc, sc, sc); ob.updateMatrix(); this.mesh.setMatrixAt(p.i, ob.matrix);
+      ob.position.set(p.rx, 0, p.rz); ob.rotation.set(0, p.rh, 0, 'YXZ'); const sc = .93 + (p.i % 7) * .025; ob.scale.set(sc, sc, sc); ob.updateMatrix(); this.mesh.setMatrixAt(p.i, ob.matrix);
     }
     this.mesh.instanceMatrix.needsUpdate = true; this.mesh.geometry.attributes.aP.needsUpdate = true;
   }
+  // ---- 戦闘・ステルス用 ----
+  kill(p, fromH) { if (p.dead) return; p.dead = true; p.deadT = 0; p.panic = 0; p.free = false; let d = fromH - p.rh; d = Math.atan2(Math.sin(d), Math.cos(d)); p.fall = Math.cos(d) > 0 ? -1 : 1; p.x = p.rx; p.z = p.rz; }
+  // 音や暴力：半径r以内の人を逃がす（近いほど確実に）
+  scare(x, z, r, dur = 6) {
+    for (const p of this.peds) { if (p.dead) continue; const dx = p.rx - x, dz = p.rz - z, d = Math.hypot(dx, dz); if (d > r || this.R() > 1.15 - d / r) continue; p.panic = dur * (.6 + this.R() * .6); p.fleeH = Math.atan2(dx, dz) + (this.R() - .5) * .8; if (!p.free) { p.x = p.rx; p.z = p.rz; p.h = p.rh; } p.free = true; }
+  }
+  // 半径r以内の生きている人
+  around(x, z, r, out = []) { out.length = 0; const r2 = r * r; for (const p of this.peds) { if (p.dead) continue; const dx = p.rx - x, dz = p.rz - z; if (dx * dx + dz * dz < r2) out.push(p); } return out; }
 }

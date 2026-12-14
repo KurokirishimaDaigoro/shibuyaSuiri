@@ -1,0 +1,656 @@
+// 渋谷クロ：役職（シロ8・クロ4）、目的（障害の修理／恨み→深夜バスで逃亡）、
+// 名前付きキャラのAI、目撃と証拠、緊急会議、勝敗
+import * as THREE from 'three';
+import { T } from './tuning.js';
+import { CHARS, cssHex } from './chars.js';
+import { Human, weaponMesh } from './human.js';
+import { Nav } from './nav.js';
+import { cityStd } from './stdmat.js';
+
+const $ = (s) => document.querySelector(s);
+const wrapH = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const shuffle = (a, r) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す' };
+
+// 障害の場所（実在の通り）
+const SITES = [
+  { road: 'センター街', name: '大型ビジョン制御盤', fx: -70, fz: -40 },
+  { road: '道玄坂', name: '通信アンテナ基地局', fx: -150, fz: 60 },
+  { road: '公園通り', name: '変電キャビネット', fx: 30, fz: -250 },
+  { road: '宮下通り', name: '監視ネットワーク中継器', fx: 150, fz: -250 },
+];
+
+function cabinetMesh(antenna) {
+  const g = new THREE.Group();
+  const metal = cityStd({ color: 0x3a3f46, roughness: .45, metalness: .6 }, 1.2), dark = cityStd({ color: 0x15171a, roughness: .7, metalness: .3 }, 1.2);
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.7, .7).translate(0, .85, 0), metal));
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(1.4, .08, .8).translate(0, 1.74, 0), dark));
+  for (const x of [-.32, .32]) { const door = new THREE.Mesh(new THREE.BoxGeometry(.6, 1.5, .03).translate(x, .85, .36), metal); g.add(door); const h = new THREE.Mesh(new THREE.BoxGeometry(.03, .18, .04).translate(x * .2, .95, .39), dark); g.add(h); }
+  const screenM = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, .3, .2), toneMapped: false });
+  const scr = new THREE.Mesh(new THREE.BoxGeometry(.5, .28, .02).translate(0, 1.35, .38), screenM); g.add(scr);
+  const beaconM = new THREE.MeshBasicMaterial({ color: new THREE.Color(8, .5, .2), toneMapped: false });
+  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .16, 10).translate(.45, 1.86, 0), beaconM); g.add(beacon);
+  for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, 1.2, 6).rotateZ(Math.PI / 2).translate(-.9 - i * .1, .05, -.1 + i * .12), dark); g.add(c); }
+  if (antenna) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.04, .06, 3.2, 6).translate(-.4, 3.3, -.1), metal); g.add(m); for (let i = 0; i < 3; i++) { const d = new THREE.Mesh(new THREE.BoxGeometry(.5, .08, .08).translate(-.4, 2.6 + i * .6, -.1), dark); g.add(d); } }
+  g.userData = { screenM, beaconM };
+  g.traverse(o => { if (o.isMesh) o.layers.enableAll(); });
+  return g;
+}
+function lockerMesh() {
+  const g = new THREE.Group(); const body = cityStd({ color: 0x9aa3ad, roughness: .4, metalness: .5 }, 1.2), line = cityStd({ color: 0x2a2d33, roughness: .6 }, 1.2);
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.0, .6).translate(0, 1, 0), body));
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const d = new THREE.Mesh(new THREE.BoxGeometry(.54, .44, .03).translate(-.9 + i * .6, .3 + j * .48, .31), j === 2 && i === 1 ? new THREE.MeshBasicMaterial({ color: new THREE.Color(.3, 2.5, 3), toneMapped: false }) : line); g.add(d); }
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(2.4, .3, .1).translate(0, 2.15, .2), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.8, .3), toneMapped: false })); g.add(sign);
+  g.traverse(o => { if (o.isMesh) o.layers.enableAll(); });
+  return g;
+}
+function busMesh() {
+  const g = new THREE.Group(); const L = 11, Wd = 2.5;
+  const paint = cityStd({ color: 0x1a2a52, roughness: .35, metalness: .5 }, 1.2), dark = cityStd({ color: 0x0b0c10, roughness: .5 }, 1.2), tire = cityStd({ color: 0x111111, roughness: .9 }, 1.2);
+  const winM = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.4, 1.0), toneMapped: false });
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(Wd, 2.5, L).translate(0, 1.65, 0), paint));
+  for (const sx of [1, -1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(.02, .8, L - 2.2).translate(sx * (Wd / 2 + .01), 2.15, -.3), winM); g.add(w); const st = new THREE.Mesh(new THREE.BoxGeometry(.03, .08, L - .4).translate(sx * (Wd / 2 + .01), 1.1, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(.3, 1.8, 3), toneMapped: false })); g.add(st); }
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(Wd - .1, 1.2, .02).translate(0, 2.1, L / 2 + .01), winM));
+  const dest = new THREE.Mesh(new THREE.BoxGeometry(1.6, .28, .03).translate(0, 2.75, L / 2 + .02), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.4, .2), toneMapped: false })); g.add(dest);
+  for (const sx of [1, -1]) { const hl = new THREE.Mesh(new THREE.BoxGeometry(.4, .16, .05).translate(sx * .85, .75, L / 2 + .02), new THREE.MeshBasicMaterial({ color: new THREE.Color(8, 7.5, 6.5), toneMapped: false })); g.add(hl); const tl = new THREE.Mesh(new THREE.BoxGeometry(.3, .25, .05).translate(sx * .95, .9, -L / 2 - .02), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, .2, .1), toneMapped: false })); g.add(tl); }
+  for (const z of [3.4, -3.4]) for (const sx of [1, -1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, .32, 14).rotateZ(Math.PI / 2).translate(sx * (Wd / 2 - .1), .5, z), tire); g.add(w); }
+  const door = new THREE.Mesh(new THREE.BoxGeometry(.04, 2.0, 1.1).translate(-(Wd / 2 + .02), 1.4, 3.6), dark); g.add(door); g.userData.door = door;
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(Wd, .4, L).translate(0, .45, 0), dark));
+  g.traverse(o => { if (o.isMesh) o.layers.enableAll(); });
+  return g;
+}
+function buttonMesh() {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(.22, .26, 1.1, 12).translate(0, .55, 0), cityStd({ color: 0xd8d8d8, roughness: .4 }, 1.2)));
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(.16, .16, .08, 16).translate(0, 1.14, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(7, .3, .2), toneMapped: false })); g.add(b); g.userData.btn = b;
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(.12, 10, 8).translate(0, 2.9, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(8, .4, .2), toneMapped: false })); g.add(lamp); g.userData.lamp = lamp;
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, 1.8, 6).translate(0, 1.9, 0), cityStd({ color: 0x555555 }, 1.2)));
+  g.traverse(o => { if (o.isMesh) o.layers.enableAll(); });
+  return g;
+}
+
+export class Game {
+  constructor(c) {
+    Object.assign(this, c); // scene, world, crowd, traffic, combat, stealth, police, sound, hud, fx, player
+    this.nav = new Nav(this.world); this.active = false; this.time = 0; this.R = Math.random;
+    this.labelBox = $('#tags'); this.tags = new Map(); this.v = new THREE.Vector3();
+    this.combat.on(e => this.onCombat(e));
+    this.buildProps();
+    this.player.kind = 'human'; this.player.isPlayer = true; this.player.r = .38; this.player.top = 1.8;
+    this.player.onEvade = () => { this.feed('手配が解除された', 'ok'); };
+    this.npcs = [];
+  }
+  // ---- 地図上の小道具 ----
+  roadPoint(name, fx, fz) {
+    const W = this.world; let es = W.edges.filter(E => E.name === name && !E.elev); let cx = fx, cz = fz;
+    if (es.length) { let x = 0, z = 0, k = 0; for (const E of es) for (let i = 0; i < E.pts.length; i += 2) { x += E.pts[i]; z += E.pts[i + 1]; k++; } cx = x / k; cz = z / k; }
+    else es = W.edges.filter(E => E.drive && !E.elev && Math.hypot(E.pts[0] - fx, E.pts[1] - fz) < 120);
+    // 通りの中心に一番近い点から、歩道へずらす
+    let best = null, bd = 1e9; for (const E of es) for (let i = 0; i + 3 < E.pts.length; i += 2) { const x = E.pts[i], z = E.pts[i + 1]; const d = Math.hypot(x - cx, z - cz); if (d < bd) { bd = d; best = [E, i]; } }
+    if (!best) return { x: fx, z: fz, h: 0 };
+    const [E, i] = best; const p = E.pts; let dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    for (const side of [1, -1]) for (const off of [E.w / 2 + 2.2, E.w / 2 + 1.4, E.w * .3 + 1]) { const x = p[i] + dz * off * side, z = p[i + 1] - dx * off * side; if (!W.buildingAt(x, z) && !W.buildingAt(x + dz * side * .8, z - dx * side * .8)) return { x, z, h: Math.atan2(-dz * side, dx * side) }; }
+    return { x: p[i], z: p[i + 1], h: Math.atan2(dx, dz) };
+  }
+  buildProps() {
+    const W = this.world;
+    this.sites = SITES.map((s, i) => { const p = this.roadPoint(s.road, s.fx, s.fz); const m = cabinetMesh(i === 1); m.position.set(p.x, 0, p.z); m.rotation.y = p.h; this.scene.add(m); return { ...s, x: p.x, z: p.z, h: p.h, mesh: m, broken: true, prog: 0, sparkT: 0, workers: 0 }; });
+    // 深夜バス：渋谷駅前の車道
+    let best = null, bd = 1e9; for (const E of W.edges) { if (!E.drive || E.elev || E.w < 7) continue; for (let i = 0; i + 3 < E.pts.length; i += 2) { const d = Math.hypot(E.pts[i] - 62, E.pts[i + 1] - 92); if (d < bd) { bd = d; best = [E, i]; } } }
+    { const [E, i] = best; const p = E.pts; let dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const off = E.w / 2 - 1.6;
+      this.bus = { x: p[i] - dz * off, z: p[i + 1] + dx * off, dx, dz, mesh: busMesh(), state: 'away', seat: false, door: 0 };
+      this.bus.mesh.visible = false; this.scene.add(this.bus.mesh); }
+    // コインロッカー（着替え）
+    this.lockers = [this.roadPoint('', 40, 120), this.roadPoint('センター街', -40, -20), this.roadPoint('公園通り', 20, -150)].map((p, i) => { if (i === 0) { const q = this.nearWalk(48, 128); p = { x: q[0], z: q[1], h: 0 }; } const m = lockerMesh(); m.position.set(p.x, 0, p.z); m.rotation.y = p.h; this.scene.add(m); return { x: p.x, z: p.z, mesh: m }; });
+    // 交番前の緊急通報ボタン（ハチ公前）
+    { const q = this.nearWalk(30, 50); this.koban = { x: q[0], z: q[1], mesh: buttonMesh(), used: false }; this.koban.mesh.position.set(q[0], 0, q[1]); this.scene.add(this.koban.mesh); }
+    // 落ちている武器
+    this.pickups = [];
+    const ring = (col) => new THREE.Mesh(new THREE.TorusGeometry(.45, .03, 6, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, toneMapped: false }));
+    for (let i = 0; i < T.pickups.guns + T.pickups.knives; i++) {
+      const kind = i < T.pickups.guns ? 'gun' : 'knife'; const g = new THREE.Group(); const w = weaponMesh(kind); w.scale.setScalar(2.2); w.rotation.set(Math.PI / 2, 0, 0); w.position.y = .45; g.add(w);
+      const r = ring(kind === 'gun' ? new THREE.Color(.4, 3, 4) : new THREE.Color(4, .6, 2.2)); r.position.y = .04; g.add(r);
+      g.traverse(o => { if (o.isMesh) o.layers.enableAll(); }); this.scene.add(g); this.pickups.push({ kind, mesh: g, x: 0, z: 0, taken: false, w });
+    }
+  }
+  nearWalk(x, z) { const W = this.world; for (let r = 0; r < 30; r += 1.5) for (let a = 0; a < 6.28; a += .5) { const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (!W.buildingAt(px, pz) && W.road(px, pz) < .3 && W.paved(px, pz) > .2) return [px, pz]; } return [x, z]; }
+  zone(x, z) { return this.hud.areaAt(x, z) || '渋谷'; }
+
+  // ---- 試合の開始 ----
+  start(sel) {
+    this.cleanup(); const R = this.R;
+    let pc = sel.char ?? Math.floor(R() * 12); const side = sel.side === 'random' ? (R() < T.match.kuro / T.match.total ? 'kuro' : 'shiro') : sel.side;
+    const others = shuffle([...Array(12).keys()].filter(i => i !== pc), R);
+    const kuroIdx = new Set(side === 'kuro' ? [pc, ...others.slice(0, T.match.kuro - 1)] : others.slice(0, T.match.kuro));
+    const P = this.player; this.all = [];
+    const setup = (h, i) => { const d = CHARS[i]; Object.assign(h, { def: d, cid: i, name: d.name, s: d.s, skill: d.skill, role: kuroIdx.has(i) ? 'kuro' : 'shiro', hp: d.skill === 'strong' ? 130 : 100, maxHp: d.skill === 'strong' ? 130 : 100, dead: false, gone: null, kind: 'human', r: .38, top: 1.8, mem: [], hostile: new Set(), ammo: 0, mag: 0, hasKnife: false, hasGun: false, weapon: 'fist', grudge: null, grudgeDone: false, killer: null, color: d.jacket, cw: d.cw, lastHurt: -99, guardUsed: false, changeCd: 0 }); h.setJacket(d.jacket); h.setAccent(d.accent); this.all.push(h); };
+    setup(P, pc); P.dead = false; P.deadT = 0; P.root.visible = true; P.body.rotation.set(0, 0, 0); P.speedMul = P.skill === 'runner' ? 1.2 : 1;
+    // NPC（初回だけモデルを作る）
+    const npcIdx = [...Array(12).keys()].filter(i => i !== pc);
+    if (!this.npcs.length) for (let k = 0; k < 11; k++) { const h = new Human(this.scene, {}); h.ai = {}; this.npcs.push(h); }
+    npcIdx.forEach((ci, k) => {
+      const h = this.npcs[k]; const d = CHARS[ci];
+      // 髪型や肌は作り直さず、色だけ差し替える（モデル共有）
+      setup(h, ci); h.root.visible = true; h.dead = false; h.deadT = 0; h.body.rotation.set(0, 0, 0); h.ai = { st: 'idle', path: null, pi: 0, t: R() * T.ai.decide, wait: 0, cd: 0, patience: 0, site: null };
+    });
+    for (const h of this.all) { this.combat.remove(h); this.combat.add(h); }
+    // 役職ごとの装備と恨みの相手
+    const shiros = this.all.filter(h => h.role === 'shiro'), kuros = this.all.filter(h => h.role === 'kuro');
+    const tg = shuffle([...shiros], R); kuros.forEach((k, i) => { k.grudge = tg[i % tg.length]; k.hasKnife = true; k.weapon = 'knife'; if (!k.isPlayer && R() < .5) { k.hasGun = true; k.mag = 12; k.ammo = 12; } });
+    // NPCのクロのうち1人はプレイヤーを狙う（プレイヤーがシロのとき）
+    if (P.role === 'shiro') { const k = kuros.find(k => !k.isPlayer); if (k && R() < .55) k.grudge = P; }
+    // 配置：プレイヤーはハチ公前、ほかは中心から400m以内に散らばる
+    const sp = this.nearWalk(12, 40); P.x = sp[0]; P.z = sp[1]; P.h = Math.PI; P.y = 0; P.vy = 0;
+    for (const h of this.all) if (!h.isPlayer) { for (let t = 0; t < 20; t++) { const [x, z] = this.nav.randomPoint(R, 0, 0, 380); if (Math.hypot(x - P.x, z - P.z) > 35) { h.x = x; h.z = z; break; } } h.h = R() * 6.28; }
+    for (const s of this.sites) { s.broken = true; s.prog = 0; }
+    for (const p of this.pickups) { const [x, z] = this.nav.randomPoint(R, 0, 0, T.pickups.radius); p.x = x; p.z = z; p.taken = false; p.mesh.visible = true; p.mesh.position.set(x, 0, z); }
+    this.koban.used = false; this.bodies = []; this.log = []; this.feedList = []; this.time = T.match.time; this.elapsed = 0; this.sudden = false; this.suddenT = 0; this.meetCd = 25; this.meeting = null; this.ended = false;
+    this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = [];
+    this.police.reset(); this.combat.clearEffects(); this.repairT = 0; this.changeT = 0; this.active = true; this.watch = { mobs: 0, named: 0 }; this.wT = 0;
+    $('#ghud').hidden = false; $('#feed').innerHTML = '';
+    this.reveal();
+  }
+  cleanup() { for (const [, t] of this.tags) t.el.remove(); this.tags.clear(); }
+  reveal() {
+    const P = this.player, el = $('#reveal'); const k = P.role === 'kuro';
+    const mates = this.all.filter(h => h.role === 'kuro' && !h.isPlayer).map(h => `<span style="color:${cssHex(h.def.accent)}">${esc(h.s)}</span>`).join('・');
+    el.className = k ? 'kuro' : 'shiro';
+    el.innerHTML = `<div class="rv-sub">あなたは</div><div class="rv-role">${k ? 'クロ' : 'シロ'}</div><div class="rv-name">${esc(P.name)}　<small>${esc(P.def.sn)}：${esc(P.def.d)}</small></div>`
+      + (k ? `<div class="rv-obj">恨みの相手 <b>${esc(P.grudge.name)}</b> を倒し、渋谷駅前の<b>深夜バス</b>で逃げろ<br>仲間のクロ：${mates}</div>` : `<div class="rv-obj">街のどこかにクロが <b>${T.match.kuro}人</b> 紛れている<br>障害<b>4か所</b>を修理するか、クロを全員排除しろ</div>`);
+    el.hidden = false; void el.offsetWidth; el.classList.add('go'); this.sound.ui('reveal'); this.pauseUntil = performance.now() + 3200;
+    setTimeout(() => { el.classList.remove('go'); el.classList.add('out'); setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 700); }, 3000);
+  }
+
+  // ---- 戦闘の出来事 → 目撃・手配・証拠 ----
+  onCombat(e) {
+    if (!this.active) return;
+    const a = e.actor || e.killer; if (!a) return;
+    const named = this.all.filter(h => !h.dead && !h.gone);
+    if (e.type === 'shot') {
+      if (a.police) return;
+      this.crowd.scare(e.x, e.z, 45, 7); const w = this.stealth.witnesses(e.x, e.z, a, named);
+      this.police.add(a, (w.mobs.length || w.named.length) ? T.heat.shotSeen : T.heat.shotHeard, e.x, e.z, true);
+      this.witness(w, a, 'shot', e.x, e.z); if (e.victim?.isPlayer || e.victim?.def) e.victim.hostile?.add(a);
+      this.heard(e.x, e.z, '銃声');
+    } else if (e.type === 'melee' && e.hit) {
+      if (a.police) return; const w = this.stealth.witnesses(e.x, e.z, a, named);
+      if (w.mobs.length || w.named.length) this.police.add(a, T.heat.melee, e.x, e.z);
+      this.witness(w, a, e.weapon === 'knife' ? 'stab' : 'melee', e.x, e.z); if (e.victim?.hostile) e.victim.hostile.add(a);
+    } else if (e.type === 'kill') {
+      const v = e.victim;
+      if (v && v.police) { if (!a.police) this.police.add(a, T.heat.robot, e.x, e.z); return; }
+      if (a.police) { if (v?.def) this.died(v, null, 'police'); return; }
+      const w = this.stealth.witnesses(e.x, e.z, a, named);
+      const seen = w.mobs.length + w.named.length;
+      if (seen) { this.police.add(a, T.heat.killSeen, e.x, e.z); this.crowd.scare(e.x, e.z, 25, 8); }
+      this.witness(w, a, 'kill', e.x, e.z, v);
+      if (v?.def) this.died(v, a, e.weapon);
+      if (a.isPlayer && seen) this.feed(`見られた！ 目撃者 ${seen}人`, 'bad');
+    }
+  }
+  witness(w, a, what, x, z, victim) {
+    const t = this.elapsed;
+    if (w.mobs.length && a.def) this.log.push({ t, what, x, z, zone: this.zone(x, z), cw: a.cw, color: a.color, actor: a, n: w.mobs.length, victim });
+    for (const n of w.named) { n.mem.push({ t, what, who: a, x, z, zone: this.zone(x, z), victim }); if (n.role === 'shiro' || what === 'kill') n.hostile.add(a); if (!n.isPlayer && n.ai) n.ai.alarm = { who: a, t }; }
+  }
+  heard(x, z, what) {
+    const P = this.player; const d = Math.hypot(P.x - x, P.z - z); if (d < 30) return;
+    if (d < (P.skill === 'ears' ? 600 : 160)) { this.feed(`${what}：${this.zone(x, z)}の方角`, 'warn'); if (P.skill === 'ears') this.ping = { x, z, t: 6 }; }
+  }
+  died(v, killer, weapon) {
+    if (v.deadMark) return; v.deadMark = true; v.killer = killer; v.killWeapon = weapon; v.deadAt = this.elapsed;
+    this.bodies.push({ v, x: v.x, z: v.z, t: this.elapsed, reported: false });
+    this.kills.push({ v, killer, weapon, t: this.elapsed });
+    for (const k of this.all) if (k.role === 'kuro' && k.grudge === v) k.grudgeDone = true;
+    if (killer && killer.isPlayer && v === killer.grudge) { this.fx.banner('恨みを果たした', '渋谷駅前の深夜バスで逃げろ', 'win'); this.sound.ui('done'); }
+    if (v.isPlayer) { this.endGame(null, 'あなたは倒れた'); }
+  }
+  feed(msg, kind = '') {
+    const el = document.createElement('div'); el.className = 'fi ' + kind; el.textContent = msg; const f = $('#feed'); f.prepend(el); while (f.children.length > 5) f.lastChild.remove();
+    setTimeout(() => el.classList.add('out'), 5000); setTimeout(() => el.remove(), 5600);
+  }
+
+  // ---- プレイヤーの操作 ----
+  // a: { attack, aim, weaponNext, weapon(1-3), reload, interactDown, interactHeld }  aimRay: {o, d, skip}
+  playerActions(dt, a, aimRay) {
+    const P = this.player; if (!this.active || P.dead || this.meeting || this.ended) return;
+    P.cd = Math.max(0, (P.cd || 0) - dt); P.firing = Math.max(0, (P.firing || 0) - dt);
+    if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) { const n = Math.min(T.weapons.gun.mag - P.mag, P.ammo - P.mag); P.mag += Math.max(0, n); } }
+    const list = ['fist', ...(P.hasKnife ? ['knife'] : []), ...(P.hasGun ? ['gun'] : [])];
+    if (a.weaponNext) { P.weapon = list[(list.indexOf(P.weapon) + 1) % list.length]; this.sound.ui('pick'); }
+    if (a.weapon) { const w = ['fist', 'knife', 'gun'][a.weapon - 1]; if (list.includes(w)) P.weapon = w; }
+    if (a.reload && P.weapon === 'gun') this.reload(P);
+    if (a.attack && P.cd <= 0) {
+      if (P.weapon === 'gun') {
+        if (P.reloadT > 0) { } else if (P.mag <= 0) { if (P.ammo > 0) this.reload(P); else { this.sound.ui('empty'); P.cd = .25; } }
+        else {
+          // 画面中央の照準の先へ、銃口から撃つ
+          const probe = this.combat.cast(P, aimRay.o, aimRay.d, 120, aimRay.skip); const tx = aimRay.o.x + aimRay.d.x * probe.t, ty = aimRay.o.y + aimRay.d.y * probe.t, tz = aimRay.o.z + aimRay.d.z * probe.t;
+          P.h = Math.atan2(tx - P.x, tz - P.z); P.animate(0); const m = P.muzzle(new THREE.Vector3()); const d = new THREE.Vector3(tx - m.x, ty - m.y, tz - m.z).normalize();
+          P.attack('gun'); P.rec = 1; P.firing = 1.2; P.mag--; P.ammo--; P.cd = T.weapons.gun.cd;
+          const r = this.combat.shoot(P, m, d, { spread: aimRay.aiming ? T.weapons.gun.spread : T.weapons.gun.spread * 3 });
+          this.hitMark = r.hit || r.mob ? (r.hit && r.hit.dead ? 2 : 1) : 0; this.hitMarkT = r.hit || r.mob ? .25 : 0; this.kick = 1;
+        }
+      } else {
+        // 近接：前方の近い相手の方を向く
+        const t = this.nearestFront(P, 2.4, .2); if (t) P.h = Math.atan2(t.x - P.x, t.z - P.z);
+        P.cd = T.weapons[P.weapon].cd; const hit = this.combat.melee(P, P.weapon); if (hit) { this.hitMark = hit.dead || hit.hp <= 0 ? 2 : 1; this.hitMarkT = .25; }
+      }
+    }
+    // E：状況に応じた行動
+    this.ctxAct = this.contextAction(P);
+    if (this.ctxAct) {
+      const c = this.ctxAct;
+      if (c.hold) { if (a.interactHeld) { c.run(dt); this.holding = c; } else this.holding = null; }
+      else if (a.interactDown) c.run();
+    } else this.holding = null;
+  }
+  reload(h) { if (h.reloadT > 0 || h.mag >= T.weapons.gun.mag || h.ammo <= h.mag) return; h.reloadT = T.weapons.gun.reload; if (h.isPlayer) this.sound.ui('reload'); }
+  nearestFront(h, r, cosMin) {
+    let best = null, bd = r; const fx = Math.sin(h.h), fz = Math.cos(h.h);
+    for (const a of this.combat.actors) { if (a === h || a.dead || a.gone || a.kind === 'drone') continue; const dx = a.x - h.x, dz = a.z - h.z, d = Math.hypot(dx, dz); if (d < bd && (dx * fx + dz * fz) / (d || 1) > cosMin) { bd = d; best = a; } }
+    if (!best) for (const p of this.crowd.around(h.x, h.z, r)) { const dx = p.rx - h.x, dz = p.rz - h.z, d = Math.hypot(dx, dz); if (d < bd && (dx * fx + dz * fz) / (d || 1) > cosMin) { bd = d; best = { x: p.rx, z: p.rz }; } }
+    return best;
+  }
+  contextAction(P) {
+    const B = this.bus, near = (o, r) => Math.hypot(o.x - P.x, o.z - P.z) < r;
+    if (P.role === 'kuro' && B.state === 'wait' && Math.hypot(B.doorX - P.x, B.doorZ - P.z) < 4.5) {
+      const ok = (P.grudgeDone || this.sudden) && !B.seat; return { label: ok ? '深夜バスに乗る（逃亡）' : B.seat ? '満席：この便は出発する' : 'まだ乗れない（恨みを果たしていない）', key: 'E', run: () => { if (ok) this.board(P); } };
+    }
+    const body = this.bodies.find(b => !b.reported && !b.v.isPlayer && near(b, 2.6));
+    if (body) return { label: `通報する（${body.v.s}の遺体）`, key: 'E', run: () => this.startMeeting(P, body) };
+    if (near(this.koban, 2.2) && !this.koban.used && this.meetCd <= 0) return { label: '緊急通報ボタン（会議を開く）', key: 'E', run: () => { this.koban.used = true; this.startMeeting(P, null); } };
+    for (const s of this.sites) {
+      if (!near(s, 2.6)) continue;
+      if (s.broken) return { label: `修理する：${s.name}`, key: 'E長押し', hold: true, prog: s.prog, run: (dt) => { s.prog += dt / T.repair.time * this.repairMul(P) * (P.role === 'kuro' ? .35 : 1); P.wantCrouch = true; P.h = Math.atan2(s.x - P.x, s.z - P.z); this.repairT += dt; if (this.repairT > .5) { this.repairT = 0; this.sound.ui('repair'); } if (s.prog >= 1) this.fixed(s, P); } };
+      if (P.role === 'kuro') return { label: `細工して再び壊す：${s.name}`, key: 'E長押し', hold: true, prog: s.sab || 0, run: (dt) => { s.sab = (s.sab || 0) + dt / T.repair.rebreak; P.wantCrouch = true; if (s.sab >= 1) { s.sab = 0; this.breakSite(s, P); } } };
+    }
+    for (const L of this.lockers) if (near(L, 2.4)) { const cd = this.changeT - this.elapsed; return { label: cd > 0 ? `着替え（あと${Math.ceil(cd)}秒）` : '着替える（服の色を変える）', key: 'E', run: () => { if (cd <= 0) this.changeClothes(P); } }; }
+    return null;
+  }
+  repairMul(h) { return ['detect', 'hacker', 'strong'].includes(h.skill) ? T.repair.skillMul : 1; }
+  fixed(s, by) {
+    s.broken = false; s.prog = 0; this.sound.ui('done'); this.feed(`${s.name}が修理された（${this.sites.filter(q => !q.broken).length}/4）`, 'ok');
+    if (by.isPlayer) this.fx.banner('修理完了', `${s.name}　${this.sites.filter(q => !q.broken).length} / 4`, 'win');
+  }
+  breakSite(s, by) {
+    s.broken = true; s.prog = 0; this.feed(`${s.name}が再び故障した`, 'bad'); this.combat.spark(s.x, 1.5, s.z, 0, 1, 0, 30);
+    const w = this.stealth.witnesses(s.x, s.z, by, this.all.filter(h => !h.dead && !h.gone)); this.witness(w, by, 'sabotage', s.x, s.z);
+  }
+  changeClothes(P) {
+    // 他のキャラの服の色に着替える → 目撃情報がその人を指すようになる
+    const opts = CHARS.filter((c, i) => c.jacket !== P.color); const c = opts[Math.floor(this.R() * opts.length)];
+    P.color = c.jacket; P.cw = c.cw; P.setJacket(c.jacket); this.changeT = this.elapsed + (P.skill === 'forger' ? 20 : 60);
+    const w = this.stealth.watchers(P, this.all.filter(h => !h.dead && !h.gone && !h.isPlayer));
+    if (!w.mobs && !w.named) { const h = this.police.info(P); if (h) h.stars = Math.max(0, h.stars - 1.5); this.feed(`${c.cw}の服に着替えた（誰にも見られていない）`, 'ok'); }
+    else this.feed(`${c.cw}の服に着替えた（見られていた…）`, 'warn');
+    this.sound.ui('pick');
+  }
+  carjack(c) {
+    // 車を奪う：見られていれば手配
+    const P = this.player; const w = this.stealth.witnesses(c.rx, c.rz, P, this.all.filter(h => !h.dead && !h.gone));
+    if (w.mobs.length || w.named.length) { this.police.add(P, T.heat.carjack, c.rx, c.rz); this.witness(w, P, 'carjack', c.rx, c.rz); this.feed('車を奪うところを見られた', 'bad'); }
+  }
+  board(h) {
+    const B = this.bus; B.seat = true; h.gone = 'escaped'; h.root.visible = false; this.escaped.push(h); this.combat.remove(h); this.police.clear(h);
+    this.sound.ui('bus');
+    if (h.isPlayer) { this.endGame('kuro-escape', '深夜バスで渋谷から逃げ切った'); return; }
+    this.feed(`深夜バスが誰かを乗せて出発した…`, 'bad');
+  }
+
+  // ---- 毎フレーム ----
+  get paused() { return this.active && performance.now() < (this.pauseUntil || 0) ? 1 : 0; }
+  update(dt, ctx, rawDt) {
+    if (!this.active) return;
+    if (this.meeting) { this.meetingUpdate(rawDt); return; }
+    if (this.ended) return;
+    this.elapsed += dt; this.meetCd -= dt;
+    if (!this.sudden) { this.time -= dt; if (this.time <= 0) this.startSudden(); } else { this.suddenT -= dt; if (this.suddenT <= 0 && !this.ended) this.endGame('shiro', '最終バスは誰も乗せずに出発した'); }
+    const P = this.player;
+    // HP回復
+    for (const h of this.all) { if (h.dead || h.gone) continue; if (h.lastHit && performance.now() - h.lastHit.t < T.hp.regenDelay * 1000) continue; h.hp = Math.min(h.maxHp, h.hp + dt * (h.skill === 'healer' ? T.hp.healerRegen : T.hp.regen)); }
+    // 群衆に紛れているか・見られているか
+    this.wT -= dt; if (this.wT <= 0) { this.wT = .2; P.blending = this.stealth.blending(P) && !P.inCar; this.watch = P.inCar ? { mobs: 0, named: 0 } : this.stealth.watchers(P, this.all.filter(h => !h.dead && !h.gone && !h.isPlayer)); }
+    // 拾う
+    for (const p of this.pickups) {
+      if (p.taken) continue; p.w.rotation.z += dt * 1.5; p.w.position.y = .45 + Math.sin(this.elapsed * 3 + p.x) * .06;
+      for (const h of this.all) { if (h.dead || h.gone || h.inCar) continue; if (Math.abs(h.x - p.x) < 1.2 && Math.abs(h.z - p.z) < 1.2 && (p.kind === 'gun' || !h.hasKnife)) { this.take(h, p); break; } }
+    }
+    // 障害の演出
+    for (const s of this.sites) {
+      const u = s.mesh.userData; const t = this.elapsed;
+      if (s.broken) { u.screenM.color.setRGB(Math.sin(t * 9) > 0 ? 6 : 1, .2, .15); u.beaconM.color.setRGB(Math.sin(t * 6) > 0 ? 9 : .5, .4, .1); s.sparkT -= dt; if (s.sparkT <= 0) { s.sparkT = .4 + this.R() * 1.4; if (Math.hypot(s.x - P.x, s.z - P.z) < 80) this.combat.spark(s.x + Math.sin(s.h) * .4, 1.2 + this.R() * .5, s.z + Math.cos(s.h) * .4, Math.sin(s.h), .5, Math.cos(s.h), 8, [6, 5, 2]); } }
+      else { u.screenM.color.setRGB(.2, 3.5, 1.2); u.beaconM.color.setRGB(.2, 3, .8); }
+      ctx.dyn.push({ x: s.x, y: 2.2, z: s.z, r: s.broken ? 6 : 1, g: s.broken ? .5 : 4, b: s.broken ? .2 : 1.5, rad: 7, cut: -2 });
+    }
+    // 緊急ボタンのランプ
+    this.koban.mesh.userData.lamp.material.color.setRGB(this.koban.used ? .4 : (Math.sin(this.elapsed * 4) > 0 ? 8 : 2), .3, .2);
+    this.busUpdate(dt, ctx);
+    // NPC
+    for (const h of this.all) if (!h.isPlayer) this.aiUpdate(h, dt, ctx);
+    // 勝敗
+    this.winCheck();
+  }
+  take(h, p) {
+    p.taken = true; p.mesh.visible = false;
+    if (p.kind === 'gun') { const n = T.weapons.gun.reserve * (h.skill === 'collector' ? 2 : 1); if (!h.hasGun) { h.hasGun = true; h.mag = T.weapons.gun.mag; h.ammo = n; } else h.ammo += n; }
+    else h.hasKnife = true;
+    if (h.isPlayer) { this.feed(p.kind === 'gun' ? `拳銃を拾った（弾 ${h.ammo}）` : 'ナイフを拾った', 'ok'); this.sound.ui('pick'); if (h.weapon === 'fist') h.weapon = p.kind; }
+    else if (h.weapon === 'fist' || p.kind === 'gun') h.weapon = h.role === 'kuro' && h.hasKnife ? 'knife' : p.kind;
+  }
+  startSudden() {
+    this.sudden = true; this.suddenT = T.match.suddenDeath + T.match.busWait; this.time = 0;
+    this.fx.banner('サドンデス', '最終バスが来る。乗ったクロの勝ち、誰も乗せなければシロの勝ち', 'start'); this.sound.ui('alarm');
+    this.bus.state = 'away'; this.bus.cycle = -1; this.bus.seat = false; this.busForce = true;
+  }
+  busUpdate(dt, ctx) {
+    const B = this.bus, E = T.match; const per = E.busEvery;
+    // 各便：到着6秒前に走って来て、busWait秒止まり、走り去る
+    let phase, cyc;
+    if (this.sudden) { phase = per - (this.suddenT); cyc = 999; } else { phase = this.elapsed % per; cyc = Math.floor(this.elapsed / per); }
+    const arriveAt = per - E.busWait; let off = null; let st = 'away';
+    if (phase > arriveAt - 6 && phase < arriveAt) { st = 'arrive'; const k = (arriveAt - phase) / 6; off = -k * k * 60; }
+    else if (phase >= arriveAt && phase < per) { st = 'wait'; off = 0; }
+    else if (!this.sudden && phase < 6 && cyc > 0) { st = 'leave'; const k = phase / 6; off = k * k * 70; }
+    if (B.cycle !== cyc) { B.cycle = cyc; B.seat = false; }
+    B.state = st; B.mesh.visible = off != null;
+    if (off != null) {
+      B.mesh.position.set(B.x + B.dx * off, 0, B.z + B.dz * off); B.mesh.rotation.y = Math.atan2(B.dx, B.dz);
+      B.doorX = B.x + B.dx * 3.6 + B.dz * 1.6; B.doorZ = B.z + B.dz * 3.6 - B.dx * 1.6;
+      B.mesh.userData.door.position.z = st === 'wait' ? -1.1 : 0;
+      ctx.dyn.push({ x: B.mesh.position.x + B.dx * 6, y: .8, z: B.mesh.position.z + B.dz * 6, r: 8, g: 7.5, b: 6.5, rad: 40, dx: B.dx, dy: -.06, dz: B.dz, cut: .85 });
+      ctx.dyn.push({ x: B.mesh.position.x, y: 2.5, z: B.mesh.position.z, r: 2.2, g: 2, b: 1.6, rad: 9, cut: -2 });
+    }
+    if (st === 'arrive' && !B.announced) { B.announced = true; if (Math.hypot(B.x - this.player.x, B.z - this.player.z) < 250) this.sound.ui('bus'); this.feed('深夜バスが渋谷駅前に到着する', this.player.role === 'kuro' ? 'ok' : 'warn'); }
+    if (st !== 'arrive') B.announced = false;
+  }
+  busCountdown() {
+    const per = T.match.busEvery, wait = T.match.busWait;
+    if (this.sudden) { const left = this.suddenT; return left > T.match.suddenDeath ? { txt: '最終バス到着まで', t: left - T.match.suddenDeath } : { txt: '最終バス 発車まで', t: left }; }
+    const ph = this.elapsed % per; return ph < per - wait ? { txt: '深夜バス到着まで', t: per - wait - ph } : { txt: '深夜バス 発車まで', t: per - ph };
+  }
+
+  // ---- NPCの考え ----
+  aiUpdate(h, dt, ctx) {
+    if (h.gone) return;
+    if (h.dead) { h.animate(dt); return; }
+    const A = h.ai; A.t -= dt; A.cd -= dt; h.firing = Math.max(0, (h.firing || 0) - dt);
+    if (h.reloadT > 0) { h.reloadT -= dt; if (h.reloadT <= 0) h.mag = Math.min(T.weapons.gun.mag, h.ammo); }
+    const far = Math.hypot(h.x - this.player.x, h.z - this.player.z) > 200;
+    if (A.t <= 0) { A.t = T.ai.decide * (far ? 3 : 1); this.decide(h); }
+    // 行動の実行
+    let wantH = null, sp = 0; h.wantCrouch = false; h.aiming = false;
+    const run = 4.4 * (h.skill === 'runner' ? 1.2 : 1), walk = 1.45;
+    if (A.st === 'fight' && A.foe && !A.foe.dead && !A.foe.gone) {
+      const f = A.foe, d = Math.hypot(f.x - h.x, f.z - h.z); wantH = Math.atan2(f.x - h.x, f.z - h.z);
+      if (h.weapon === 'gun' && h.hasGun) {
+        h.aiming = true; sp = d > 16 ? run * .7 : 0;
+        if (A.cd <= 0 && d < 30 && Math.abs(wrapH(wantH - h.h)) < .3 && this.stealth.los(h.x, h.z, 1.5, f.x, f.z, 1.2)) {
+          if (h.mag <= 0) { if (h.ammo > 0) this.reload(h); else { h.weapon = h.hasKnife ? 'knife' : 'fist'; } }
+          else { A.cd = .55 + this.R() * .5; h.mag--; h.ammo--; h.attack('gun'); h.rec = 1; h.firing = 1; h.animate(0); const m = h.muzzle(new THREE.Vector3()); const dv = new THREE.Vector3(f.x - m.x, 1.15 - (f.crouch || 0) * .4 - m.y, f.z - m.z).normalize(); this.combat.shoot(h, m, dv, { spread: .045 + d * .0015 }); }
+        }
+      } else { sp = d > 1.4 ? run : 0; if (d < 1.7 && A.cd <= 0) { A.cd = T.weapons[h.weapon].cd + .25; this.combat.melee(h, h.weapon); } }
+    } else if (A.st === 'strike' && h.grudge && !h.grudge.dead) {
+      // 背後に回り込んで刺す
+      const g = h.grudge, bx = g.x - Math.sin(g.h) * .9, bz = g.z - Math.cos(g.h) * .9; const d = Math.hypot(bx - h.x, bz - h.z);
+      wantH = Math.atan2(bx - h.x, bz - h.z); sp = d > .4 ? Math.min(run * .6, d * 3) : 0; h.wantCrouch = d < 4;
+      if (Math.hypot(g.x - h.x, g.z - h.z) < 1.5 && A.cd <= 0) { h.h = Math.atan2(g.x - h.x, g.z - h.z); h.weapon = 'knife'; A.cd = 1; this.combat.melee(h, 'knife'); A.st = 'leave'; A.path = null; A.wait = 0; }
+    } else if (A.st === 'flee' && A.from) {
+      const f = A.from; wantH = Math.atan2(h.x - f.x, h.z - f.z) + Math.sin(this.elapsed + h.cid) * .4; sp = run;
+    } else if (A.st === 'repair' && A.site) {
+      const s = A.site; const d = Math.hypot(s.x - h.x, s.z - h.z);
+      if (d > 1.6) { wantH = Math.atan2(s.x - h.x, s.z - h.z); sp = walk; }
+      else { h.h = Math.atan2(s.x - h.x, s.z - h.z); h.wantCrouch = true; if (s.broken) { s.prog += dt / T.repair.time * this.repairMul(h); if (s.prog >= 1) this.fixed(s, h); } }
+    } else if (A.path) {
+      const p = A.path[A.pi]; if (p) { const dx = p[0] - h.x, dz = p[1] - h.z, d = Math.hypot(dx, dz); if (d < 1.3) A.pi++; wantH = Math.atan2(dx, dz); sp = A.run ? run : walk; if (A.st === 'stalk') { const g = h.grudge; const dg = Math.hypot(g.x - h.x, g.z - h.z); if (dg < T.ai.stalkDist) sp = Math.min(sp, Math.max(0, dg - 5) * .6 + (g.speed || 0)); } }
+      else { A.path = null; }
+    }
+    // 渋滞しないよう、止まっている時は少しだけ揺れる
+    if (far && sp > 0) { // 遠くでは当たり判定を省いて軽く
+      if (wantH != null) h.h += wrapH(wantH - h.h) * Math.min(1, dt * 8); h.speed = sp; h.x += Math.sin(h.h) * sp * dt; h.z += Math.cos(h.h) * sp * dt; if (this.world.buildingAt(h.x, h.z)) { h.x -= Math.sin(h.h) * sp * dt; h.z -= Math.cos(h.h) * sp * dt; A.path = null; }
+    } else h.move(dt, wantH, sp, this.world, far ? null : this.traffic.cars, 8);
+    if (!far || this.fr % 4 === 0) h.animate(dt); else h.root.position.set(h.x, 0, h.z);
+    h.root.visible = Math.hypot(h.x - this.player.x, h.z - this.player.z) < 260;
+  }
+  goTo(h, x, z, st, run = false) { const A = h.ai; A.path = this.nav.path(h.x, h.z, x, z); A.pi = 0; A.st = st; A.run = run; A.dest = [x, z]; A.pathT = this.elapsed; }
+  decide(h) {
+    const A = h.ai, R = this.R; const named = this.all.filter(o => !o.dead && !o.gone);
+    // 襲われた／暴力を見た → 戦うか逃げる
+    const foes = [...h.hostile].filter(f => !f.dead && !f.gone && Math.hypot(f.x - h.x, f.z - h.z) < 28);
+    if (h.lastHit && h.lastHit.src && !h.lastHit.src.police && performance.now() - h.lastHit.t < 4000) foes.push(h.lastHit.src);
+    if (foes.length) {
+      const f = foes.sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
+      const canFight = (h.hasGun && (h.mag + h.ammo) > 0) || (h.role === 'kuro' && h.hasKnife && Math.hypot(f.x - h.x, f.z - h.z) < 6);
+      if (canFight && h.hp > 30) { A.st = 'fight'; A.foe = f; if (h.hasGun && h.ammo > 0) h.weapon = 'gun'; A.path = null; return; }
+      A.st = 'flee'; A.from = f; A.path = null; A.fleeT = this.elapsed; return;
+    }
+    if (A.st === 'flee' && this.elapsed - (A.fleeT || 0) < 6) return;
+    if (A.st === 'fight') A.st = 'idle';
+    // 遺体を見つけたら通報
+    if (h.role === 'shiro' || R() < .15) for (const b of this.bodies) { if (b.reported || b.v === h) continue; if (Math.hypot(b.x - h.x, b.z - h.z) < T.ai.sightBody && this.stealth.los(h.x, h.z, 1.6, b.x, b.z, .3)) { if (this.meetCd <= 0) { this.startMeeting(h, b); return; } } }
+    // 銃を拾いに行く（シロ）
+    if (!h.hasGun && h.role === 'shiro' && A.st !== 'repair') { const p = this.pickups.find(p => !p.taken && p.kind === 'gun' && Math.hypot(p.x - h.x, p.z - h.z) < 30); if (p) { if (A.st !== 'pickup') this.goTo(h, p.x, p.z, 'pickup'); return; } }
+    if (h.role === 'shiro') {
+      if (A.st === 'repair' && A.site?.broken) return;
+      const broken = this.sites.filter(s => s.broken); if (!broken.length) { if (!A.path) this.wander(h); return; }
+      // 近い障害（ばらつきを持たせる）
+      const s = broken.map(s => [Math.hypot(s.x - h.x, s.z - h.z) * (.7 + ((h.cid * 7 + this.sites.indexOf(s) * 3) % 5) * .15), s]).sort((a, b) => a[0] - b[0])[0][1];
+      if (Math.hypot(s.x - h.x, s.z - h.z) < 3) { A.st = 'repair'; A.site = s; A.path = null; return; }
+      if (A.st !== 'go-site' || A.goal !== s || !A.path) { this.goTo(h, s.x, s.z, 'go-site'); A.goal = s; }
+      return;
+    }
+    // ---- クロ ----
+    const g = h.grudge;
+    if (!h.grudgeDone && g && !g.dead && !g.gone) {
+      const d = Math.hypot(g.x - h.x, g.z - h.z);
+      if (A.st === 'strike') { if (d > 6) A.st = 'stalk'; return; }
+      if (d < T.ai.stalkDist + 2) {
+        A.patience += T.ai.decide;
+        // 見ている人が少ない瞬間を狙う
+        const w = this.stealth.witnesses(h.x, h.z, h, named.filter(o => o !== g)); const allow = T.ai.killMaxWitness + (A.patience > 40 ? 2 : A.patience > 20 ? 1 : 0);
+        if (w.named.length === 0 && w.mobs.length <= allow && (!g.isPlayer || this.R() < .6)) { A.st = 'strike'; A.path = null; return; }
+      }
+      if (A.st !== 'stalk' || !A.path || this.elapsed - A.pathT > 3) this.goTo(h, g.x, g.z, 'stalk', d > 120);
+      return;
+    }
+    // 恨みを果たした：現場を離れ、バスの時間に駅へ
+    const bc = this.busCountdown(); const B = this.bus;
+    if ((h.grudgeDone || this.sudden) && (B.state === 'wait' || B.state === 'arrive' || bc.t < 50)) {
+      const d = Math.hypot((B.doorX ?? B.x) - h.x, (B.doorZ ?? B.z) - h.z);
+      if (B.state === 'wait' && d < 4.5 && !B.seat) { this.board(h); return; }
+      if (A.st !== 'bus' || !A.path) this.goTo(h, B.x - B.dz * 3, B.z + B.dx * 3, 'bus', d > 60 && bc.t < 25);
+      return;
+    }
+    // 修理済みの障害をこっそり壊し直す
+    if (R() < .05) { const s = this.sites.find(s => !s.broken && Math.hypot(s.x - h.x, s.z - h.z) < 60); if (s) { const w = this.stealth.witnesses(s.x, s.z, h, named); if (!w.named.length) { this.goTo(h, s.x, s.z, 'sab'); A.goal = s; return; } } }
+    if (A.st === 'sab' && A.goal && Math.hypot(A.goal.x - h.x, A.goal.z - h.z) < 2.5) { if (!A.goal.broken) this.breakSite(A.goal, h); A.st = 'idle'; A.path = null; return; }
+    if (A.st === 'leave' && !A.path) { const a = R() * 6.28; this.goTo(h, h.x + Math.cos(a) * 70, h.z + Math.sin(a) * 70, 'wander'); return; }
+    if (!A.path) this.wander(h);
+  }
+  wander(h) { const [x, z] = this.nav.randomPoint(this.R, h.x * .6, h.z * .6, 160); this.goTo(h, x, z, 'wander'); }
+
+  // ---- 勝敗 ----
+  winCheck() {
+    if (this.ended) return;
+    const kAct = this.all.filter(h => h.role === 'kuro' && !h.dead && !h.gone).length, esc2 = this.escaped.length;
+    const sAlive = this.all.filter(h => h.role === 'shiro' && !h.dead && !h.gone).length;
+    if (this.sites.every(s => !s.broken)) return this.endGame('shiro', '障害4か所をすべて修理した');
+    if (kAct === 0) return this.endGame(esc2 >= 2 ? 'kuro' : 'shiro', esc2 >= 2 ? 'クロが逃げ切った' : 'クロを全員排除した');
+    if (esc2 >= 2) return this.endGame('kuro', 'クロが2人、深夜バスで逃げ切った');
+    if (sAlive <= kAct) return this.endGame('kuro', 'シロが減りすぎた');
+    if (this.sudden && this.escaped.some(h => h.escT === undefined)) { }
+  }
+  endGame(win, reason) {
+    if (this.ended) return; this.ended = true; const P = this.player;
+    let mine; if (win === 'kuro-escape') { mine = true; win = 'kuro'; } else if (win == null) { mine = false; } else mine = (P.role === win) && !(P.role === 'kuro' && P.dead);
+    if (this.sudden && win === 'kuro' && this.escaped.length) reason = '最終バスにクロが乗った';
+    const st = (h) => h.gone === 'escaped' ? '逃亡' : h.gone === 'arrested' ? '連行' : h.dead ? '死亡' : '生存';
+    const rows = this.all.map(h => `<tr class="${h.role}"><td><i style="background:${cssHex(h.def.jacket)}"></i>${esc(h.name)}${h.isPlayer ? '（あなた）' : ''}</td><td>${h.role === 'kuro' ? 'クロ' : 'シロ'}</td><td>${st(h)}</td><td>${h.dead && h.killer ? esc(h.killer.s ?? '警備ロボ') : h.dead ? '警備ロボ' : ''}</td></tr>`).join('');
+    const el = $('#result'); el.className = mine ? 'win' : 'lose';
+    el.innerHTML = `<div class="card"><div class="rs-big">${mine ? '勝利' : '敗北'}</div><div class="rs-why">${esc(win ? (win === 'kuro' ? 'クロの勝ち' : 'シロの勝ち') : '')}　${esc(reason)}</div>
+      <table><tr><th>名前</th><th>正体</th><th>結果</th><th>倒した者</th></tr>${rows}</table>
+      <div class="rs-btns"><button id="rsAgain">もう一度</button><button id="rsTitle">タイトルへ</button></div></div>`;
+    setTimeout(() => { el.hidden = false; $('#rsAgain').onclick = () => { el.hidden = true; this.start(this.lastSel); }; $('#rsTitle').onclick = () => { el.hidden = true; this.toTitle(); }; }, P.dead ? 1800 : 900);
+    this.fx.banner(mine ? '勝利' : '敗北', reason, mine ? 'win' : 'lose');
+  }
+  toTitle() { this.active = false; $('#ghud').hidden = true; for (const h of this.npcs) h.root.visible = false; this.police.reset(); this.cleanup(); this.onTitle?.(); }
+
+  // ---- 緊急会議 ----
+  startMeeting(by, body) {
+    if (this.meeting || this.ended) return; this.meetCd = T.match.meetingCooldown;
+    if (body) body.reported = true;
+    const alive = this.all.filter(h => !h.dead && !h.gone);
+    // 発言を作る
+    const lines = []; const score = new Map(alive.map(h => [h, 0]));
+    const add = (h, n) => { if (score.has(h)) score.set(h, score.get(h) + n); };
+    for (const h of alive) {
+      if (h.isPlayer) continue;
+      const strong = h.mem.filter(m => m.who && m.who.def && !m.who.dead && !m.who.gone && ['kill', 'stab', 'shot', 'melee', 'sabotage'].includes(m.what)).slice(-2);
+      const w = h.skill === 'social' ? 2 : 1;
+      if (h.role === 'kuro') {
+        const m = strong.find(m => m.who.role === 'shiro');
+        if (m) { lines.push([h, `${m.who.s}が${m.zone}で${VERB[m.what] || '暴れる'}のを見た`]); add(m.who, 3 * w); }
+        else if (this.R() < .45) { const t = alive.filter(o => o.role === 'shiro' && o !== h); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, `${v.s}の動きが怪しかった`]); add(v, 1 * w); } }
+        else lines.push([h, '何も見てない']);
+      } else if (strong.length) { for (const m of strong) { lines.push([h, `${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : VERB[m.what] || '暴れる'}のを見た！`]); add(m.who, 3 * w); } }
+      else if (this.R() < .3) lines.push([h, h.ai.st === 'repair' ? '修理してたから何も…' : '何も見てない']);
+    }
+    // 群衆の目撃情報（服の色）
+    const recent = this.log.filter(l => this.elapsed - l.t < 150 && ['kill', 'shot', 'stab'].includes(l.what)).slice(-3);
+    for (const l of recent) { lines.push([null, `目撃情報：${l.zone}で「${l.cw}の服」の人物が${VERB[l.what]}のを、通行人${l.n}人が見ていた`]); for (const h of alive) if (h.cw === l.cw) add(h, 1.5); }
+    if (!lines.length) lines.push([null, '誰も、何も見ていない。']);
+    const reason = body ? `${by.s}が${body.v.s}の遺体を発見（${this.zone(body.x, body.z)}）` : `${by.s}が緊急ボタンを押した`;
+    this.meeting = { t: T.match.meetingTime, lines, shown: 0, lineT: .6, votes: new Map(), score, alive, phase: 'talk', reason, my: undefined };
+    this.sound.ui('alarm'); this.renderMeeting(true);
+    if (by.isPlayer === false && body) this.feed(`${by.s}が遺体を通報した`, 'warn');
+  }
+  renderMeeting(first) {
+    const M = this.meeting, el = $('#meet'), P = this.player;
+    if (first) {
+      el.hidden = false;
+      el.innerHTML = `<div class="mc"><div class="mh">緊急会議</div><div class="mr">${esc(M.reason)}</div><div class="mg">${this.all.map(h => {
+        const dead = h.dead || h.gone; const mate = P.role === 'kuro' && h.role === 'kuro' && !h.isPlayer;
+        return `<button class="mp${dead ? ' dead' : ''}${h.isPlayer ? ' me' : ''}${mate ? ' mate' : ''}" data-i="${h.cid}" ${dead || h.isPlayer || P.dead ? 'disabled' : ''}><i style="background:${cssHex(h.def.jacket)};box-shadow:0 0 0 2px ${cssHex(h.def.accent)}"></i><b>${esc(h.s)}</b><small>${dead ? (h.gone === 'escaped' ? '逃亡' : h.gone === 'arrested' ? '連行' : '死亡') : h.isPlayer ? 'あなた' : mate ? 'クロ仲間' : ''}</small><span class="vt"></span></button>`; }).join('')}</div>
+        <div class="mchat"></div><div class="mf"><span class="mtime"></span><button class="mskip">投票をスキップ</button></div></div>`;
+      el.querySelectorAll('.mp').forEach(b => b.onclick = () => { if (M.phase !== 'talk' || M.my !== undefined) return; M.my = this.all.find(h => h.cid === +b.dataset.i); b.classList.add('pick'); el.querySelector('.mskip').disabled = true; this.sound.ui('pick'); });
+      el.querySelector('.mskip').onclick = () => { if (M.phase !== 'talk' || M.my !== undefined) return; M.my = null; el.querySelector('.mskip').classList.add('pick'); };
+    }
+  }
+  meetingUpdate(dt) {
+    const M = this.meeting, el = $('#meet');
+    if (M.phase === 'talk') {
+      M.t -= dt; M.lineT -= dt;
+      if (M.lineT <= 0 && M.shown < M.lines.length) { M.lineT = 1.3; const [h, txt] = M.lines[M.shown++]; const d = document.createElement('div'); d.className = 'ml' + (h ? '' : ' sys'); d.innerHTML = h ? `<i style="background:${cssHex(h.def.jacket)}"></i><b>${esc(h.s)}</b>「${esc(txt)}」` : esc(txt); el.querySelector('.mchat').appendChild(d); el.querySelector('.mchat').scrollTop = 1e5; }
+      el.querySelector('.mtime').textContent = `投票まで ${Math.ceil(M.t)} 秒`;
+      if (M.t <= 0 || (M.my !== undefined && M.shown >= M.lines.length && M.t < T.match.meetingTime - 6)) this.tally();
+    } else { M.t -= dt; if (M.t <= 0) this.endMeeting(); }
+  }
+  tally() {
+    const M = this.meeting, P = this.player, el = $('#meet'); M.phase = 'result'; M.t = 4.2;
+    const votes = new Map(); const cast = (who, tgt) => { if (tgt === undefined) tgt = null; const k = tgt ? tgt.cid : -1; votes.set(k, (votes.get(k) || 0) + 1); M.votes.set(who, tgt); };
+    for (const h of M.alive) {
+      if (h.isPlayer) { if (!P.dead) cast(h, M.my); continue; }
+      let best = null, bs = 0;
+      for (const [c, s] of M.score) { if (c === h) continue; if (h.role === 'kuro' && c.role === 'kuro') continue; if (s > bs) { bs = s; best = c; } }
+      // 自分の目で見た相手がいれば、その人
+      const seen = h.mem.filter(m => m.who?.def && !m.who.dead && !m.who.gone && m.who !== h && ['kill', 'stab', 'shot'].includes(m.what)).pop();
+      if (h.role === 'shiro' && seen) best = seen.who;
+      if (h.role === 'kuro' && !best) { const t = M.alive.filter(o => o.role === 'shiro' && o !== h); best = t[Math.floor(this.R() * t.length)]; }
+      if (h.role === 'shiro' && bs < 2.5 && !seen) best = this.R() < .75 ? null : best;
+      cast(h, best);
+    }
+    let top = null, tv = 0, tie = false; for (const [k, v] of votes) { if (v > tv) { tv = v; top = k; tie = false; } else if (v === tv) tie = true; }
+    const skip = votes.get(-1) || 0;
+    // 票を表示
+    for (const [who, tgt] of M.votes) { const b = el.querySelector(`.mp[data-i="${tgt ? tgt.cid : -1}"] .vt`); if (b) b.innerHTML += `<i style="background:${cssHex(who.def.jacket)}"></i>`; }
+    const out = document.createElement('div'); out.className = 'mout';
+    if (top === -1 || top === null || tie || tv <= skip) { out.textContent = '誰も連行されなかった'; M.out = null; }
+    else { const h = this.all.find(o => o.cid === top); M.out = h; out.innerHTML = `<b>${esc(h.name)}</b> は連行された。<br>${esc(h.s)}は <span class="${h.role}">${h.role === 'kuro' ? 'クロ' : 'シロ'}</span> だった。`; }
+    el.querySelector('.mc').appendChild(out); el.querySelector('.mskip').disabled = true;
+  }
+  endMeeting() {
+    const M = this.meeting; this.meeting = null; $('#meet').hidden = true;
+    // 遺体は片付けられる（Among Usと同じ）
+    for (const b of this.bodies) { b.reported = true; if (b.v.dead) b.v.root.visible = false; b.cleared = true; }
+    if (M.out) { const h = M.out; h.gone = 'arrested'; h.root.visible = false; this.combat.remove(h); this.police.clear(h); if (h.isPlayer) { this.endGame(null, 'あなたは連行された'); return; } this.feed(`${h.s}（${h.role === 'kuro' ? 'クロ' : 'シロ'}）が連行された`, h.role === 'kuro' ? 'ok' : 'bad'); }
+    for (const h of this.all) { h.mem = h.mem.filter(m => !m.who?.gone); }
+    this.winCheck();
+  }
+
+  // ---- 画面表示 ----
+  hudUpdate(dt, camera) {
+    if (!this.active) return; this.fr = (this.fr || 0) + 1; const P = this.player;
+    // 目的
+    const sitesOk = this.sites.filter(s => !s.broken).length;
+    const bc = this.busCountdown();
+    let obj = '';
+    if (P.role === 'kuro') {
+      const g = P.grudge; obj = P.grudgeDone ? `<li class="done">恨みを果たした</li><li class="hot">渋谷駅前の深夜バスに乗る</li>` : `<li class="hot">恨みの相手：<b>${esc(g.name)}</b>　${g.dead ? '' : Math.round(Math.hypot(g.x - P.x, g.z - P.z)) + 'm'}</li><li>見られずに倒し、バスで逃げる</li>`;
+    } else obj = `<li class="hot">障害を修理する　<b>${sitesOk} / 4</b></li><li>クロを見つけて排除する</li>`;
+    const kAct = this.all.filter(h => h.role === 'kuro' && !h.dead && !h.gone).length;
+    const html = `<div class="role ${P.role}">${P.role === 'kuro' ? 'クロ' : 'シロ'}</div><div class="who">${esc(P.name)}</div><ul>${obj}</ul>
+      <div class="row"><span>${this.sudden ? '<b class="red">サドンデス</b>' : '残り ' + fmt(this.time)}</span><span>${bc.txt} <b>${fmt(bc.t)}</b></span></div>
+      <div class="row small"><span>生存 ${this.all.filter(h => !h.dead && !h.gone).length}/12</span><span>クロ残り ${kAct}${this.escaped.length ? '（逃亡' + this.escaped.length + '）' : ''}</span></div>
+      <div class="sites">${this.sites.map(s => `<i class="${s.broken ? 'br' : 'ok'}" title="${esc(s.name)}"></i>`).join('')}</div>`;
+    if (this.fr % 6 === 1) $('#gobj').innerHTML = html;
+    // 目撃メーター・手配度
+    const w = this.watch.mobs + this.watch.named * 3; const eye = $('#eye');
+    eye.className = P.blending ? 'blend' : w === 0 ? 'clear' : w < 4 ? 'some' : 'many';
+    eye.innerHTML = `<span class="ic">👁</span><b>${this.watch.mobs + this.watch.named}</b><small>${P.blending ? '群衆に紛れている' : w === 0 ? '誰も見ていない' : this.watch.named ? '名前付きキャラが見ている' : '見られている'}</small>${P.crouch > .5 ? '<em>しゃがみ</em>' : ''}`;
+    const hs = this.police.info(P), stars = hs ? Math.ceil(hs.stars) : 0;
+    $('#stars').innerHTML = [1, 2, 3, 4, 5].map(i => `<i class="${i <= stars ? 'on' + (hs.flash ? ' fl' : '') : ''}">★</i>`).join('');
+    // 武器・HP
+    const W = T.weapons[P.weapon]; $('#wpn').innerHTML = `<div class="wn">${W.name}</div>${P.weapon === 'gun' ? `<div class="am"><b>${P.mag}</b> / ${Math.max(0, P.ammo - P.mag)}${P.reloadT > 0 ? ' <small>リロード中</small>' : ''}</div>` : ''}<div class="hp"><div style="width:${Math.max(0, P.hp / P.maxHp * 100)}%"></div></div>
+      <div class="wl">${['fist', 'knife', 'gun'].map((k, i) => `<span class="${P.weapon === k ? 'on' : ''} ${k === 'knife' && !P.hasKnife || k === 'gun' && !P.hasGun ? 'no' : ''}">${i + 1}</span>`).join('')}</div>`;
+    $('#dmg').style.opacity = Math.max(0, (1 - P.hp / P.maxHp) * .7 + (P.hurtT > 0 ? P.hurtT * 2 : 0));
+    // 照準
+    const xh = $('#xhair'); xh.hidden = P.weapon !== 'gun' || P.inCar || P.dead; xh.classList.toggle('aim', !!P.aiming);
+    if (this.hitMarkT > 0) { this.hitMarkT -= dt; xh.classList.add('hit'); xh.classList.toggle('kill', this.hitMark === 2); } else xh.classList.remove('hit', 'kill');
+    // E の案内（修理の進み具合つき）
+    const c = this.ctxAct; const pe = $('#gprompt');
+    if (c && !P.inCar && !this.meeting) { pe.innerHTML = `<b>${c.key}</b> ${esc(c.label)}${c.hold ? `<div class="pb"><div style="width:${Math.min(100, ((c.label.startsWith('細工') ? this.sites.find(s => s.sab > 0)?.sab : this.sites.find(s => Math.hypot(s.x - P.x, s.z - P.z) < 2.6)?.prog) || 0) * 100)}%"></div></div>` : ''}`; pe.classList.add('show'); }
+    else pe.classList.remove('show');
+    this.tagsUpdate(camera);
+  }
+  // 名札：近くのキャラ・障害・遺体・バス
+  tag(key, cls) { let t = this.tags.get(key); if (!t) { const el = document.createElement('div'); el.className = 'tg ' + (cls || ''); this.labelBox.appendChild(el); t = { el, html: '' }; this.tags.set(key, t); } return t; }
+  place(t, x, y, z, camera, maxD, html, opa = 1) {
+    const d = Math.hypot(x - camera.position.x, z - camera.position.z); const v = this.v.set(x, y, z).project(camera);
+    if (d > maxD || v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) { t.el.style.opacity = 0; return; }
+    if (t.html !== html) { t.el.innerHTML = html; t.html = html; }
+    t.el.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${(-v.y * .5 + .5) * innerHeight}px)`; t.el.style.opacity = opa * Math.min(1, (maxD - d) / 10);
+  }
+  tagsUpdate(camera) {
+    const P = this.player;
+    for (const h of this.all) {
+      if (h.isPlayer) continue; const t = this.tag('h' + h.cid, 'name');
+      if (h.gone || (h.dead && !this.bodies.find(b => b.v === h && !b.cleared))) { t.el.style.opacity = 0; continue; }
+      const mate = P.role === 'kuro' && h.role === 'kuro', tgt = P.role === 'kuro' && P.grudge === h;
+      const vis = h.dead || this.fr % 10 === 0 ? (h.tagVis = this.stealth.los(camera.position.x, camera.position.z, camera.position.y, h.x, h.z, 1.6)) : h.tagVis;
+      const html = h.dead ? `<span class="body">遺体：${esc(h.s)}</span>` : `${tgt ? '<em class="tgt">恨み</em>' : mate ? '<em class="mate">クロ</em>' : ''}<span style="color:${cssHex(h.def.accent)}">${esc(h.s)}</span>${h.hp < h.maxHp - 1 ? `<u style="width:${h.hp / h.maxHp * 34}px"></u>` : ''}`;
+      this.place(t, h.x, h.dead ? .8 : 2.15, h.z, camera, tgt ? 90 : h.dead ? 30 : 34, html, vis || tgt ? 1 : 0);
+    }
+    for (const s of this.sites) { const t = this.tag('s' + s.name, 'site'); this.place(t, s.x, 2.6, s.z, camera, 160, `<span class="${s.broken ? 'br' : 'ok'}">${s.broken ? '⚠ 障害' : '✓ 修理済'}</span>${esc(s.name)}${s.broken && s.prog > 0 ? `<div class="pb"><div style="width:${s.prog * 100}%"></div></div>` : ''}`); }
+    const B = this.bus; { const t = this.tag('bus', 'site'); if (B.mesh.visible) this.place(t, B.mesh.position.x, 3.6, B.mesh.position.z, camera, 220, `<span class="bus">深夜バス</span>${B.state === 'wait' ? (B.seat ? '満席' : '停車中') : B.state === 'arrive' ? '到着' : '発車'}`); else t.el.style.opacity = 0; }
+    { const t = this.tag('koban', 'site'); this.place(t, this.koban.x, 3.2, this.koban.z, camera, 50, `<span class="${this.koban.used ? 'ok' : 'br'}">緊急通報</span>${this.koban.used ? '使用済み' : 'ボタン'}`); }
+    this.lockers.forEach((L, i) => { const t = this.tag('lk' + i, 'site'); this.place(t, L.x, 2.7, L.z, camera, 40, '<span class="lk">ロッカー</span>着替え'); });
+  }
+  // ミニマップの印
+  marks() {
+    if (!this.active) return null; const P = this.player, out = [];
+    for (const s of this.sites) out.push({ x: s.x, z: s.z, c: s.broken ? '#ff4a3a' : '#3aff9a', s: 'sq', edge: s.broken && P.role === 'shiro', label: s.broken ? '障害' : '' });
+    const B = this.bus; out.push({ x: B.x, z: B.z, c: '#ffd400', s: 'sq', big: B.state === 'wait', edge: P.role === 'kuro' && (P.grudgeDone || this.sudden), blink: B.state === 'wait', label: 'バス' });
+    if (P.role === 'kuro' && P.grudge && !P.grudge.dead && !P.grudge.gone) out.push({ x: P.grudge.x, z: P.grudge.z, c: '#ff2d8a', s: 'tri', edge: true, big: true, label: '恨み' });
+    for (const h of this.all) { if (h.isPlayer || h.dead || h.gone) continue; if (P.role === 'kuro' && h.role === 'kuro') out.push({ x: h.x, z: h.z, c: '#ff5050', local: true }); else if (Math.hypot(h.x - P.x, h.z - P.z) < 35 && h.tagVis) out.push({ x: h.x, z: h.z, c: cssHex(h.def.accent), local: true }); }
+    for (const b of this.bodies) if (!b.cleared && Math.hypot(b.x - P.x, b.z - P.z) < 40) out.push({ x: b.x, z: b.z, c: '#fff', s: 'x', local: true });
+    for (const d of this.police.drones) if (d.active && !d.dead) out.push({ x: d.x, z: d.z, c: Math.sin(this.elapsed * 12) > 0 ? '#ff3030' : '#3060ff', local: true });
+    for (const r of this.police.robots) if (r.active && !r.dead) out.push({ x: r.x, z: r.z, c: '#ff3030', s: 'tri', local: true });
+    const hs = this.police.info(P); if (hs && hs.flash) out.push({ x: hs.x, z: hs.z, c: 'rgba(255,60,60,.5)', big: true, local: true, blink: true });
+    if (this.ping && (this.ping.t -= 1 / 60) > 0) out.push({ x: this.ping.x, z: this.ping.z, c: '#ffae00', edge: true, blink: true, local: true });
+    for (const p of this.pickups) if (!p.taken && Math.hypot(p.x - P.x, p.z - P.z) < 60) out.push({ x: p.x, z: p.z, c: p.kind === 'gun' ? '#29e6ff' : '#ff6ad5', local: true });
+    out.push({ x: this.koban.x, z: this.koban.z, c: '#ff8060', local: true });
+    return out;
+  }
+}
