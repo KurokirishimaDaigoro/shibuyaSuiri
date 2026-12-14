@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHeadlightSelector, findExit } from '../../src/vehicleProximity.js';
+
+const car = { x: 0, z: 0, h: 0, wid: 2, len: 4 };
+const world = {
+  R: 100, buildingAt: () => false,
+  collide(x, z, radius, out) { out.hit = false; }
+};
+
+test('左側が壁なら右側、両脇が塞がれば車体後方に降りる', () => {
+  const wall = { ...world, collide(x, z, radius, out) { out.hit = x - radius < -2; } };
+  assert.deepEqual(findExit(car, [car], wall), { x: 1.8, z: 0 });
+  const neighbor = { rx: 1.9, rz: 0, rh: 0, len: 5, wid: 1.8 };
+  assert.deepEqual(findExit(car, [car, neighbor], wall), { x: 0, z: -2.8 });
+});
+
+test('マップ外と全方向が塞がれた地点には降りない', () => {
+  assert.equal(findExit({ ...car, x: -75 }, [], world).x, -73.2);
+  assert.equal(findExit(car, [], { ...world, buildingAt: () => true }), null);
+});
+
+test('車の向きに合わせて降車位置を回転する', () => {
+  const pos = findExit({ ...car, h: Math.PI / 2 }, [], world);
+  assert.ok(Math.abs(pos.x) < 1e-10);
+  assert.equal(pos.z, 1.8);
+});
+
+test('近い9台は従来の距離ソートと一致し、同距離の順序も維持する', () => {
+  const select = createHeadlightSelector();
+  const cars = Array.from({length: 380}, (_, i) => ({
+    rx: i * 47 % 401 - 200, rz: i * 37 % 393 - 196, hidden: i % 13 === 0
+  }));
+  for (let x = -300; x < 300; x += 3) {
+    const dist = c => Math.hypot(c.rx - x, c.rz - 10);
+    const expected = cars.filter(c => !c.hidden && c !== cars[1] && dist(c) < 110)
+      .sort((a,b) => dist(a) - dist(b)).slice(0,9);
+    assert.deepEqual(select(cars, cars[1], x, 10), expected);
+  }
+  const ties = Array.from({length: 12}, (_, id) => ({ rx: 0, rz: 1, id }));
+  assert.deepEqual(select(ties, null, 0, 0), ties.slice(0,9));
+  assert.deepEqual(select([{rx:110, rz:0}], null, 0, 0), []);
+});

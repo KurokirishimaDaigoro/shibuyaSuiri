@@ -141,6 +141,25 @@ body.touch #area{top:calc(14vh)}.tc{display:none}body.touch .tc{display:inline}b
   #tguide .note,#tguide button{margin-top:6px}
 }
 @media (max-width:700px){#mini{width:140px;height:140px}#spd{font-size:38px}#clock{font-size:22px}#help{display:none}#mission{width:200px}}
+@media (max-width:559px){
+  body.touch #bl{top:calc(58px + env(safe-area-inset-top));flex-direction:column}
+  body.touch #mini{width:26vw;height:26vw;max-width:106px;max-height:106px}
+  body.touch #spd{font-size:23px}
+  body.touch #spdu{font-size:10px}
+  body.touch #clock{font-size:15px}
+  body.touch #mission{width:min(196px,59vw)}
+  body.touch #area,body.touch #toast{top:calc(170px + env(safe-area-inset-top));left:auto;right:10px;transform:none;max-width:58vw}
+  body.touch #area span{font-size:20px;padding:4px}
+}
+@media (max-width:355px){
+  body.touch #bJump{right:calc(96px + env(safe-area-inset-right));width:66px;height:66px;font-size:13px}
+  body.touch #bView{right:calc(14px + env(safe-area-inset-right));width:66px;height:66px}
+}
+@media (max-height:375px) and (orientation:landscape){
+  body.touch #mission{padding:5px 9px;top:calc(51px + env(safe-area-inset-top))}
+  body.touch #mission .tag{display:none}
+  body.touch #bAct{bottom:calc(108px + env(safe-area-inset-bottom));width:70px;height:70px}
+}
 @media (prefers-reduced-motion:reduce){#area.show span,#banner.show,#flash.go{animation-duration:.01s}}
 </style>
 </head>

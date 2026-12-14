@@ -1,3 +1,4 @@
+import { createHeadlightSelector, findExit } from './vehicleProximity.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -141,7 +142,7 @@ async function main() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) resetInput(); });
   if (TOUCH) {
     const zone = $('#szone'), base = $('#stick'), knob = $('#knob'); const RAD = 56;
-    const home = () => { base.style.left = (Math.max(90, innerWidth * .13)) + 'px'; base.style.top = (innerHeight - Math.max(100, innerHeight * .24)) + 'px'; };
+    const home = () => { base.style.left = (Math.max(innerWidth <= 355 ? 74 : 90, innerWidth * .13)) + 'px'; base.style.top = (innerHeight - Math.max(100, innerHeight * .24)) + 'px'; };
     home(); addEventListener('resize', home);
     const move = (e) => { let dx = e.clientX - stick.cx, dy = e.clientY - stick.cy; const l = Math.hypot(dx, dy); if (l > RAD) { dx *= RAD / l; dy *= RAD / l; } knob.style.transform = `translate(${dx}px,${dy}px)`; stick.x = dx / RAD; stick.y = -dy / RAD; knob.classList.toggle('run', Math.hypot(stick.x, stick.y) > .92 && !driver.car); };
     zone.addEventListener('pointerdown', (e) => { if (stick.id !== null) return; e.preventDefault(); stick.id = e.pointerId; try { zone.setPointerCapture(e.pointerId); } catch (_) { } stick.cx = e.clientX; stick.cy = e.clientY; base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; base.classList.add('on'); move(e); sound.start(); });
@@ -189,8 +190,11 @@ async function main() {
 
   function toggleCar() {
     if (driver.car) {
-      const c = driver.exit(); const rx = -Math.cos(c.h), rz = Math.sin(c.h);
-      for (const sd of [1, -1]) { const x = c.x + rx * sd * (c.wid / 2 + .8), z = c.z + rz * sd * (c.wid / 2 + .8); if (!world.buildingAt(x, z)) { player.x = x; player.z = z; break; } }
+      const exit = findExit(driver.car, traffic.cars, world);
+      if (!exit) { toast('降りる場所がありません。少し移動してください'); return; }
+      const c = driver.exit();
+      player.x = exit.x; player.z = exit.z;
+      player.speed = player.y = player.vy = 0;
       player.h = c.h; player.root.visible = true; fp = false; dist = 4.6; sound.engine(0, 0); return;
     }
     const c = nearCar(); if (!c) return;
@@ -213,6 +217,8 @@ async function main() {
 
   $('#loading').classList.add('done'); setTimeout(() => $('#loading').remove(), 900);
 
+  let lastPrompt = null;
+  const selectLights = createHeadlightSelector();
   function frame() {
     requestAnimationFrame(frame);
     const elapsed = clock.getDelta(); const rawDt = Math.min(.05, elapsed); const slow = fx.update(rawDt); const dt = rawDt * slow;
@@ -259,8 +265,8 @@ async function main() {
     const dyn = [];
     if (car && night) for (const sx of [1, -1]) { const hx = Math.sin(car.h), hz = Math.cos(car.h); dyn.push({ x: car.x + hx * car.len / 2 - hz * sx * .6, y: .75, z: car.z + hz * car.len / 2 + hx * sx * .6, r: 9, g: 8.2, b: 7, rad: 55, dx: hx, dy: -.06, dz: hz, cut: .86 }); }
     if (night) {
-      const near = traffic.cars.filter(c => c !== car && !c.hidden).map(c => [Math.hypot(c.rx - camera.position.x, c.rz - camera.position.z), c]).filter(a => a[0] < 110).sort((a, b) => a[0] - b[0]).slice(0, 9);
-      for (const [, c] of near) { const hx = Math.sin(c.rh), hz = Math.cos(c.rh); dyn.push({ x: c.rx + hx * c.len / 2, y: .7, z: c.rz + hz * c.len / 2, r: 6, g: 5.5, b: 4.8, rad: 32, dx: hx, dy: -.08, dz: hz, cut: .8 }); dyn.push({ x: c.rx - hx * (c.len / 2 + .5), y: .7, z: c.rz - hz * (c.len / 2 + .5), r: 2.5 + c.brake * 4, g: .1, b: .05, rad: 6, cut: -2 }); }
+      const near = selectLights(traffic.cars, car, camera.position.x, camera.position.z);
+      for (const c of near) { const hx = Math.sin(c.rh), hz = Math.cos(c.rh); dyn.push({ x: c.rx + hx * c.len / 2, y: .7, z: c.rz + hz * c.len / 2, r: 6, g: 5.5, b: 4.8, rad: 32, dx: hx, dy: -.08, dz: hz, cut: .8 }); dyn.push({ x: c.rx - hx * (c.len / 2 + .5), y: .7, z: c.rz - hz * (c.len / 2 + .5), r: 2.5 + c.brake * 4, g: .1, b: .05, rad: 6, cut: -2 }); }
     }
     const nearL = picker.update(camera.position.x * .5 + fxp * .5, camera.position.z * .5 + fzp * .5, dyn);
     for (let i = 0; i < pool.length; i++) { const l = pool[i]; const a = nearL[i]; if (!a) { l.intensity = 0; continue; } const L = a[1]; l.position.set(L.x, Math.max(1.5, L.y), L.z); l.color.setRGB(L.r, L.g, L.b); l.intensity = L.i * 14 * U.uNeon.value; l.distance = L.rad; }
@@ -299,12 +305,19 @@ async function main() {
     const kmh = car ? Math.abs(driver.v) * 3.6 : player.speed * 3.6;
     hud.update(rawDt, { x: fxp, z: fzp, heading, camYaw: car && fp ? car.h + Math.PI : yaw, clock: env.clock, weather: env.weatherName, kmh, inCar: !!car, camera, target: target ? { x: target.rx, z: target.rz } : null });
     if (showMap && ((t * 4) | 0) !== (((t - dt) * 4) | 0)) hud.drawBigMap({ x: fxp, z: fzp, heading, target: target ? { x: target.rx, z: target.rz } : null });
-    const nc = !car && nearCar(); const pe = $('#prompt');
-    if (car) { pe.innerHTML = '<b>E</b> 降りる　<b>V</b> ' + (fp ? '三人称' : '車内視点'); pe.classList.add('show'); }
-    else if (nc && !(mission.car === nc && mission.state === 'active')) { pe.innerHTML = '<b>E</b> 乗る' + (nc.type === 'taxi' ? '（タクシー）' : nc.type === 'bus' ? '（バス）' : ''); pe.classList.add('show'); }
-    else pe.classList.remove('show');
-    if (TOUCH) {
-      const ba = $('#bAct'), ready = !!car || !!(nc && !(mission.car === nc && mission.state === 'active'));
+    const nc = !car && nearCar();
+    const ready = !!car || !!(nc && !(mission.car === nc && mission.state === 'active'));
+    if (!TOUCH) {
+      const pe = $('#prompt');
+      const prompt = car ? '<b>E</b> 降りる　<b>V</b> ' + (fp ? '三人称' : '車内視点')
+        : ready ? '<b>E</b> 乗る' + (nc.type === 'taxi' ? '（タクシー）' : nc.type === 'bus' ? '（バス）' : '') : '';
+      if (prompt !== lastPrompt) {
+        pe.innerHTML = prompt;
+        lastPrompt = prompt;
+        pe.classList.toggle('show', ready);
+      }
+    } else {
+      const ba = $('#bAct');
       const lab = car ? '降りる' : '乗る'; if (ba.textContent !== lab) ba.textContent = lab; ba.classList.toggle('ready', ready && !car); ba.style.opacity = ready ? '' : '.4';
       const bj = $('#bJump'), lj = car ? 'ブレーキ' : 'ジャンプ'; if (bj.textContent !== lj) bj.textContent = lj;
       const bv = $('#bView'), lv = car ? (fp ? '三人称' : '車内') : '距離'; if (bv.textContent !== lv) bv.textContent = lv;
