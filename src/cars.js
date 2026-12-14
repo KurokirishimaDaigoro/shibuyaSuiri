@@ -174,7 +174,10 @@ export class Traffic {
       if (dF > 220 && ((t * 60 + car.idx) % 3 | 0) !== 0 && !car.mission) { car.skip = (car.skip || 0) + dt; continue; }
       const ddt = dt + (car.skip || 0); car.skip = 0;
       // 目標速度
-      let target = car.vmax * (car.boost || 1);
+      // 成功演出の実時間タイマーとは独立して、ゲーム内の停止指示を消化する。
+      const stopping = car.stopT > 0;
+      if (stopping) car.stopT = Math.max(0, car.stopT - ddt);
+      let target = stopping ? 0 : car.vmax * (car.boost || 1);
       const gap = this.ahead(car, extra);
       if (gap < 18) target = Math.min(target, Math.max(0, (gap - 2.5) * .9));
       const remain = car.e.len - car.s; const sd = this.stopDist(car);

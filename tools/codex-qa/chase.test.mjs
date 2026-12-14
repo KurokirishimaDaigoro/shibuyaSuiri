@@ -125,3 +125,41 @@ test('追跡成功した停止車は直後の1秒間に再加速しない', t =>
   assert.equal(c.v, 0);
   assert.equal(c.s, 0);
 });
+
+for (const hz of [30, 60, 120]) {
+  test(hz + 'Hz: 走行中の対象車は減速し、停止指示の終了後に再発進', t => {
+    const { mission, traffic, update } = fixture(t);
+    update(4);
+    const target = mission.car;
+    target.v = 12;
+    update(.01, 149, true);
+    const step = () => traffic.update(1 / hz, 0, { x: 150, z: 0 }, [], true);
+    step();
+    assert.ok(target.v < 12 && target.v > 0);
+    for (let i = 1; i < 2 * hz; i++) step();
+    assert.equal(target.v, 0);
+    const stopped = target.s;
+    // The visual cleanup uses wall time; gameplay can be slower during the win effect.
+    t.mock.timers.tick(3500);
+    for (let i = 0; i < hz; i++) step();
+    assert.equal(target.s, stopped);
+    assert.equal(target.v, 0);
+    for (let i = 0; i < 3; i++) step();
+    assert.ok(target.v > 0);
+    assert.ok(target.s > stopped);
+  });
+}
+
+test('通常車と時間切れになった車は停止しない', t => {
+  const { mission, traffic, update } = fixture(t);
+  const c = traffic.cars[0];
+  traffic.update(.05, 0, { x: 150, z: 0 }, [], true);
+  assert.ok(c.v > 0);
+  const before = c.v;
+  update(4);
+  update(96);
+  assert.equal(mission.state, 'fail');
+  t.mock.timers.tick(1);
+  traffic.update(.05, 0, { x: 150, z: 0 }, [], true);
+  assert.ok(c.v > before);
+});
