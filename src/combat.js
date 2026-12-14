@@ -39,14 +39,14 @@ export class Combat {
     this.blood = new Particles(scene, 160, new THREE.SphereGeometry(.035, 5, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }), 14, 0);
     this.shells = new Particles(scene, 60, new THREE.CylinderGeometry(.008, .008, .03, 6).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xc8a040, metalness: 1, roughness: .3 }), 14, .45);
     // 曳光弾
-    this.tr = new THREE.InstancedMesh(new THREE.BoxGeometry(.025, .025, 1).translate(0, 0, .5), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 24);
+    this.tr = new THREE.InstancedMesh(new THREE.BoxGeometry(.04, .04, 1).translate(0, 0, .5), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 24);
     this.tr.count = 0; this.tr.frustumCulled = false; scene.add(this.tr); this.trs = []; this.trc = new THREE.Color();
     // マズルフラッシュ（立体の星形）
     const fg = new THREE.OctahedronGeometry(.11, 0).scale(1, 1, 2.6);
     this.flashM = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: new THREE.Color(8, 5, 1.6), toneMapped: false })); this.flashM.visible = false; scene.add(this.flashM);
     this.flashL = new THREE.PointLight(0xffb060, 0, 14, 1.6); scene.add(this.flashL); this.flashT = 0; this.flashPos = new THREE.Vector3();
     // 血だまり（濡れた路面に広がる薄い円盤）
-    this.pools = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, .012, 18), new THREE.MeshStandardMaterial({ color: 0x3a0306, roughness: .12, metalness: .2 }), 60);
+    this.pools = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, .012, 18), new THREE.MeshStandardMaterial({ color: 0x6a0410, emissive: 0x2a0004, roughness: .08, metalness: .3 }), 60);
     this.pools.count = 0; this.pools.frustumCulled = false; scene.add(this.pools); this.poolList = []; this.ob = new THREE.Object3D();
     this.hitstop = 0; this.flashes = []; // ground lights
   }
@@ -139,7 +139,7 @@ export class Combat {
     const c = this.cast(att, o, d, range, opt.skipNear || .2); const tHit = c.t, hit = c.hit, mob = c.mob, hitKind = c.kind;
     const hx = o.x + d.x * tHit, hy = o.y + d.y * tHit, hz = o.z + d.z * tHit;
     // 演出
-    this.tracer(o, hx, hy, hz, opt.col || [5, 3.6, 1.6]);
+    this.tracer(o, hx, hy, hz, opt.col || [9, 6.5, 2.8]);
     this.flash(o, d, opt.col);
     if (!opt.noShell) this.shells.add(o.x, o.y, o.z, -d.z * 1.5 + (Math.random() - .5), 1.5 + Math.random(), d.x * 1.5 + (Math.random() - .5), 3, 1, 1, 1, 1);
     this.sound?.shot(o.x, o.z, opt.robot);

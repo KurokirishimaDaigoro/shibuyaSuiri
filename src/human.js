@@ -39,10 +39,7 @@ export class Human {
     const stripe2 = stripe.clone(); stripe2.position.x = -.2; hips.add(stripe2);
     const neck = new THREE.Group(); neck.position.y = .62; hips.add(neck); this.neck = neck;
     const head = new THREE.Mesh(new THREE.SphereGeometry(.12, 14, 12).scale(1, 1.12, 1.04).translate(0, .14, 0), skin); neck.add(head);
-    const hs = c.hairStyle ?? 0;
-    const hr = new THREE.Mesh(hs === 1 ? new THREE.SphereGeometry(.135, 14, 10, 0, 6.3, 0, 1.9).scale(1, 1.15, 1.1).translate(0, .15, -.02) : hs === 2 ? new THREE.CylinderGeometry(.13, .14, .12, 12).translate(0, .25, -.01) : new THREE.SphereGeometry(.13, 14, 10, 0, 6.3, 0, 1.5).translate(0, .17, -.01), hair); neck.add(hr);
-    if (hs === 1) { const tail = new THREE.Mesh(new THREE.CapsuleGeometry(.05, .18, 3, 6).translate(0, .02, -.13), hair); tail.rotation.x = .35; neck.add(tail); }
-    if (c.cap) { const cap = new THREE.Mesh(new THREE.CylinderGeometry(.135, .135, .07, 14).translate(0, .26, 0), accent.clone()); cap.material.emissive.multiplyScalar(.15); cap.material.color.set(c.cap); neck.add(cap); const br = new THREE.Mesh(new THREE.BoxGeometry(.2, .015, .12).translate(0, .23, .14), cap.material); neck.add(br); }
+    this.skinMat = skin; this.hairMat = hair; this.headGear = new THREE.Group(); neck.add(this.headGear); this.style(c);
     const mk = (x, y, upper, lower, r1, r2, m1, m2, isLeg) => {
       const a = limb(upper + r2 * .5, r1, m1); a.position.set(x, y, 0); const b = limb(lower, r2, m2); b.position.y = -upper; a.add(b);
       const j = new THREE.Mesh(new THREE.SphereGeometry(r1 * .92, 10, 8), m1); j.position.y = -upper; a.add(j);
@@ -62,6 +59,16 @@ export class Human {
     this.x = 0; this.z = 0; this.y = 0; this.vy = 0; this.h = 0; this.ph = 0; this.speed = 0; this.col = {};
     this.crouch = 0; this.aimA = 0; this.swing = 0; this.swingKind = 'fist'; this.dead = false; this.deadT = 0; this.hp = 100; this.hurtT = 0;
     this.weapon = 'fist'; this.aiming = false; this.wantCrouch = false; this.rec = 0;
+  }
+  // 髪型・帽子・肌（キャラごとの見た目）
+  style(c) {
+    const g = this.headGear; for (const o of [...g.children]) { g.remove(o); o.geometry.dispose(); }
+    if (c.skin != null) this.skinMat.color.set(c.skin); if (c.hair != null) this.hairMat.color.set(c.hair);
+    const hair = this.hairMat, hs = c.hairStyle ?? 0;
+    g.add(new THREE.Mesh(hs === 1 ? new THREE.SphereGeometry(.135, 14, 10, 0, 6.3, 0, 1.9).scale(1, 1.15, 1.1).translate(0, .15, -.02) : hs === 2 ? new THREE.CylinderGeometry(.13, .14, .12, 12).translate(0, .25, -.01) : new THREE.SphereGeometry(.13, 14, 10, 0, 6.3, 0, 1.5).translate(0, .17, -.01), hair));
+    if (hs === 1) { const tail = new THREE.Mesh(new THREE.CapsuleGeometry(.05, .18, 3, 6).translate(0, .02, -.13), hair); tail.rotation.x = .35; g.add(tail); }
+    if (c.cap) { const m = cityStd({ color: c.cap, roughness: .6 }, 1.3); g.add(new THREE.Mesh(new THREE.CylinderGeometry(.135, .135, .07, 14).translate(0, .26, 0), m)); g.add(new THREE.Mesh(new THREE.BoxGeometry(.2, .015, .12).translate(0, .23, .14), m)); }
+    g.traverse(o => { if (o.isMesh) o.layers.enableAll(); });
   }
   setJacket(hex) { this.jacketMat.color.set(hex); }
   setAccent(hex) { this.accentMat.emissive.set(hex).multiplyScalar(2.4); }

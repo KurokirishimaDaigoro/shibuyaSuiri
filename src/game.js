@@ -85,8 +85,7 @@ export class Game {
   // ---- 地図上の小道具 ----
   roadPoint(name, fx, fz) {
     const W = this.world; let es = W.edges.filter(E => E.name === name && !E.elev); let cx = fx, cz = fz;
-    if (es.length) { let x = 0, z = 0, k = 0; for (const E of es) for (let i = 0; i < E.pts.length; i += 2) { x += E.pts[i]; z += E.pts[i + 1]; k++; } cx = x / k; cz = z / k; }
-    else es = W.edges.filter(E => E.drive && !E.elev && Math.hypot(E.pts[0] - fx, E.pts[1] - fz) < 120);
+    if (!es.length) es = W.edges.filter(E => E.drive && !E.elev && Math.hypot(E.pts[0] - fx, E.pts[1] - fz) < 120);
     // 通りの中心に一番近い点から、歩道へずらす
     let best = null, bd = 1e9; for (const E of es) for (let i = 0; i + 3 < E.pts.length; i += 2) { const x = E.pts[i], z = E.pts[i + 1]; const d = Math.hypot(x - cx, z - cz); if (d < bd) { bd = d; best = [E, i]; } }
     if (!best) return { x: fx, z: fz, h: 0 };
@@ -125,14 +124,15 @@ export class Game {
     const others = shuffle([...Array(12).keys()].filter(i => i !== pc), R);
     const kuroIdx = new Set(side === 'kuro' ? [pc, ...others.slice(0, T.match.kuro - 1)] : others.slice(0, T.match.kuro));
     const P = this.player; this.all = [];
-    const setup = (h, i) => { const d = CHARS[i]; Object.assign(h, { def: d, cid: i, name: d.name, s: d.s, skill: d.skill, role: kuroIdx.has(i) ? 'kuro' : 'shiro', hp: d.skill === 'strong' ? 130 : 100, maxHp: d.skill === 'strong' ? 130 : 100, dead: false, gone: null, kind: 'human', r: .38, top: 1.8, mem: [], hostile: new Set(), ammo: 0, mag: 0, hasKnife: false, hasGun: false, weapon: 'fist', grudge: null, grudgeDone: false, killer: null, color: d.jacket, cw: d.cw, lastHurt: -99, guardUsed: false, changeCd: 0 }); h.setJacket(d.jacket); h.setAccent(d.accent); this.all.push(h); };
+    const setup = (h, i) => { const d = CHARS[i]; Object.assign(h, { def: d, cid: i, name: d.name, s: d.s, skill: d.skill, role: kuroIdx.has(i) ? 'kuro' : 'shiro', hp: d.skill === 'strong' ? 130 : 100, maxHp: d.skill === 'strong' ? 130 : 100, dead: false, gone: null, kind: 'human', r: .38, top: 1.8, mem: [], hostile: new Set(), ammo: 0, mag: 0, hasKnife: false, hasGun: false, weapon: 'fist', grudge: null, grudgeDone: false, killer: null, color: d.jacket, cw: d.cw, lastHurt: -99, guardUsed: false, changeCd: 0 }); h.setJacket(d.jacket); h.setAccent(d.accent); if (h.isPlayer) h.style({ hairStyle: d.hairStyle ?? 0, hair: d.hair ?? 0x0e0b0a, skin: d.skin ?? 0xc89a7c, cap: d.cap }); this.all.push(h); };
     setup(P, pc); P.dead = false; P.deadT = 0; P.root.visible = true; P.body.rotation.set(0, 0, 0); P.speedMul = P.skill === 'runner' ? 1.2 : 1;
     // NPC（初回だけモデルを作る）
     const npcIdx = [...Array(12).keys()].filter(i => i !== pc);
-    if (!this.npcs.length) for (let k = 0; k < 11; k++) { const h = new Human(this.scene, {}); h.ai = {}; this.npcs.push(h); }
-    npcIdx.forEach((ci, k) => {
-      const h = this.npcs[k]; const d = CHARS[ci];
-      // 髪型や肌は作り直さず、色だけ差し替える（モデル共有）
+    // キャラごとに見た目（髪型・帽子・肌・差し色）の違うモデルを1回だけ作る
+    if (!this.npcs.length) for (let k = 0; k < 12; k++) { const d = CHARS[k]; const h = new Human(this.scene, { jacket: d.jacket, accent: d.accent, hairStyle: d.hairStyle, hair: d.hair, skin: d.skin, cap: d.cap, pants: d.pants }); h.ai = {}; h.root.visible = false; this.npcs.push(h); }
+    this.npcs[pc].root.visible = false; this.npcs[pc].gone = 'unused'; this.combat.remove(this.npcs[pc]);
+    npcIdx.forEach((ci) => {
+      const h = this.npcs[ci];
       setup(h, ci); h.root.visible = true; h.dead = false; h.deadT = 0; h.body.rotation.set(0, 0, 0); h.ai = { st: 'idle', path: null, pi: 0, t: R() * T.ai.decide, wait: 0, cd: 0, patience: 0, site: null };
     });
     for (const h of this.all) { this.combat.remove(h); this.combat.add(h); }
@@ -204,6 +204,7 @@ export class Game {
     this.bodies.push({ v, x: v.x, z: v.z, t: this.elapsed, reported: false });
     this.kills.push({ v, killer, weapon, t: this.elapsed });
     for (const k of this.all) if (k.role === 'kuro' && k.grudge === v) k.grudgeDone = true;
+    if (killer && killer.isPlayer && weapon === 'knife' && !this.ended) { this.fx.slowmo(.55); this.kick = .6; }
     if (killer && killer.isPlayer && v === killer.grudge) { this.fx.banner('恨みを果たした', '渋谷駅前の深夜バスで逃げろ', 'win'); this.sound.ui('done'); }
     if (v.isPlayer) { this.endGame(null, 'あなたは倒れた'); }
   }
@@ -382,7 +383,7 @@ export class Game {
     if (A.t <= 0) { A.t = T.ai.decide * (far ? 3 : 1); this.decide(h); }
     // 行動の実行
     let wantH = null, sp = 0; h.wantCrouch = false; h.aiming = false;
-    const run = 4.4 * (h.skill === 'runner' ? 1.2 : 1), walk = 1.45;
+    const run = 4.4 * (h.skill === 'runner' ? 1.2 : 1), walk = far ? 1.9 : 1.45;
     if (A.st === 'fight' && A.foe && !A.foe.dead && !A.foe.gone) {
       const f = A.foe, d = Math.hypot(f.x - h.x, f.z - h.z); wantH = Math.atan2(f.x - h.x, f.z - h.z);
       if (h.weapon === 'gun' && h.hasGun) {
@@ -404,17 +405,23 @@ export class Game {
       if (d > 1.6) { wantH = Math.atan2(s.x - h.x, s.z - h.z); sp = walk; }
       else { h.h = Math.atan2(s.x - h.x, s.z - h.z); h.wantCrouch = true; if (s.broken) { s.prog += dt / T.repair.time * this.repairMul(h); if (s.prog >= 1) this.fixed(s, h); } }
     } else if (A.path) {
-      const p = A.path[A.pi]; if (p) { const dx = p[0] - h.x, dz = p[1] - h.z, d = Math.hypot(dx, dz); if (d < 1.3) A.pi++; wantH = Math.atan2(dx, dz); sp = A.run ? run : walk; if (A.st === 'stalk') { const g = h.grudge; const dg = Math.hypot(g.x - h.x, g.z - h.z); if (dg < T.ai.stalkDist) sp = Math.min(sp, Math.max(0, dg - 5) * .6 + (g.speed || 0)); } }
+      const p = A.path[A.pi]; if (p) { const dx = p[0] - h.x, dz = p[1] - h.z, d = Math.hypot(dx, dz); if (d < 1.3) A.pi++; wantH = Math.atan2(dx, dz); sp = A.run ? run : walk; if (A.st === 'stalk') { const g = h.grudge; const dg = Math.hypot(g.x - h.x, g.z - h.z); sp = dg > 70 ? run : dg > T.ai.stalkDist ? 2.6 : Math.min(2.2, Math.max(0, dg - 3) * .5 + (g.speed || 0)); } }
       else { A.path = null; }
     }
     // 渋滞しないよう、止まっている時は少しだけ揺れる
-    if (far && sp > 0) { // 遠くでは当たり判定を省いて軽く
-      if (wantH != null) h.h += wrapH(wantH - h.h) * Math.min(1, dt * 8); h.speed = sp; h.x += Math.sin(h.h) * sp * dt; h.z += Math.cos(h.h) * sp * dt; if (this.world.buildingAt(h.x, h.z)) { h.x -= Math.sin(h.h) * sp * dt; h.z -= Math.cos(h.h) * sp * dt; A.path = null; }
+    if (far && sp > 0) { // 遠く（誰も見ていない）では当たり判定を省いて経路をそのまま進む
+      if (wantH != null) h.h = wantH; h.speed = sp; h.x += Math.sin(h.h) * sp * dt; h.z += Math.cos(h.h) * sp * dt;
     } else h.move(dt, wantH, sp, this.world, far ? null : this.traffic.cars, 8);
+    // 引っかかり対策：2秒でほとんど進んでいなければ、次の経由点へ／少し横へずれる
+    A.stT = (A.stT || 0) + dt;
+    if (A.stT > 2) { const moved = Math.hypot(h.x - (A.sx ?? h.x), h.z - (A.sz ?? h.z)); if (sp > .8 && moved < .6) { if (A.path && A.pi < A.path.length - 1) A.pi++; const a = this.R() * 6.28; this.world.collide(h.x + Math.cos(a) * .8, h.z + Math.sin(a) * .8, .35, h.col); h.x = h.col.x; h.z = h.col.z; A.stuck = (A.stuck || 0) + 1; } else A.stuck = 0; A.stT = 0; A.sx = h.x; A.sz = h.z; }
     if (!far || this.fr % 4 === 0) h.animate(dt); else h.root.position.set(h.x, 0, h.z);
     h.root.visible = Math.hypot(h.x - this.player.x, h.z - this.player.z) < 260;
   }
-  goTo(h, x, z, st, run = false) { const A = h.ai; A.path = this.nav.path(h.x, h.z, x, z); A.pi = 0; A.st = st; A.run = run; A.dest = [x, z]; A.pathT = this.elapsed; }
+  goTo(h, x, z, st, run = false) { const A = h.ai; A.path = this.nav.path(h.x, h.z, x, z); A.pi = 0;
+    // もう通り過ぎた経由点は飛ばす（引き返して往復しないように）
+    const P = A.path; while (A.pi < P.length - 1) { const a = P[A.pi], b = P[A.pi + 1]; if (Math.hypot(b[0] - h.x, b[1] - h.z) < Math.hypot(b[0] - a[0], b[1] - a[1]) + .5) A.pi++; else break; }
+    A.st = st; A.run = run; A.dest = [x, z]; A.pathT = this.elapsed; }
   decide(h) {
     const A = h.ai, R = this.R; const named = this.all.filter(o => !o.dead && !o.gone);
     // 襲われた／暴力を見た → 戦うか逃げる
@@ -445,14 +452,16 @@ export class Game {
     const g = h.grudge;
     if (!h.grudgeDone && g && !g.dead && !g.gone) {
       const d = Math.hypot(g.x - h.x, g.z - h.z);
+      if (A.st === 'sab' && A.goal) { if (Math.hypot(A.goal.x - h.x, A.goal.z - h.z) < 2.5) { if (!A.goal.broken) this.breakSite(A.goal, h); A.st = 'idle'; A.path = null; } else if (A.path) return; }
+      if (d > 120 && R() < .04) { const s = this.sites.find(s => !s.broken && Math.hypot(s.x - h.x, s.z - h.z) < 100); if (s && !this.stealth.witnesses(s.x, s.z, h, named).named.length) { this.goTo(h, s.x, s.z, 'sab'); A.goal = s; return; } }
       if (A.st === 'strike') { if (d > 6) A.st = 'stalk'; return; }
-      if (d < T.ai.stalkDist + 2) {
-        A.patience += T.ai.decide;
+      A.patience += T.ai.decide;
+      if (d < T.ai.stalkDist + 4) {
         // 見ている人が少ない瞬間を狙う
-        const w = this.stealth.witnesses(h.x, h.z, h, named.filter(o => o !== g)); const allow = T.ai.killMaxWitness + (A.patience > 40 ? 2 : A.patience > 20 ? 1 : 0);
+        const w = this.stealth.witnesses(h.x, h.z, h, named.filter(o => o !== g)); const allow = T.ai.killMaxWitness + (A.patience > 90 ? 3 : A.patience > 50 ? 2 : A.patience > 25 ? 1 : 0);
         if (w.named.length === 0 && w.mobs.length <= allow && (!g.isPlayer || this.R() < .6)) { A.st = 'strike'; A.path = null; return; }
       }
-      if (A.st !== 'stalk' || !A.path || this.elapsed - A.pathT > 3) this.goTo(h, g.x, g.z, 'stalk', d > 120);
+      if (A.st !== 'stalk' || !A.path || this.elapsed - A.pathT > (d < 30 ? 1.2 : 3)) this.goTo(h, g.x, g.z, 'stalk', d > 120);
       return;
     }
     // 恨みを果たした：現場を離れ、バスの時間に駅へ
@@ -464,7 +473,7 @@ export class Game {
       return;
     }
     // 修理済みの障害をこっそり壊し直す
-    if (R() < .05) { const s = this.sites.find(s => !s.broken && Math.hypot(s.x - h.x, s.z - h.z) < 60); if (s) { const w = this.stealth.witnesses(s.x, s.z, h, named); if (!w.named.length) { this.goTo(h, s.x, s.z, 'sab'); A.goal = s; return; } } }
+    if (R() < .12) { const s = this.sites.find(s => !s.broken && Math.hypot(s.x - h.x, s.z - h.z) < 150); if (s) { const w = this.stealth.witnesses(s.x, s.z, h, named); if (!w.named.length) { this.goTo(h, s.x, s.z, 'sab'); A.goal = s; return; } } }
     if (A.st === 'sab' && A.goal && Math.hypot(A.goal.x - h.x, A.goal.z - h.z) < 2.5) { if (!A.goal.broken) this.breakSite(A.goal, h); A.st = 'idle'; A.path = null; return; }
     if (A.st === 'leave' && !A.path) { const a = R() * 6.28; this.goTo(h, h.x + Math.cos(a) * 70, h.z + Math.sin(a) * 70, 'wander'); return; }
     if (!A.path) this.wander(h);

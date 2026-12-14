@@ -32,8 +32,14 @@ const sc = process.argv.slice(2);
     for (let i = 0; i < 4; i++) { await ev(() => __G.input.press('attack')); await step(i === 1 ? 30 : 220); if (i === 1) await shot('fire'); }
     await ev(() => { __G.input.aim = false; }); await step(2500); await shot('after_fire');
     console.log(JSON.stringify(await ev(() => { const g = __G.game, P = g.player; return { stars: g.police.stars(P), drones: g.police.drones.filter(d => d.active).length, robots: g.police.robots.filter(r => r.active).length, mag: P.mag }; })));
-    await step(9000); await shot('police');
+    await ev(() => __G.simulate(8)); await step(1500); await shot('police');
+    await ev(() => { const g = __G.game, P = g.player, d = g.police.drones.find(d => d.active); if (d) __G.setYaw(Math.atan2(P.x - d.x, P.z - d.z) + Math.PI, .05, 6); }); await step(1500); await shot('drone');
+    await ev(() => { const g = __G.game, P = g.player, r = g.police.robots.find(r => r.active && !r.dead); if (r) { r.x = P.x + 6; r.z = P.z + 2; __G.setYaw(Math.atan2(P.x - r.x, P.z - r.z) + Math.PI, .15, 5); } }); await step(2500); await shot('robot');
     console.log(JSON.stringify(await ev(() => { const g = __G.game, P = g.player; return { stars: g.police.stars(P), drones: g.police.drones.filter(d => d.active).map(d => [Math.round(d.x - P.x), Math.round(d.z - P.z), d.sees]), robots: g.police.robots.filter(r => r.active).map(r => [Math.round(r.x - P.x), Math.round(r.z - P.z), r.sees]), hp: Math.round(P.hp) }; })));
+  }
+  if (sc.includes('chars')) {
+    await ev(() => { const g = __G.game, P = g.player; const hs = g.all.filter(h => !h.isPlayer && !h.dead).slice(0, 6); hs.forEach((h, i) => { h.x = P.x + (i - 2.5) * 1.3; h.z = P.z - 4; h.h = 0; h.ai.t = 99; h.ai.st = 'idle'; h.ai.path = null; }); __G.setYaw(Math.PI, .12, 7); });
+    await step(2500); await shot('chars');
   }
   if (sc.includes('meet')) {
     await ev(() => { const g = __G.game; const v = g.all.find(h => !h.isPlayer && h.role === 'shiro'); g.combat.damage(v, 999, g.all.find(h => h.role === 'kuro' && !h.isPlayer), { weapon: 'knife' }); g.meetCd = 0; const r = g.all.find(h => !h.isPlayer && !h.dead && h.role === 'shiro'); g.startMeeting(r, g.bodies[g.bodies.length - 1]); });

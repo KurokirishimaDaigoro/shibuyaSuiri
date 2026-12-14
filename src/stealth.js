@@ -28,7 +28,7 @@ export class Stealth {
     const v = this.visibility(t); if (!v) return false;
     const dx = t.x - ox, dz = t.z - oz, d = Math.hypot(dx, dz); const r = this.range() * rangeMul * v;
     if (d > r) return false;
-    if (d > 2.5 && fov < 3.1 && Math.abs(wrapH(Math.atan2(dx, dz) - oh)) > fov) return false;
+    if ((d > 1.3 || t.crouch > .5) && fov < 3.1 && Math.abs(wrapH(Math.atan2(dx, dz) - oh)) > fov) return false;
     return this.los(ox, oz, oy, t.x, t.z, 1.3 - (t.crouch || 0) * .4);
   }
   // 出来事（暴力）を見た群衆の数と、名前付きキャラの目撃者

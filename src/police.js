@@ -31,10 +31,14 @@ function droneMesh() {
 
 function robotMesh() {
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
-  const plate = cityStd({ color: 0x2a2f38, roughness: .35, metalness: .7 }, 1.2), joint = cityStd({ color: 0x111316, roughness: .5, metalness: .6 }, 1.2), stripe = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color(.1, .6, 2.6) });
+  const plate = cityStd({ color: 0xc9d1dc, roughness: .3, metalness: .45 }, 1.6), navy = cityStd({ color: 0x1b2c5a, roughness: .4, metalness: .5 }, 1.4), joint = cityStd({ color: 0x111316, roughness: .5, metalness: .6 }, 1.2), stripe = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color(.1, .6, 2.6) });
   const visorM = new THREE.MeshBasicMaterial({ color: new THREE.Color(7, .4, .3), toneMapped: false });
   const hips = new THREE.Group(); hips.position.y = 1.0; body.add(hips);
   const torso = new THREE.Mesh(new THREE.BoxGeometry(.62, .62, .38).translate(0, .42, 0), plate); hips.add(torso);
+  hips.add(new THREE.Mesh(new THREE.BoxGeometry(.64, .2, .4).translate(0, .2, 0), navy));
+  const lampR = new THREE.MeshBasicMaterial({ color: new THREE.Color(8, .3, .3), toneMapped: false }), lampB = new THREE.MeshBasicMaterial({ color: new THREE.Color(.3, .9, 9), toneMapped: false });
+  const shR = new THREE.Mesh(new THREE.BoxGeometry(.14, .06, .14).translate(.4, .79, 0), lampR), shB = new THREE.Mesh(new THREE.BoxGeometry(.14, .06, .14).translate(-.4, .79, 0), lampB); hips.add(shR, shB);
+  const badge = new THREE.Mesh(new THREE.BoxGeometry(.5, .1, .02).translate(0, .42, -.34), stripe); hips.add(badge);
   const chest = new THREE.Mesh(new THREE.BoxGeometry(.5, .08, .02).translate(0, .55, .2), stripe); hips.add(chest);
   const pack = new THREE.Mesh(new THREE.BoxGeometry(.44, .4, .16).translate(0, .45, -.25), joint); hips.add(pack);
   const head = new THREE.Group(); head.position.y = .8; hips.add(head);
@@ -46,14 +50,15 @@ function robotMesh() {
   for (const f of [ll, rl]) f.add(new THREE.Mesh(new THREE.BoxGeometry(.2, .08, .32).translate(0, -.5, .06), joint));
   const gun = new THREE.Mesh(new THREE.BoxGeometry(.08, .34, .1).translate(0, -.38, .02), joint); rf.add(gun);
   hips.add(lu, ru, la, ra);
-  root.userData = { hips, lu, ll, ru, rl, la, lf, ra, rf, head, visorM };
+  root.userData = { hips, lu, ll, ru, rl, la, lf, ra, rf, head, visorM, shR, shB };
+  root.scale.setScalar(1.12);
   root.traverse(o => { if (o.isMesh) o.layers.enableAll(); });
   return root;
 }
 
 export class Police {
-  constructor(scene, world, combat, stealth, sound) {
-    this.scene = scene; this.W = world; this.combat = combat; this.st = stealth; this.sound = sound;
+  constructor(scene, world, combat, stealth, sound, nav) {
+    this.nav = nav; this.scene = scene; this.W = world; this.combat = combat; this.st = stealth; this.sound = sound;
     this.heat = new Map(); this.drones = []; this.robots = []; this.target = null; this.tmp = new THREE.Vector3(); this.tmp2 = new THREE.Vector3();
     for (let i = 0; i < 4; i++) { const m = droneMesh(); m.visible = false; scene.add(m); this.drones.push({ kind: 'drone', mesh: m, active: false, x: 0, y: 40, z: 0, h: 0, hp: 60, dead: false, r: .7, ang: i * 1.6, sees: false, id: 'drone' + i }); }
     for (let i = 0; i < 4; i++) { const m = robotMesh(); m.visible = false; scene.add(m); this.robots.push({ kind: 'robot', mesh: m, active: false, x: 0, z: 0, h: 0, hp: T.hp.robot, dead: true, r: .45, top: 2.05, ph: 0, cd: 0, speed: 0, sees: false, id: 'robot' + i, deadT: 0 }); }
@@ -63,7 +68,7 @@ export class Police {
   info(a) { return this.heat.get(a); }
   add(a, n, x, z, seen = true) {
     let h = this.heat.get(a); if (!h) this.heat.set(a, h = { stars: 0, x: a.x, z: a.z, evade: 0, flash: false });
-    const before = Math.ceil(h.stars); h.stars = Math.min(T.heat.maxStars, Math.max(h.stars, 0) + n); if (seen) { h.x = x ?? a.x; h.z = z ?? a.z; } h.evade = 0;
+    const before = Math.ceil(h.stars); h.stars = Math.min(T.heat.maxStars, h.stars >= n ? h.stars + T.heat.bump : n); // 罪の重さで段階が決まり、重ねるたびに少し上がる if (seen) { h.x = x ?? a.x; h.z = z ?? a.z; } h.evade = 0;
     if (Math.ceil(h.stars) > before && a.isPlayer) this.sound?.ui('star');
   }
   clear(a) { this.heat.delete(a); }
@@ -87,7 +92,7 @@ export class Police {
     for (const d of this.drones) {
       const m = d.mesh;
       if (d.dead) { d.fallV += 12 * dt; d.y -= d.fallV * dt; m.position.y = d.y; m.rotation.z += dt * 4; if (d.y < .3) { d.dead = false; d.active = false; m.visible = false; this.combat.remove(d); } continue; }
-      if (!d.active && di < wantD && tgt) { d.active = true; d.hp = 60; const [x, z] = this.spawnPoint(h.x, h.z, 90, 130); d.x = x; d.z = z; d.y = T.police.droneH + 8; m.visible = true; this.combat.add(d); }
+      if (!d.active && di < wantD && tgt) { d.active = true; d.hp = 60; const [x, z] = this.spawnPoint(h.x, h.z, 45, 70); d.x = x; d.z = z; d.y = T.police.droneH + 8; m.visible = true; this.combat.add(d); }
       if (d.active) di++;
       if (!d.active) continue;
       const leaving = !tgt || di > wantD;
@@ -118,11 +123,16 @@ export class Police {
     for (const r of this.robots) {
       const m = r.mesh, u = m.userData;
       if (r.active && r.dead) { r.deadT += dt; m.rotation.x = Math.min(1.5, r.deadT * 3); m.position.y = Math.min(.3, r.deadT); u.visorM.color.setRGB(.2, 0, 0); if (r.deadT > 6) { r.active = false; m.visible = false; this.combat.remove(r); } continue; }
-      if (!r.active && ri < wantR && tgt) { const [x, z] = this.spawnPoint(h.x, h.z, 55, 80); r.x = x; r.z = z; r.active = true; r.dead = false; r.hp = T.hp.robot; r.deadT = 0; m.visible = true; m.rotation.set(0, 0, 0); m.position.y = 0; u.visorM.color.setRGB(7, .4, .3); this.combat.add(r); }
+      if (!r.active && ri < wantR && tgt) { const [x, z] = this.spawnPoint(h.x, h.z, 32, 50); r.x = x; r.z = z; r.path = null; r.active = true; r.dead = false; r.hp = T.hp.robot; r.deadT = 0; m.visible = true; m.rotation.set(0, 0, 0); m.position.y = 0; u.visorM.color.setRGB(7, .4, .3); this.combat.add(r); }
       if (!r.active) continue; ri++;
       const leaving = !tgt || ri > wantR;
       if (leaving && Math.hypot(r.x - focus.x, r.z - focus.z) > 60) { r.active = false; r.dead = true; m.visible = false; this.combat.remove(r); continue; }
       let tx = leaving ? r.x + Math.sin(r.h) * 10 : (h.evade > 1 ? h.x : tgt.x), tz = leaving ? r.z + Math.cos(r.h) * 10 : (h.evade > 1 ? h.z : tgt.z);
+      // 見えていない間は道路グラフで回り込む
+      if (!leaving && !r.sees && this.nav) {
+        if (!r.path || performance.now() - (r.pathT || 0) > 2500) { r.path = this.nav.path(r.x, r.z, tx, tz); r.pi = 0; r.pathT = performance.now(); }
+        const p = r.path[r.pi]; if (p) { if (Math.hypot(p[0] - r.x, p[1] - r.z) < 1.5 && r.pi < r.path.length - 1) r.pi++; tx = p[0]; tz = p[1]; }
+      } else r.path = null;
       const dx = tx - r.x, dz = tz - r.z, dd = Math.hypot(dx, dz);
       r.sees = !leaving && tgt && !tgt.inCar && Math.hypot(tgt.x - r.x, tgt.z - r.z) < T.police.robotRange * 1.6 * Math.max(.5, this.st.visibility(tgt)) && this.st.los(r.x, r.z, 1.7, tgt.x, tgt.z, 1.2);
       if (r.sees) seen = true;
@@ -145,7 +155,7 @@ export class Police {
       r.ph += dt * r.speed * 2.2; const s = Math.sin(r.ph), a = Math.min(1, r.speed / 3);
       u.lu.rotation.x = -s * a * .8; u.ru.rotation.x = s * a * .8; u.ll.rotation.x = Math.max(0, Math.sin(r.ph - 1.2)) * a; u.rl.rotation.x = Math.max(0, Math.sin(r.ph + 2)) * a;
       u.la.rotation.x = s * a * .6; u.ra.rotation.x = shootNow ? -1.5 : -s * a * .6; u.hips.position.y = 1 + Math.abs(Math.cos(r.ph)) * .04 * a;
-      u.visorM.color.setRGB(shootNow ? 9 : 6, .4, .3);
+      u.visorM.color.setRGB(shootNow ? 9 : 6, .4, .3); { const bl = Math.sin(performance.now() / 110 + ri * 1.7) > 0; u.shR.visible = bl; u.shB.visible = !bl; }
       m.position.set(r.x, 0, r.z); m.rotation.set(0, r.h, 0);
     }
     // ---- 手配度の減衰（見られていない時間が続くと解除）----

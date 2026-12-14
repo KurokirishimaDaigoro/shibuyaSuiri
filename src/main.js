@@ -71,8 +71,8 @@ async function main() {
   const sound = new Sound();
   const combat = new Combat(scene, world, traffic, crowd, sound);
   const stealth = new Stealth(world, crowd, env);
-  const police = new Police(scene, world, combat, stealth, sound);
-  const game = new Game({ scene, world, crowd, traffic, combat, stealth, police, sound, hud, fx, player });
+  const police = new Police(scene, world, combat, stealth, sound, null);
+  const game = new Game({ scene, world, crowd, traffic, combat, stealth, police, sound, hud, fx, player }); police.nav = game.nav;
   let mode = 'title'; // title / crime / free
 
   // 標準マテリアル用の近傍ライト（看板・街灯の色を人物や車に落とす）
@@ -200,7 +200,9 @@ async function main() {
   });
 
   const clock = new THREE.Clock(); let shake = 0; let fpsAcc = 0, fpsN = 0, fpsT = 0, sigT = 0; const aimDir = new THREE.Vector3(), camT = new THREE.Vector3(), vel = new THREE.Vector3(), prevCam = new THREE.Vector3();
-  window.__G = { game, combat, police, stealth, input, setMode: (m) => mode = m, mode: () => mode, stick, TOUCH, player, driver, traffic, crowd, env, mission, world, camera, keys, toggleCar, setYaw: (y, p, d) => { yaw = y; if (p != null) pitch = p; if (d != null) dist = d; }, setFP: (v) => fp = v, map: (v) => { showMap = v; $('#mapov').hidden = !v; }, stats: () => renderer.info.render };
+  // 描画せずにゲームの論理だけを進める（AIや勝敗の確認・自動テスト用）
+  const simulate = (sec, step = .05) => { for (let k = 0; k < sec / step; k++) { if (game.meeting) { game.update(0, { dyn: [] }, step); continue; } traffic.update(step, sigT, { x: player.x, z: player.z }, [], true); crowd.update(step, sigT, { x: player.x, z: player.z }, env.rain, []); sigT += step; game.update(step, { dyn: [] }, step); police.update(step, [], { x: player.x, z: player.z }); combat.update(step, []); if (game.ended) break; } };
+  window.__G = { simulate, game, combat, police, stealth, input, setMode: (m) => mode = m, mode: () => mode, stick, TOUCH, player, driver, traffic, crowd, env, mission, world, camera, keys, toggleCar, setYaw: (y, p, d) => { yaw = y; if (p != null) pitch = p; if (d != null) dist = d; }, setFP: (v) => fp = v, map: (v) => { showMap = v; $('#mapov').hidden = !v; }, stats: () => renderer.info.render };
 
   // ---- タイトル画面 ----
   const sel = { side: 'random', char: 0 };
@@ -210,10 +212,10 @@ async function main() {
   $('#tChars').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) pickChar(+b.dataset.i); });
   $('#tSide').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; sel.side = b.dataset.v; document.querySelectorAll('#tSide button').forEach(x => x.classList.toggle('on', x === b)); });
   const leaveCar = () => { if (driver.car) toggleCar(); };
-  function showTitle() { mode = 'title'; leaveCar(); document.body.classList.remove('crime'); $('#title').hidden = false; $('#ghud').hidden = true; player.root.visible = false; $('#mission').hidden = true; $('#help').style.display = 'none'; }
+  function showTitle() { mode = 'title'; document.body.classList.add('title'); leaveCar(); document.body.classList.remove('crime'); $('#title').hidden = false; $('#ghud').hidden = true; player.root.visible = false; $('#mission').hidden = true; $('#help').style.display = 'none'; }
   game.onTitle = showTitle;
-  $('#tStart').addEventListener('click', () => { sound.start(); leaveCar(); mode = 'crime'; document.body.classList.add('crime'); $('#title').hidden = true; $('#help').style.display = ''; player.root.visible = true; game.lastSel = { ...sel }; game.start(game.lastSel); yaw = player.h + Math.PI; pitch = .28; dist = 4.6; });
-  $('#tFree').addEventListener('click', () => { sound.start(); mode = 'free'; document.body.classList.remove('crime'); $('#title').hidden = true; $('#help').style.display = ''; player.root.visible = true; player.dead = false; player.hp = 100; player.weapon = 'fist'; const sp = game.nearWalk(12, 40); player.x = sp[0]; player.z = sp[1]; player.h = Math.PI; yaw = player.h + Math.PI; mission.timer = 3; });
+  $('#tStart').addEventListener('click', () => { sound.start(); document.body.classList.remove('title'); setTimeout(() => { if (help) { help = false; $('#help').classList.add('min'); } }, 30000); leaveCar(); mode = 'crime'; document.body.classList.add('crime'); $('#title').hidden = true; $('#help').style.display = ''; player.root.visible = true; game.lastSel = { ...sel }; game.start(game.lastSel); yaw = player.h + Math.PI; pitch = .28; dist = 4.6; });
+  $('#tFree').addEventListener('click', () => { sound.start(); document.body.classList.remove('title'); mode = 'free'; document.body.classList.remove('crime'); $('#title').hidden = true; $('#help').style.display = ''; player.root.visible = true; player.dead = false; player.hp = 100; player.weapon = 'fist'; const sp = game.nearWalk(12, 40); player.x = sp[0]; player.z = sp[1]; player.h = Math.PI; yaw = player.h + Math.PI; mission.timer = 3; });
   showTitle();
   $('#loading').classList.add('done'); setTimeout(() => $('#loading').remove(), 900);
 
@@ -257,12 +259,12 @@ async function main() {
       camT.set(car.x, 1.6, car.z);
     } else if (!car) camT.set(player.x, 1.55 + player.y - player.crouch * .45, player.z);
     aimK += ((inp.aim && !car && mode === 'crime' ? 1 : 0) - aimK) * Math.min(1, rawDt * 10);
-    let cd = car ? dist + Math.min(4, car.v * .08) : dist + (1.9 - dist) * aimK;
+    let cd = car ? dist + Math.min(4, car.v * .08) : dist + (2.5 - dist) * aimK;
     if (mode === 'title') { yaw += rawDt * .04; pitch = .32; camT.set(0, 6, 0); cd = 38; }
     if (mode === 'crime' && game.player.dead) { yaw += rawDt * .15; pitch += (.7 - pitch) * rawDt; cd = 7; }
     { const f = 62 - 14 * aimK; if (Math.abs(camera.fov - f) > .05) { camera.fov = f; camera.updateProjectionMatrix(); } }
     // 構え：肩越し（カメラを右へずらす）
-    const shx = Math.cos(yaw) * .6 * aimK, shz = -Math.sin(yaw) * .6 * aimK; camT.x += shx; camT.z += shz;
+    const shx = Math.cos(yaw) * .8 * aimK, shz = -Math.sin(yaw) * .8 * aimK; camT.x += shx; camT.z += shz; camT.y += .15 * aimK;
     if (car && fp) {
       const hx = Math.sin(car.h), hz = Math.cos(car.h), rx = -hz, rz = hx; // 右ハンドル
       camera.position.set(car.x + hx * (-.05) + rx * .37, car.type === 'bus' ? 2.3 : car.type === 'truck' ? 2.2 : car.type === 'kei' ? 1.3 : 1.17, car.z + hz * (-.05) + rz * .37);
