@@ -1,0 +1,19 @@
+// 調整用の数値（ゲームバランスはここだけを触る）
+export const T = {
+  match: { time: 600, kuro: 4, total: 12, busEvery: 120, busWait: 25, suddenDeath: 30, meetingCooldown: 45, meetingTime: 22 },
+  hp: { human: 100, robot: 120, regenDelay: 6, regen: 4, healerRegen: 9 },
+  weapons: {
+    fist: { name: '素手', dmg: 22, range: 1.4, cd: .45, noise: 0 },
+    knife: { name: 'ナイフ', dmg: 45, back: 999, range: 1.6, cd: .55, noise: 0 },
+    gun: { name: '拳銃', dmg: 34, range: 90, cd: .2, mag: 12, reserve: 24, reload: 1.4, noise: 130, spread: .012 },
+  },
+  stealth: {
+    sight: 30, sightNightRain: .7, fov: 1.05, crouchSight: .5, blendSight: .35, blendCrowd: 3, blendR: 6,
+    witnessR: 35, heardShot: 130,
+  },
+  heat: { shotHeard: 1, shotSeen: 2, melee: 1, killSeen: 3, carjack: 1, robot: 3, bump: .3, evadeBase: 7, evadePerStar: 2.5, maxStars: 5 },
+  police: { droneSpeed: 14, droneH: 17, droneSight: 26, robotSpeed: 5.4, robotRange: 24, robotDmg: 8, robotCd: .55, robotSpread: .06 },
+  repair: { time: 70, skillMul: 1.6, rebreak: 4, sites: 4 },
+  ai: { killMaxWitness: 1, stalkDist: 9, decide: .25, sightBody: 14 },
+  pickups: { guns: 12, knives: 8, radius: 420 },
+};

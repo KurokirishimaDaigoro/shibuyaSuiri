@@ -96,6 +96,15 @@ export class HUD {
     g.drawImage(this.mapImg, -(st.x + R) * k, -(st.z + R) * k);
     // 目標
     if (st.target) { const tx = (st.target.x - st.x) * k, tz = (st.target.z - st.z) * k; const r = S / 2 * zoom - 10; const d = Math.hypot(tx, tz); const f = d > r ? r / d : 1; g.fillStyle = '#ffd400'; g.shadowColor = '#ffd400'; g.shadowBlur = 12; g.beginPath(); g.arc(tx * f, tz * f, (7 + Math.sin(this.t * 8) * 2) * zoom, 0, 7); g.fill(); g.shadowBlur = 0; }
+    // ゲームの印（障害・バス・恨みの相手・警察など）。edge:true は円の縁に貼り付けて方向を示す
+    if (st.marks) for (const m of st.marks) {
+      if (m.blink && Math.sin(this.t * 10) < 0) continue;
+      let tx = (m.x - st.x) * k, tz = (m.z - st.z) * k; const r = S / 2 * zoom - 12; const d = Math.hypot(tx, tz); if (d > r) { if (!m.edge) continue; tx *= r / d; tz *= r / d; }
+      g.fillStyle = m.c; g.shadowColor = m.c; g.shadowBlur = 8; const z2 = zoom * (m.big ? 1.5 : 1);
+      g.save(); g.translate(tx, tz); g.rotate(-st.camYaw); g.beginPath();
+      if (m.s === 'sq') g.rect(-5 * z2, -5 * z2, 10 * z2, 10 * z2); else if (m.s === 'tri') { g.moveTo(0, -7 * z2); g.lineTo(6 * z2, 5 * z2); g.lineTo(-6 * z2, 5 * z2); g.closePath(); } else if (m.s === 'x') { g.lineWidth = 3 * zoom; g.strokeStyle = m.c; g.moveTo(-5 * z2, -5 * z2); g.lineTo(5 * z2, 5 * z2); g.moveTo(5 * z2, -5 * z2); g.lineTo(-5 * z2, 5 * z2); g.stroke(); } else g.arc(0, 0, 4.5 * z2, 0, 7);
+      if (m.s !== 'x') g.fill(); g.restore(); g.shadowBlur = 0;
+    }
     g.restore();
     // 自分
     g.save(); g.translate(S / 2, S / 2); g.rotate(-st.heading + st.camYaw + Math.PI);
@@ -110,6 +119,7 @@ export class HUD {
     g.font = `700 ${Math.round(S / 70)}px "M PLUS 1p",sans-serif`; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.85)';
     for (const L of this.labels) { g.fillText(L.n, (L.x + R) * k, (L.z + R) * k); }
     if (st.target) { g.fillStyle = '#ffd400'; g.beginPath(); g.arc((st.target.x + R) * k, (st.target.z + R) * k, S / 120, 0, 7); g.fill(); }
+    if (st.marks) for (const m of st.marks) { if (m.local) continue; g.fillStyle = m.c; g.beginPath(); g.arc((m.x + R) * k, (m.z + R) * k, S / (m.big ? 90 : 140), 0, 7); g.fill(); if (m.label) { g.fillStyle = '#fff'; g.fillText(m.label, (m.x + R) * k, (m.z + R) * k - S / 60); } }
     g.save(); g.translate((st.x + R) * k, (st.z + R) * k); g.rotate(-st.heading + Math.PI); g.fillStyle = '#29e6ff'; g.beginPath(); g.moveTo(0, -S / 80); g.lineTo(S / 120, S / 100); g.lineTo(-S / 120, S / 100); g.closePath(); g.fill(); g.restore();
   }
 }
