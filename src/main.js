@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { SceneBloom } from './bloom.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { World } from './world.js';
@@ -93,7 +93,7 @@ async function main() {
   // ポストエフェクト
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), .55, .45, 1.0); composer.addPass(bloom);
+  const bloom = new SceneBloom(new THREE.Vector2(innerWidth, innerHeight), TOUCH); composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFlash: { value: 0 }, uRain: { value: 0 } },
@@ -114,6 +114,7 @@ async function main() {
   addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase(); keys[k] = true; if (e.code === 'Space') keys[' '] = true;
     if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+    if (e.repeat) return;
     if (k === 'e') toggleCar(); if (k === 'v' && driver.car) fp = !fp; if (k === 'm') { showMap = !showMap; $('#mapov').hidden = !showMap; }
     if (k === 't') { env.timeScale = env.timeScale > 10 ? 10 : 600; toast(env.timeScale > 10 ? '時間を早送り（×60）' : '時間の流れを通常に'); }
     if (k === 'r') { env.setWeather((env.weatherMode + 1) % 4); toast('天気：' + ['自動', '雨上がり', '小雨', '本降り'][env.weatherMode]); }
@@ -124,12 +125,20 @@ async function main() {
   const cv = renderer.domElement;
   cv.addEventListener('pointerdown', (e) => { if (drag) return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; try { cv.setPointerCapture(e.pointerId); } catch (_) { } sound.start(); });
   cv.addEventListener('pointermove', (e) => { if (!drag || e.pointerId !== drag.id) return; const k = e.pointerType === 'touch' ? 1.5 : 1; yaw -= (e.clientX - drag.x) * .0055 * k; pitch = Math.max(-.15, Math.min(1.25, pitch + (e.clientY - drag.y) * .004 * k)); drag.x = e.clientX; drag.y = e.clientY; lastDrag = clock.elapsedTime; });
-  const endDrag = (e) => { if (drag && e.pointerId === drag.id) drag = null; }; cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+  const endDrag = (e) => { if (drag && e.pointerId === drag.id) drag = null; }; cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag); cv.addEventListener('lostpointercapture', endDrag);
   cv.addEventListener('wheel', (e) => { dist = Math.max(2.5, Math.min(14, dist * (1 + Math.sign(e.deltaY) * .1))); }, { passive: true });
   let toastT; const toast = (s) => { const t = $('#toast'); t.textContent = s; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800); };
 
   // ---- タッチ操作 ----
   const stick = { x: 0, y: 0, id: null, cx: 0, cy: 0 };
+  const releases = [];
+  function resetInput() {
+    drag = null;
+    for (const key of Object.keys(keys)) keys[key] = false;
+    for (const release of releases) release();
+  }
+  addEventListener('blur', resetInput);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) resetInput(); });
   if (TOUCH) {
     const zone = $('#szone'), base = $('#stick'), knob = $('#knob'); const RAD = 56;
     const home = () => { base.style.left = (Math.max(90, innerWidth * .13)) + 'px'; base.style.top = (innerHeight - Math.max(100, innerHeight * .24)) + 'px'; };
@@ -139,7 +148,29 @@ async function main() {
     zone.addEventListener('pointermove', (e) => { if (e.pointerId === stick.id) move(e); });
     const up = (e) => { if (e.pointerId !== stick.id) return; stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; knob.classList.remove('run'); base.classList.remove('on'); home(); };
     zone.addEventListener('pointerup', up); zone.addEventListener('pointercancel', up);
-    const btn = (id, down, upF) => { const b = $(id); b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (_) { } b.classList.add('down'); sound.start(); down && down(); }); const u = () => { b.classList.remove('down'); upF && upF(); }; b.addEventListener('pointerup', u); b.addEventListener('pointercancel', u); };
+    zone.addEventListener('lostpointercapture', up);
+    releases.push(() => { if (stick.id !== null) up({ pointerId: stick.id }); });
+    const btn = (id, down, upF) => {
+      const button = $(id);
+      let owner = null;
+      button.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        if (owner !== null) return;
+        owner = e.pointerId;
+        try { button.setPointerCapture(owner); } catch (_) { }
+        button.classList.add('down');
+        sound.start();
+        down();
+      });
+      const release = e => {
+        if (owner === null || (e && e.pointerId !== owner)) return;
+        owner = null;
+        button.classList.remove('down');
+        upF?.();
+      };
+      for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(event, release);
+      releases.push(release);
+    };
     btn('#bAct', () => toggleCar());
     btn('#bJump', () => { keys[' '] = true; }, () => { keys[' '] = false; });
     btn('#bView', () => { if (driver.car) fp = !fp; else dist = dist > 6 ? 3.2 : dist > 4 ? 8 : 4.6; });
@@ -170,17 +201,21 @@ async function main() {
 
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
-    mirror.setSize(Math.floor(innerWidth * pr * MR), Math.floor(innerHeight * pr * MR)); bloom.setSize(innerWidth / 2, innerHeight / 2);
+    mirror.setSize(Math.floor(innerWidth * pr * MR), Math.floor(innerHeight * pr * MR));
   });
 
-  const clock = new THREE.Clock(); let shake = 0; let fpsAcc = 0, fpsN = 0, fpsT = 0, sigT = 0; const camT = new THREE.Vector3(), vel = new THREE.Vector3(), prevCam = new THREE.Vector3();
+  const clock = new THREE.Clock(); let shake = 0; let fpsAcc = 0, fpsN = 0, sigT = 0; const camT = new THREE.Vector3(), vel = new THREE.Vector3(), prevCam = new THREE.Vector3();
+  document.addEventListener('visibilitychange', () => {
+    clock.getDelta();
+    fpsAcc = fpsN = 0;
+  });
   window.__G = { stick, TOUCH, player, driver, traffic, crowd, env, mission, world, camera, keys, toggleCar, setYaw: (y, p, d) => { yaw = y; if (p != null) pitch = p; if (d != null) dist = d; }, setFP: (v) => fp = v, map: (v) => { showMap = v; $('#mapov').hidden = !v; }, stats: () => renderer.info.render };
 
   $('#loading').classList.add('done'); setTimeout(() => $('#loading').remove(), 900);
 
   function frame() {
     requestAnimationFrame(frame);
-    const rawDt = Math.min(.05, clock.getDelta()); const slow = fx.update(rawDt); const dt = rawDt * slow;
+    const elapsed = clock.getDelta(); const rawDt = Math.min(.05, elapsed); const slow = fx.update(rawDt); const dt = rawDt * slow;
     U.uTime.value += dt;
     const t = U.uTime.value;
     const inp = { f: keys.w || keys.arrowup, b: keys.s || keys.arrowdown, l: keys.a || keys.arrowleft, r: keys.d || keys.arrowright, run: keys.shift, jump: keys[' '], hb: keys[' '], ax: stick.x, ay: stick.y };
@@ -238,6 +273,23 @@ async function main() {
     world.lampGlow.color.setScalar(.08 + Math.max(0, (U.uNeon.value - .25) / .75) * .92);
     city.beacon.color.setRGB(Math.sin(t * 2.5) > .3 ? 6 : .3, .15, .08);
 
+    // キャンバスのサイズ変更は描画内容を消すので、必ず描画前に行う。
+    if (elapsed > 0) { fpsAcc += elapsed; fpsN++; }
+    if (fpsAcc > 2.5) {
+      const fps = fpsN / fpsAcc;
+      fpsAcc = fpsN = 0;
+      const ceiling = Math.min(devicePixelRatio, PRMAX);
+      const want = fps < 38 ? Math.max(Math.min(.6, ceiling), pr - .2)
+        : fps > 57 ? Math.min(ceiling, pr + .1) : pr;
+      if (Math.abs(want - pr) > .01) {
+        pr = want;
+        renderer.setPixelRatio(pr);
+        composer.setPixelRatio(pr);
+        mirror.setSize(Math.max(1, Math.floor(innerWidth * pr * MR)), Math.max(1, Math.floor(innerHeight * pr * MR)));
+      }
+      $('#fps').textContent = Math.round(fps) + ' fps';
+    }
+
     // 反射 → 本描画
     mirror.render(renderer, scene, camera);
     grade.uniforms.uT.value = t; grade.uniforms.uFlash.value = Math.max(0, (fx.slow - 1.15)) * 2.4;
@@ -258,9 +310,7 @@ async function main() {
       const bv = $('#bView'), lv = car ? (fp ? '三人称' : '車内') : '距離'; if (bv.textContent !== lv) bv.textContent = lv;
     }
     sound.update(env.rain, car ? Math.abs(driver.v) : 0, !!car, inp.f && !!car);
-    // 解像度の自動調整
-    fpsAcc += rawDt; fpsN++; fpsT += rawDt;
-    if (fpsT > 2.5) { const fps = fpsN / fpsAcc; fpsAcc = fpsN = fpsT = 0; const want = fps < 38 ? Math.max(.6, pr - .2) : fps > 57 ? Math.min(Math.min(devicePixelRatio, PRMAX), pr + .1) : pr; if (Math.abs(want - pr) > .01) { pr = want; renderer.setPixelRatio(pr); composer.setPixelRatio(pr); mirror.setSize(Math.floor(innerWidth * pr * MR), Math.floor(innerHeight * pr * MR)); } $('#fps').textContent = Math.round(fps) + ' fps'; }
+
   }
   frame();
 }

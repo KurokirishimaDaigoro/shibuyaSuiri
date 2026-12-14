@@ -125,14 +125,21 @@ body.touch #mission:not([hidden])~#rw{top:auto}
 body.touch #area{top:calc(14vh)}.tc{display:none}body.touch .tc{display:inline}body.touch .kb{display:none}body.touch #mapov .cap{top:4px;font-size:16px}body.touch #mapov{padding-top:22px}body.touch .lbl{font-size:12px;padding:4px 8px}body.touch .lbl.big{font-size:14px}body.touch #area span{font-size:24px}body.touch #credit{display:none}
 #tguide{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(4,3,10,.72);backdrop-filter:blur(3px)}
 #tguide[hidden]{display:none}
-#tguide .card{width:min(460px,90vw);background:rgba(16,12,26,.95);border:1px solid rgba(255,45,138,.4);border-radius:14px;padding:18px 20px}
+#tguide .card{max-height:calc(100% - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;width:min(460px,90vw);background:rgba(16,12,26,.95);border:1px solid rgba(255,45,138,.4);border-radius:14px;padding:18px 20px}
 #tguide h2{margin:0 0 10px;font:400 22px "Dela Gothic One",sans-serif}
 #tguide h2 span{color:var(--pink)}
 #tguide dl{display:grid;grid-template-columns:auto 1fr;gap:7px 12px;margin:0;font-size:14px}
 #tguide dt{color:var(--cyan);font-weight:700}#tguide dd{margin:0;color:#e4deee}
 #tguide .note{font-size:12px;color:#a59cb8;margin-top:12px}
 #tguide button{margin-top:14px;width:100%;height:48px;border:0;border-radius:10px;background:var(--pink);color:#fff;font:700 16px "M PLUS 1p",sans-serif}
-@media (orientation:portrait){#tguide .land{display:block}}#tguide .land{display:none;color:var(--yel)}
+#tguide .land{display:none;color:var(--yel)}
+@media (orientation:portrait){#tguide .land{display:block}}
+@media (max-height:440px) and (orientation:landscape){
+  #tguide .card{width:min(640px,94vw - env(safe-area-inset-left) - env(safe-area-inset-right));padding:10px 16px}
+  #tguide h2{font-size:18px;margin-bottom:6px}
+  #tguide dl{gap:4px 10px;font-size:13px}
+  #tguide .note,#tguide button{margin-top:6px}
+}
 @media (max-width:700px){#mini{width:140px;height:140px}#spd{font-size:38px}#clock{font-size:22px}#help{display:none}#mission{width:200px}}
 @media (prefers-reduced-motion:reduce){#area.show span,#banner.show,#flash.go{animation-duration:.01s}}
 </style>

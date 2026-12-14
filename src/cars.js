@@ -219,7 +219,7 @@ export class Traffic {
 // プレイヤーの運転（アーケード寄り）
 export class Driver {
   constructor(world) { this.W = world; this.steer = 0; this.vx = 0; this.vz = 0; this.col = {}; }
-  enter(car) { this.car = car; car.ai = false; car.mission = false; this.v = car.v * .5; this.steer = 0; car.x = car.rx; car.z = car.rz; car.h = car.rh; this.slip = 0; }
+  enter(car) { this.car = car; car.ai = false; car.mission = false; this.v = car.v * .5; this.vx = this.vz = 0; this.steer = 0; car.x = car.rx; car.z = car.rz; car.h = car.rh; this.slip = 0; }
   exit() { const c = this.car; c.v = 0; c.brake = 0; this.car = null; c.parked = true; return c; }
   update(dt, inp, traffic, onHit) {
     const c = this.car; if (!c) return;
