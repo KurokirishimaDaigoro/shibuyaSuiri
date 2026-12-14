@@ -20,3 +20,38 @@ for (const hz of [30, 60, 120]) {
     assert.deepEqual([driver.car.x, driver.car.z], [0, 0]);
   });
 }
+
+function drive(hz) {
+  const driver = new Driver(world);
+  driver.enter(parked());
+  const traffic = { cars: [] };
+  for (const input of [{ f: true }, { f: true }, { f: true, l: true }, { hb: true }, {}]) {
+    for (let i = 0; i < hz; i++) driver.update(1 / hz, input, traffic);
+  }
+  return driver;
+}
+
+test('加速・旋回・サイドブレーキ・惰性走行の5秒間で更新頻度によるずれを抑える', () => {
+  const ref = drive(120);
+  assert.ok(ref.car.x > 30 && ref.car.h > 2 && ref.v > 10);
+  for (const hz of [20, 30, 60, 90, 144]) {
+    const d = drive(hz);
+    const diff = Math.hypot(d.car.x - ref.car.x, d.car.z - ref.car.z);
+    assert.ok(diff < (120 % hz === 0 ? 1e-6 : .25), hz + 'Hz: ' + diff);
+    assert.ok(Math.abs(d.car.h - ref.car.h) < .005);
+    assert.ok(Math.abs(d.v - ref.v) < .01);
+  }
+});
+
+test('時間停止中は接触しても動かず、低FPSでも建物判定は前後各1回', () => {
+  let calls = 0;
+  const driver = new Driver({ R: 1000, collide() { calls++; } });
+  driver.enter(parked());
+  const other = { ...parked(), rx: 1, x: 1, z: 0 };
+  driver.update(0, { f: true }, { cars: [other] });
+  assert.equal(driver.car.x, 0);
+  assert.equal(other.rx, 1);
+  assert.equal(calls, 0);
+  driver.update(.05, { f: true }, { cars: [] });
+  assert.equal(calls, 2);
+});

@@ -1,5 +1,6 @@
 // 調整用の数値（ゲームバランスはここだけを触る）
 export const T = {
+  driving: { integrationHz: 120, maxSteps: 6 },
   match: { time: 600, kuro: 4, total: 12, busEvery: 120, busWait: 25, suddenDeath: 30, meetingCooldown: 45, meetingTime: 22 },
   hp: { human: 100, robot: 120, regenDelay: 6, regen: 4, healerRegen: 9 },
   weapons: {

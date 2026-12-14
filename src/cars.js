@@ -1,3 +1,4 @@
+import { T } from './tuning.js';
 // 車：立体モデル（押し出しボディ＋ガラスの客室＋タイヤ＋灯火）、交通AI、プレイヤーの運転
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -222,28 +223,35 @@ export class Driver {
   enter(car) { this.car = car; car.ai = false; car.mission = false; this.v = car.v * .5; this.vx = this.vz = 0; this.steer = 0; car.x = car.rx; car.z = car.rz; car.h = car.rh; this.slip = 0; }
   exit() { const c = this.car; c.v = 0; c.brake = 0; this.car = null; c.parked = true; return c; }
   update(dt, inp, traffic, onHit) {
-    const c = this.car; if (!c) return;
+    const c = this.car; if (!c || !(dt > 0)) return;
     const big = c.type === 'bus' || c.type === 'truck';
     const maxF = big ? 22 : 36, acc = big ? 5 : 11, brake = 18;
     let thr = (inp.f ? 1 : 0) - (inp.b ? 1 : 0), st = (inp.l ? 1 : 0) - (inp.r ? 1 : 0);
     if (inp.ax || inp.ay) { thr = Math.abs(inp.ay) < .15 ? 0 : inp.ay; st = Math.abs(inp.ax) < .12 ? 0 : -inp.ax; } // スティック：上下でアクセル/ブレーキ、左右でハンドル
     const tk = Math.min(1, Math.abs(thr) * 1.25);
-    if (thr > 0) this.v += (this.v < 0 ? brake : acc * (1 - Math.max(0, this.v) / maxF * .7)) * dt * tk;
-    else if (thr < 0) this.v -= (this.v > 0 ? brake : 6) * dt * tk;
-    else this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), 2.2 * dt);
-    if (inp.hb) this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), 9 * dt);
-    this.v = Math.max(-9, Math.min(maxF, this.v));
-    const sMax = .55 / (1 + Math.abs(this.v) * .05);
-    this.steer += (st * sMax - this.steer) * Math.min(1, dt * 6);
-    const wb = c.len * .6;
-    const yaw = this.v / wb * Math.tan(this.steer) * (inp.hb ? 1.5 : 1);
-    c.h += yaw * dt;
-    // 横滑り
-    const target = inp.hb ? .55 : .1; this.slip += (target - this.slip) * Math.min(1, dt * 3);
+    // 入力への応答は毎フレーム。積分だけ細分化し、全車の衝突走査は増やさない。
+    const steps = Math.min(T.driving.maxSteps, Math.ceil(dt * T.driving.integrationHz));
+    const step = dt / steps;
+    let nx = c.x, nz = c.z;
+    for (let i = 0; i < steps; i++) {
+      if (thr > 0) this.v += (this.v < 0 ? brake : acc * (1 - Math.max(0, this.v) / maxF * .7)) * step * tk;
+      else if (thr < 0) this.v -= (this.v > 0 ? brake : 6) * step * tk;
+      else this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), 2.2 * step);
+      if (inp.hb) this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), 9 * step);
+      this.v = Math.max(-9, Math.min(maxF, this.v));
+      const sMax = .55 / (1 + Math.abs(this.v) * .05);
+      this.steer += (st * sMax - this.steer) * Math.min(1, step * 6);
+      const wb = c.len * .6;
+      const yaw = this.v / wb * Math.tan(this.steer) * (inp.hb ? 1.5 : 1);
+      c.h += yaw * step;
+      // 横滑り
+      const target = inp.hb ? .55 : .1; this.slip += (target - this.slip) * Math.min(1, step * 3);
+      const fx = Math.sin(c.h), fz = Math.cos(c.h);
+      this.vx += (fx * this.v - this.vx) * Math.min(1, step * (inp.hb ? 2.2 : 9));
+      this.vz += (fz * this.v - this.vz) * Math.min(1, step * (inp.hb ? 2.2 : 9));
+      nx += this.vx * step; nz += this.vz * step;
+    }
     const fx = Math.sin(c.h), fz = Math.cos(c.h);
-    this.vx += (fx * this.v - this.vx) * Math.min(1, dt * (inp.hb ? 2.2 : 9));
-    this.vz += (fz * this.v - this.vz) * Math.min(1, dt * (inp.hb ? 2.2 : 9));
-    let nx = c.x + this.vx * dt, nz = c.z + this.vz * dt;
     // 建物との衝突（前後2円）
     let hit = 0;
     for (const off of [c.len * .3, -c.len * .3]) {
