@@ -52,6 +52,7 @@ cd dist && python3 -m http.server 8123
 - `__G.simulate(sec, step=0.05)`：描画せずに試合を早回しする（CPU描画で遅い環境でもロジックを確認できる）。
 - `__G.setMode('crime'|'free'|'title')`, `__G.setYaw(yaw, pitch, dist)`。
 - `node tools/sim.js [shiro|kuro] [秒]`：ヘッドレスで1試合を回し20秒ごとに状態を表示（会議は自動スキップ）。
+- `node tools/simbatch.js [回数] [shiro|kuro]`：プレイヤーを観戦（`game.spectate()`）にして、AI同士で複数試合を回し勝敗の内訳を出す。1試合およそ2分。シロが1人少ない（7人）条件なのでクロ寄りに出る。
 - `node tools/crime.js title reveal kill gun chars meet sim`：Claude の手動確認シナリオ。`shots/k_*.png` に画像を出す。
   ※正式な自動テスト（CI）は Codex 担当。これらは流用してよい。
 
@@ -62,3 +63,13 @@ Playwright は `NODE_PATH=$(npm root -g)` で読み込む。swiftshader では1�
 - 数値は `tuning.js` に置く。直書きしない。
 - 地図データは ODbL。「© OpenStreetMap contributors」の表記を消さない。
 - 画面の文言は日本語。
+
+## バランスの現状（Claude、2026-12-15）
+`tools/simbatch.js` でAI同士6試合：クロ4勝・シロ2勝（シロ7人の条件）。殺害は1試合2件前後、バス逃亡・誤認逮捕・クロの逮捕がそれぞれ起きる。
+主な調整値は `tuning.js` の `repair.install`（部品1個の作業秒数）、`repair.parts`（1か所の部品数）、`heat.killCrowd`、`police.droneLose`、`ai.killMaxWitness`。
+クロAIが危険を冒す判断は `game.js` の `decide()` 内 `allow`（patience に応じて通行人の目撃をどこまで許すか）。
+
+## Codex への申し送り（Claude）
+- `src/peds.js` の `spawn()`：条件に合う場所が見つからないと歩く道が未設定のまま残り `update` で落ちていたので、予備の配置を足した（群衆は Codex 担当なので確認をお願いしたい）。
+- `src/combat.js` の `cast()`：警察の弾は通行人に当てないようにした。
+- NPC は詰まると次の経由点まで当たり判定を外して進む（`game.js` の `aiUpdate`）。見た目に建物を一瞬すり抜けることがある。
