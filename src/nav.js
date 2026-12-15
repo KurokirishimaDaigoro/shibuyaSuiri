@@ -2,10 +2,10 @@
 import { WALK } from './world.js';
 
 export class Nav {
-  constructor(world) {
-    this.W = world; const N = world.nodes.length / 2; this.N = N;
+  constructor(world, drive = false) { // drive=true：車道だけの経路（クロAIの運転用）。点は左車線に寄せる
+    this.W = world; this.drive = drive; const N = world.nodes.length / 2; this.N = N;
     this.adj = Array.from({ length: N }, () => []);
-    for (const E of world.edges) { if (E.elev || !(E.drive || WALK.has(E.cls))) continue; this.adj[E.a].push(E); this.adj[E.b].push(E); }
+    for (const E of world.edges) { if (E.elev || !(drive ? E.drive && E.w >= 5.5 : (E.drive || WALK.has(E.cls)))) continue; this.adj[E.a].push(E); this.adj[E.b].push(E); }
     this.cell = 40; this.grid = new Map();
     for (let i = 0; i < N; i++) { if (!this.adj[i].length) continue; const k = this.key(world.nodes[2 * i], world.nodes[2 * i + 1]); let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(i); }
     this.g = new Float32Array(N); this.from = new Int32Array(N); this.fromE = new Array(N); this.seen = new Int32Array(N); this.stamp = 0;
@@ -29,7 +29,7 @@ export class Nav {
   }
   // 辺の点列を、端点 fromN から seg 番目の区間まで（歩道側にずらして）pts に足す
   walkEdge(E, fromN, uptoSeg, pts, full) {
-    const W = this.W, p = E.pts, n = p.length / 2, fwd = E.a === fromN; const off = E.drive ? E.w / 2 + 1.6 : 0;
+    const W = this.W, p = E.pts, n = p.length / 2, fwd = E.a === fromN; const off = this.drive ? E.w * .25 : E.drive ? E.w / 2 + 1.6 : 0;
     const last = full ? n - 1 : (fwd ? uptoSeg : uptoSeg + 1);
     for (let k = 0; k < n; k++) {
       const i = fwd ? k : n - 1 - k; if (!full && (fwd ? i > last : i < last)) break;
@@ -41,6 +41,7 @@ export class Nav {
     }
   }
   // 経路（点列）を返す。車道は進行方向の左側の歩道を歩き、最後は目的地のある道に沿って近づく
+  // penalty(x, z)：その点を通る費用の倍率（封鎖区域を避けるのに使う。game.js が設定）
   path(ax, az, bx, bz, maxIt = 8000) {
     const W = this.W, se = this.nearestEdge(ax, az), te = this.nearestEdge(bx, bz); if (!se || !te) return [[bx, bz]];
     const segLen = (E, seg, t, toB) => { const c = E.cum; const at = c[seg] + (c[seg + 1] - c[seg]) * t; return toB ? E.len - at : at; };
@@ -54,7 +55,7 @@ export class Nav {
       if (f >= bestCost) break;
       if (goal.has(n) && !done.has(n)) { done.add(n); const c = this.g[n] + goal.get(n); if (c < bestCost) { bestCost = c; bestEnd = n; } if (done.size === 2) break; }
       for (const E of this.adj[n]) {
-        const m = E.a === n ? E.b : E.a; const g = this.g[n] + E.len * (E.drive && E.w > 14 ? 1.15 : 1);
+        const m = E.a === n ? E.b : E.a; const g = this.g[n] + E.len * (E.drive && E.w > 14 ? 1.15 : 1) * (this.penalty ? this.penalty(W.nodes[2 * m], W.nodes[2 * m + 1]) : 1);
         if (this.seen[m] === st && g >= this.g[m]) continue;
         this.seen[m] = st; this.g[m] = g; this.from[m] = n; this.fromE[m] = E;
         open.push([g + Math.hypot(W.nodes[2 * m] - bx, W.nodes[2 * m + 1] - bz) * .9, m]);

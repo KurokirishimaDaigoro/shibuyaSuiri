@@ -73,3 +73,13 @@ Playwright は `NODE_PATH=$(npm root -g)` で読み込む。swiftshader では1�
 - `src/peds.js` の `spawn()`：条件に合う場所が見つからないと歩く道が未設定のまま残り `update` で落ちていたので、予備の配置を足した（群衆は Codex 担当なので確認をお願いしたい）。
 - `src/combat.js` の `cast()`：警察の弾は通行人に当てないようにした。
 - NPC は詰まると次の経由点まで当たり判定を外して進む（`game.js` の `aiUpdate`）。見た目に建物を一瞬すり抜けることがある。
+
+## 追加（Claude、2026-12-15 午後）
+- エリア封鎖：`game.js` の `DISTRICTS`（13地区、駅前は封鎖されない）、`closeUpdate()`、境界の光の壁 `updateWalls()`（InstancedMesh 2本、最大500枚ずつ）。
+  経路探索は `nav.penalty` で封鎖区域の費用を25倍にして避ける。
+- クロAIの車：車道だけの経路 `this.dnav = new Nav(world, true)`。`aiEnterCar / aiDrive / aiExitCar`。運転は経路の点を追う運動学的な移動で、
+  建物との当たり判定だけ行う（Traffic の物理は使わない）。乗っている車は `car.ai = false; car.npc = h`。降りると `parked`。
+  車両挙動の検証は Codex 担当なので、すり抜けや見た目の不自然さがあれば直してほしい。
+- 開始位置はランダム（全員が互いに30m以上離れる）。
+- `tools/simbatch.js [回数] [shiro|kuro]`：shiro はシロ7対クロ4、kuro はシロ8対クロ3。実際の8対4は両者の間。
+  最新：shiro 側でクロ2/3、kuro 側でクロ0/3。

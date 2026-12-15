@@ -376,7 +376,7 @@ async function main() {
     // HUD
     const kmh = car ? Math.abs(driver.v) * 3.6 : player.speed * 3.6;
     hud.update(rawDt, { marks: mode === 'crime' ? game.marks() : null, x: fxp, z: fzp, heading, camYaw: car && fp ? car.h + Math.PI : yaw, clock: env.clock, weather: env.weatherName, kmh, inCar: !!car, camera, target: target ? { x: target.rx, z: target.rz } : null });
-    if (showMap && ((t * 4) | 0) !== (((t - dt) * 4) | 0)) hud.drawBigMap({ x: fxp, z: fzp, heading, target: target ? { x: target.rx, z: target.rz } : null });
+    if (showMap && ((t * 4) | 0) !== (((t - dt) * 4) | 0)) hud.drawBigMap({ x: fxp, z: fzp, heading, marks: mode === 'crime' ? game.marks() : null, target: target ? { x: target.rx, z: target.rz } : null });
     if (mode === 'crime') game.hudUpdate(rawDt, camera);
     const action = mode === 'crime' && !car && game.ctxAct;
     const nc = !car && !action && nearCar();

@@ -1,7 +1,7 @@
 // 調整用の数値（ゲームバランスはここだけを触る）
 export const T = {
   driving: { integrationHz: 120, maxSteps: 6 },
-  match: { time: 600, kuro: 4, total: 12, busEvery: 120, busWait: 25, suddenDeath: 30, guardR: 6, meetingCooldown: 45, meetingTime: 22 },
+  match: { time: 450, closeFirst: 75, closeEvery: 55, closeWarn: 40, closedDps: 22, kuro: 4, total: 12, busEvery: 120, busWait: 25, suddenDeath: 30, guardR: 6, meetingCooldown: 45, meetingTime: 22 },
   hp: { human: 100, robot: 120, regenDelay: 6, regen: 4, healerRegen: 9 },
   weapons: {
     fist: { name: '素手', dmg: 22, range: 1.4, cd: .45, noise: 0 },
@@ -17,5 +17,5 @@ export const T = {
   repair: { install: 18, parts: 2, boxes: 6, skillMul: 1.6, rebreak: 4, tamper: 3, sites: 4 },
   ai: { killMaxWitness: 2, stalkDist: 9, decide: .25, sightBody: 14 },
   pickups: { guns: 16, knives: 10, radius: 300, respawn: 75, grab: 1.8, mapR: 150 },
-  car: { dmgPerMps: 10, minSpeed: 5 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
+  car: { dmgPerMps: 10, minSpeed: 5, aiSpeed: 12, aiRam: 15, aiTakeDist: 140, aiFrom: 60 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
 };

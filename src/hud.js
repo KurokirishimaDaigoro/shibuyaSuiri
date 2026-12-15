@@ -98,7 +98,10 @@ export class HUD {
     // 目標
     if (st.target) { const tx = (st.target.x - st.x) * k, tz = (st.target.z - st.z) * k; const r = S / 2 * zoom - 10; const d = Math.hypot(tx, tz); const f = d > r ? r / d : 1; g.fillStyle = '#ffd400'; g.shadowColor = '#ffd400'; g.shadowBlur = 12; g.beginPath(); g.arc(tx * f, tz * f, (7 + Math.sin(this.t * 8) * 2) * zoom, 0, 7); g.fill(); g.shadowBlur = 0; }
     // ゲームの印（障害・バス・恨みの相手・警察など）。edge:true は円の縁に貼り付けて方向を示す
+    // 封鎖された地区（格子の塗り）
+    if (st.marks) for (const m of st.marks) { if (!m.cells || (m.blink && Math.sin(this.t * 6) < 0)) continue; g.fillStyle = m.c; const w = m.size * k; for (const [cx, cz] of m.cells) g.fillRect((cx - st.x) * k - w / 2, (cz - st.z) * k - w / 2, w + .5, w + .5); }
     if (st.marks) for (const m of st.marks) {
+      if (m.cells) continue;
       if (m.blink && Math.sin(this.t * 10) < 0) continue;
       let tx = (m.x - st.x) * k, tz = (m.z - st.z) * k; const r = S / 2 * zoom - 12; const d = Math.hypot(tx, tz); if (d > r) { if (!m.edge) continue; tx *= r / d; tz *= r / d; }
       g.fillStyle = m.c; g.shadowColor = m.c; g.shadowBlur = 8; const z2 = zoom * (m.big ? 1.5 : 1);
@@ -120,7 +123,8 @@ export class HUD {
     g.font = `700 ${Math.round(S / 70)}px "M PLUS 1p",sans-serif`; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.85)';
     for (const L of this.labels) { g.fillText(L.n, (L.x + R) * k, (L.z + R) * k); }
     if (st.target) { g.fillStyle = '#ffd400'; g.beginPath(); g.arc((st.target.x + R) * k, (st.target.z + R) * k, S / 120, 0, 7); g.fill(); }
-    if (st.marks) for (const m of st.marks) { if (m.local) continue; g.fillStyle = m.c; g.beginPath(); g.arc((m.x + R) * k, (m.z + R) * k, S / (m.big ? 90 : 140), 0, 7); g.fill(); if (m.label) { g.fillStyle = '#fff'; g.fillText(m.label, (m.x + R) * k, (m.z + R) * k - S / 60); } }
+    if (st.marks) for (const m of st.marks) { if (!m.cells) continue; g.fillStyle = m.c; const w = m.size * k; for (const [cx, cz] of m.cells) g.fillRect((cx + R) * k - w / 2, (cz + R) * k - w / 2, w + .5, w + .5); if (m.label) { const c0 = m.cells[Math.floor(m.cells.length / 2)]; g.fillStyle = '#fff'; g.fillText(m.label, (m.cx + R) * k, (m.cz + R) * k); } }
+    if (st.marks) for (const m of st.marks) { if (m.local || m.cells) continue; g.fillStyle = m.c; g.beginPath(); g.arc((m.x + R) * k, (m.z + R) * k, S / (m.big ? 90 : 140), 0, 7); g.fill(); if (m.label) { g.fillStyle = '#fff'; g.fillText(m.label, (m.x + R) * k, (m.z + R) * k - S / 60); } }
     g.save(); g.translate((st.x + R) * k, (st.z + R) * k); g.rotate(-st.heading + Math.PI); g.fillStyle = '#29e6ff'; g.beginPath(); g.moveTo(0, -S / 80); g.lineTo(S / 120, S / 100); g.lineTo(-S / 120, S / 100); g.closePath(); g.fill(); g.restore();
   }
 }

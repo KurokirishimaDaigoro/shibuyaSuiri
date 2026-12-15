@@ -14,7 +14,7 @@ const N = +(process.argv[2] || 6), side = process.argv[3] || 'shiro';
     if (i) await pg.evaluate(() => { $r = document.querySelector('#result'); $r.hidden = true; __G.game.start(__G.game.lastSel); });
     const r = await pg.evaluate(() => { const g = __G.game; g.pauseUntil = 0; g.player.hp = 1e9; g.spectate(); g.player.maxHp = 1e9; const meets = [];
       for (let k = 0; k < 400 && !g.ended; k++) { __G.simulate(2); if (g.meeting) { const m = g.meeting; m.t = 0; __G.simulate(.1); meets.push(m.out || '?'); } }
-      return { win: g.ended ? document.querySelector('#result .rs-why')?.textContent : 'unfinished', t: Math.round(g.elapsed), kills: g.kills.map(k => (k.killer ? k.killer.s + (k.killer.role === 'kuro' ? '(ク)' : '') : '警察') + '→' + k.v.s + (k.v.role === 'kuro' ? '(ク)' : '')).join(','),
+      return { win: g.ended ? document.querySelector('#result .rs-why')?.textContent : 'unfinished', t: Math.round(g.elapsed), cars: g.stats?.carTake, closed: g.closed?.size, kills: g.kills.map(k => (k.killer ? k.killer.s + (k.killer.role === 'kuro' ? '(ク)' : '') : k.weapon === 'closure' ? '封鎖' : '警察') + (k.weapon === 'car' ? '[車]' : '') + '→' + k.v.s + (k.v.role === 'kuro' ? '(ク)' : '')).join(','),
         esc: g.escaped.length, fixed: g.sites.filter(s => !s.broken).length, arrested: g.all.filter(h => h.gone === 'arrested').map(h => h.s + (h.role === 'kuro' ? '(ク)' : '')).join(','), meets: meets.length, who: g.all.filter(h => !h.isPlayer).map(h => h.s + (h.role === 'kuro' ? '(ク)' : '') + ':' + (h.dead ? '死' : h.gone || '生')).join(' ') }; });
     console.log(JSON.stringify(r)); rows.push(r);
   }
