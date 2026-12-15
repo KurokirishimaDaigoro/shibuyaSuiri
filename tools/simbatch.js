@@ -4,11 +4,20 @@
 const { chromium } = require('playwright');
 const N = +(process.argv[2] || 6), side = process.argv[3] || 'shiro', len = process.argv[4] || 'short';
 (async () => {
-  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const pg = await b.newPage({ viewport: { width: 480, height: 270 } }); const errs = [];
   pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-  await pg.goto('http://localhost:8123/index.html'); await pg.waitForFunction(() => window.__G, null, { timeout: 240000 });
-  await pg.click(`#tSide button[data-v=${side}]`); await pg.click(`#tLen button[data-v=${len}]`); await pg.click('#tStart');
+  // 観戦中は simulate だけで時間を進め、描画フレームの割り込みを防ぐ。
+  await pg.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = cb => window.__G ? 0 : raf(cb);
+  });
+  await pg.goto(process.env.SIM_URL || 'http://localhost:8123/index.html'); await pg.waitForFunction(() => window.__G, null, { polling: 200, timeout: 240000 });
+  await pg.evaluate(({side,len}) => {
+    document.querySelector(`#tSide button[data-v=${side}]`).click();
+    document.querySelector(`#tLen button[data-v=${len}]`).click();
+    document.querySelector('#tStart').click();
+  }, {side,len});
   const rows = [];
   for (let i = 0; i < N; i++) {
     if (i) await pg.evaluate(() => { $r = document.querySelector('#result'); $r.hidden = true; __G.game.start(__G.game.lastSel); });

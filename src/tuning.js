@@ -19,7 +19,7 @@ export const T = {
   repair: { install: 15, parts: 2, boxes: 6, skillMul: 1.6, rebreak: 4, tamper: 3, sites: 4,
     // 修理を助けるもの：工具セット（取り付けが速い）、部品ケース（部品箱で2個受け取れる）、整備Lv（取り付けた部品の数で上がる）、復旧ボーナス（直した障害1か所ごとにシロ全員が速くなる）
     tools: 3, cases: 2, toolMul: 1.5, lvAt: [1, 3], lvMul: [1, 1.25, 1.5], teamBonus: .12, maxMul: 3, freeAfter: 12, brisk: 2.6 },
-  ai: { visibleRadius: 260, killMaxWitness: 2, stalkDist: 9, decide: .25, sightBody: 14 },
+  ai: { visibleRadius: 260, stuckLimit: 2, progressTimeout: 4, killMaxWitness: 2, stalkDist: 9, decide: .25, sightBody: 14 },
   pickups: { guns: 16, knives: 10, radius: 300, respawn: 75, grab: 1.8, mapR: 150 },
   car: { dmgPerMps: 10, minSpeed: 5, aiSpeed: 12, aiRam: 15, aiTakeDist: 140, aiFrom: 60, aiRetry: 45 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
 };

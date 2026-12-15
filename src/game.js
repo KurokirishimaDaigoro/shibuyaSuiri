@@ -608,6 +608,7 @@ export class Game {
     // 行動の実行
     let wantH = null, sp = 0; h.wantCrouch = false; h.aiming = false; h.blending = false;
     const run = 4.4 * (h.skill === 'runner' ? 1.2 : 1), walk = (A.st === 'fetch' || A.st === 'go-site' || A.st === 'aid') ? T.repair.brisk : far ? 1.9 : 1.45; // 部品運びは早足
+    let waypoint;
     if (A.st === 'fight' && A.foe && !A.foe.dead && !A.foe.gone) {
       const f = A.foe, d = Math.hypot(f.x - h.x, f.z - h.z); wantH = Math.atan2(f.x - h.x, f.z - h.z);
       if (h.weapon === 'gun' && h.hasGun) {
@@ -629,12 +630,21 @@ export class Game {
       if (d > 1.6) { wantH = Math.atan2(s.x - h.x, s.z - h.z); sp = walk; }
       else { h.h = Math.atan2(s.x - h.x, s.z - h.z); h.wantCrouch = true; this.work(s, h, dt); }
     } else if (A.path) {
-      const p = A.path[A.pi]; if (p) { const dx = p[0] - h.x, dz = p[1] - h.z, d = Math.hypot(dx, dz); if (d < 1.3) A.pi++; wantH = Math.atan2(dx, dz); sp = A.run ? run : walk; if (A.st === 'evade') { h.blending = far || this.crowd.around(h.x, h.z, T.stealth.blendR, this.tmpA || (this.tmpA = [])).length >= T.stealth.blendCrowd; if (h.blending) { sp = walk * .7; h.wantCrouch = true; } } if (A.st === 'stalk') { const g = h.grudge; const dg = Math.hypot(g.x - h.x, g.z - h.z); sp = dg > 70 ? run : dg > 25 ? 3.3 : dg > T.ai.stalkDist ? 2.4 : Math.min(2.2, Math.max(0, dg - 3) * .5 + (g.speed || 0)); } }
+      const p = A.path[A.pi]; if (p) { const dx = p[0] - h.x, dz = p[1] - h.z, d = Math.hypot(dx, dz); if (d < 1.3) A.pi++; else waypoint = p; wantH = Math.atan2(dx, dz); sp = A.run ? run : walk; if (A.st === 'evade') { h.blending = far || this.crowd.around(h.x, h.z, T.stealth.blendR, this.tmpA || (this.tmpA = [])).length >= T.stealth.blendCrowd; if (h.blending) { sp = walk * .7; h.wantCrouch = true; } } if (A.st === 'stalk') { const g = h.grudge; const dg = Math.hypot(g.x - h.x, g.z - h.z); sp = dg > 70 ? run : dg > 25 ? 3.3 : dg > T.ai.stalkDist ? 2.4 : Math.min(2.2, Math.max(0, dg - 3) * .5 + (g.speed || 0)); } }
       else { A.path = null; }
     }
     const unseen = Math.hypot(h.x - this.player.x, h.z - this.player.z) > T.ai.visibleRadius + sp * dt;
     // 近距離の復帰中は車だけを回避対象から外し、壁沿いに進む。
-    if (!unseen && sp > 0 && (A.noclipT > this.elapsed || (A.path && A.ncPi === A.pi))) {
+    // 壁沿いでも詰まった場合だけ、この経由点まで簡易移動。再探索時は同じ番号でも解除。
+    if (A.passTarget && (A.passTarget !== waypoint || !sp || unseen)) {
+      A.passTarget = null;
+      A.stuck = 0;
+      A.ncPi = null;
+      A.noclipT = 0;
+    }
+    const recovering = !unseen && sp > 0 && (A.noclipT > this.elapsed || (waypoint && A.ncPi === A.pi));
+    if (recovering && waypoint && A.stuck >= T.ai.stuckLimit) A.passTarget = waypoint;
+    if (recovering && !A.passTarget) {
       const dir = wantH ?? h.h;
       this.world.collide(h.x + Math.sin(dir)*sp*dt, h.z + Math.cos(dir)*sp*dt, .35, h.col);
       if (h.col.hit) {
@@ -642,14 +652,26 @@ export class Game {
         wantH = tangent;
       }
       h.move(dt, wantH, sp, this.world, null, 8);
-    } else if (unseen && sp > 0) {
+    } else if ((unseen || A.passTarget) && sp > 0) {
       if (wantH != null) h.h = wantH;
       h.speed = sp; h.x += Math.sin(h.h) * sp * dt; h.z += Math.cos(h.h) * sp * dt;
     } else h.move(dt, wantH, sp, this.world, far ? null : this.traffic.cars, 8);
     // 引っかかり対策：2秒でほとんど進んでいなければ、少し横へずれ、次の経由点まで壁に沿う
     A.stT = (A.stT || 0) + dt;
-    // 4秒間近づけない場合、3秒間は壁沿いの回避を試す
-    if (A.dest && sp > 0) { const dd = Math.hypot(A.dest[0] - h.x, A.dest[1] - h.z); A.dT = (A.dT || 0) + dt; if (dd < (A.bestD ?? 1e9) - 1) { A.bestD = dd; A.dT = 0; } if (A.dT > 4) { A.noclipT = this.elapsed + 3; A.ncPi = A.pi; A.dT = 0; A.bestD = dd; } }
+    if (A.dest && sp > 0) {
+      const dd = Math.hypot(A.dest[0] - h.x, A.dest[1] - h.z);
+      A.dT = (A.dT || 0) + dt;
+      if (dd < (A.bestD ?? Infinity) - 1) {
+        A.bestD = dd;
+        A.dT = 0;
+      } else if (A.dT >= T.ai.progressTimeout) {
+        if (recovering && waypoint) A.passTarget = waypoint;
+        A.noclipT = this.elapsed + 3;
+        A.ncPi = A.pi;
+        A.dT = 0;
+        A.bestD = dd;
+      }
+    }
     if (A.stT > 2) { const moved = Math.hypot(h.x - (A.sx ?? h.x), h.z - (A.sz ?? h.z)); if (sp > .8 && moved < .6) { const a = this.R() * 6.28; this.world.collide(h.x + Math.cos(a) * .8, h.z + Math.sin(a) * .8, .35, h.col); h.x = h.col.x; h.z = h.col.z; A.stuck = (A.stuck || 0) + 1; A.detourSide = -(A.detourSide || -1); A.noclipT = this.elapsed + 2; A.ncPi = A.pi; } else A.stuck = 0; A.stT = 0; A.sx = h.x; A.sz = h.z; }
     if (!far || this.fr % 4 === 0) h.animate(dt); else h.root.position.set(h.x, 0, h.z);
     h.root.visible = Math.hypot(h.x - this.player.x, h.z - this.player.z) < T.ai.visibleRadius;

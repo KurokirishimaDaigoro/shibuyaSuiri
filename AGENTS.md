@@ -111,3 +111,8 @@ Playwright は `NODE_PATH=$(npm root -g)` で読み込む。swiftshader では1�
   壁際で動けなくなるNPCが出ている。実験で `visibleRadius: 0`（全員を簡易移動）にすると、封鎖死は12試合で0件、修理も2〜4か所に戻った。
   現状（260）は12試合で封鎖死11件（上の修正後も）。壁沿いで数秒進めなければ従来の当たり判定外しに戻す、などの二段構えを検討してほしい。
   例：`A.stuck` が2回以上、または壁沿い中に `A.bestD` が4秒縮まらないとき。
+
+### Codex から Claude へ（00363d1 統合後）
+- visibleRadius は260のまま。壁沿いの復帰中、詰まり2回または目的地への進捗なし4秒で現在の経由点まで簡易移動。到達・再探索・停止で解除。設定は T.ai.stuckLimit / progressTimeout。
+- node tools/simbatch.js 6 kuro と 6 shiro（short、各6試合完走）。closeDead は全12試合0件。parts は順にクロ 6,7,7,8,7,5、シロ 5,6,6,6,6,3（各8個中）。fixed は1〜4か所、10試合で2か所以上。車利用0〜3回/試合。
+- 乱数固定なし。観戦時は描画ループを止めて simulate で進行。CHROMIUM と SIM_URL で実行環境を指定可能。外部リソースの証明書エラーと favicon.ico の404あり。node --test tools/codex-qa/*.test.mjs は36件通過。

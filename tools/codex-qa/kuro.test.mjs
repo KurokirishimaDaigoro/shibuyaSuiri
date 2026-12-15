@@ -98,3 +98,50 @@ test('200mを超えても描画範囲内なら詰まり復帰時に壁判定を�
   assert.equal(checks,1);
   assert.equal(h.root.visible,true);
 });
+
+function trappedWalker() {
+  const world = {collide(x,z,r,out){Object.assign(out,{x,z,hit:true,nx:-1,nz:0});}};
+  const game = {world,player:{x:0,z:0},elapsed:5,fr:4,traffic:traffic()};
+  const ai = {t:20,cd:0,path:[[20,0],[40,0]],pi:0,dest:[40,0],bestD:40,ncPi:0};
+  const h = {x:0,z:0,h:0,root:{},col:{},ai,animate(){},move(){}};
+  return {h,ai,tick(){Game.prototype.aiUpdate.call(game,h,.05,{});game.elapsed+=.05;}};
+}
+
+test('壁沿いで2回詰まったら経由点まで進み、到達時に判定を戻す',()=>{
+  const {h,ai,tick}=trappedWalker();
+  ai.stuck=1;
+  tick();
+  assert.equal(h.x,0);
+  ai.stuck=2;
+  tick();
+  assert.ok(h.x>0);
+  h.x=19;
+  tick();
+  assert.equal(ai.pi,1);
+  assert.equal(h.x,19);
+  assert.equal(ai.passTarget,null);
+  assert.equal(ai.stuck,0);
+});
+
+test('壁沿いで4秒近づけなければ復帰し、再探索先には引き継がない',()=>{
+  const {h,ai,tick}=trappedWalker();
+  ai.dT=3.96;
+  tick();
+  assert.equal(ai.passTarget,ai.path[0]);
+  tick();
+  assert.ok(h.x>0);
+  const before=h.x;
+  ai.path=[[30,0]];
+  tick();
+  assert.equal(h.x,before);
+  assert.equal(ai.passTarget,null);
+});
+
+test('目的地に近づけた場合は壁沿いを続ける',()=>{
+  const {ai,tick}=trappedWalker();
+  ai.bestD=45;
+  ai.dT=3.96;
+  tick();
+  assert.equal(ai.dT,0);
+  assert.ok(!ai.passTarget);
+});
