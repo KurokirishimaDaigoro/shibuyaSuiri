@@ -129,6 +129,10 @@ function buttonMesh() {
   return g;
 }
 
+function hideTag(t) {
+  if (t.el.style.opacity !== '0') t.el.style.opacity = '0';
+}
+
 export class Game {
   constructor(c) {
     Object.assign(this, c); // scene, world, crowd, traffic, combat, stealth, police, sound, hud, fx, player
@@ -230,8 +234,7 @@ export class Game {
     for (let i = 0; i < T.repair.tools + T.repair.cases; i++) {
       const kind = i < T.repair.tools ? 'tool' : 'case'; const g = new THREE.Group(); const w = aidMesh(kind); w.scale.setScalar(1.5); w.position.y = .5; g.add(w);
       const r = ring(kind === 'tool' ? new THREE.Color(4, 1.6, .3) : new THREE.Color(2, 3.6, .5)); r.position.y = .04; g.add(r);
-      const pc = kind === 'tool' ? [1.7, .7, .1] : [.75, 1.4, .15];
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(.24, .32, 9, 10, 1, true).translate(0, 4.5, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Vector3(...pc) } }, vertexShader: 'varying float vY; void main(){ vY=uv.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform vec3 c; varying float vY; void main(){ gl_FragColor=vec4(c*pow(1.-vY,2.)*.35,1.); }' })); g.add(pillar);
+      g.add(makePillar(kind));
       g.traverse(o => { if (o.isMesh) o.layers.enableAll(); }); this.scene.add(g); this.pickups.push({ kind, mesh: g, x: 0, z: 0, taken: false, w, unique: true, holder: null });
     }
   }
@@ -923,20 +926,25 @@ export class Game {
   // ---- 画面表示 ----
   hudUpdate(dt, camera) {
     if (!this.active) return; this.fr = (this.fr || 0) + 1; const P = this.player;
-    // 目的
-    const sitesOk = this.sites.filter(s => !s.broken).length;
-    const bc = this.busCountdown();
-    let obj = '';
-    if (P.role === 'kuro') {
-      const g = P.grudge; obj = P.grudgeDone ? `<li class="done">恨みを果たした</li><li class="hot">渋谷駅前の深夜バスに乗る</li>` : `<li class="hot">恨みの相手：<b>${esc(g.name)}</b>　${g.dead ? '' : Math.round(Math.hypot(g.x - P.x, g.z - P.z)) + 'm'}</li><li>見られずに倒し、バスで逃げる</li>`;
-    } else obj = `<li class="hot">障害を修理する　<b>${sitesOk} / 4</b></li><li>${sitesOk === 4 ? '修理完了' : P.part ? `<b>部品${P.part > 1 ? '×' + P.part : ''}を赤い障害へ運ぶ</b>` : 'シアンの<b>部品箱</b>で部品を受け取る'}</li><li class="aid">整備Lv${P.lv}　取り付け×${this.repairMul(P).toFixed(1)}${P.hasTool ? '　🔧工具' : ''}${P.hasCase ? '　💼ケース' : ''}</li><li>クロを見つけて排除する</li>`;
-    const kAct = this.all.filter(h => h.role === 'kuro' && !h.dead && !h.gone).length;
-    const html = `<div class="role ${P.role}">${P.role === 'kuro' ? 'クロ' : 'シロ'}</div><div class="who">${esc(P.name)}</div><ul>${obj}</ul>
-      <div class="row"><span>${this.sudden ? '<b class="red">サドンデス</b>' : '残り ' + fmt(this.time)}</span><span>${bc.txt} <b>${fmt(bc.t)}</b></span></div>
-      ${this.pending ? `<div class="row small warning"><span class="red">⚠ ${DISTRICTS[this.pending.i].n} 封鎖まで ${Math.ceil(this.pending.t)}秒</span><span>${this.districtAt(P.x, P.z) === this.pending.i ? '<b class="red">ここ！</b>' : ''}</span></div>` : ''}
-      <div class="row small"><span>生存 ${this.all.filter(h => !h.dead && !h.gone).length}/12</span><span>クロ残り ${kAct}${this.escaped.length ? '（逃亡' + this.escaped.length + '）' : ''}</span></div>
-      <div class="sites">${this.sites.map(s => `<i class="${s.broken ? 'br' : 'ok'}" title="${esc(s.name)}"></i>`).join('')}</div>`;
-    if (this.fr % 6 === 1) $('#gobj').innerHTML = html;
+    if (this.fr % 6 === 1) {
+      // 目的
+      const sitesOk = this.sites.filter(s => !s.broken).length;
+      const bc = this.busCountdown();
+      let obj = '';
+      if (P.role === 'kuro') {
+        const g = P.grudge; obj = P.grudgeDone ? `<li class="done">恨みを果たした</li><li class="hot">渋谷駅前の深夜バスに乗る</li>` : `<li class="hot">恨みの相手：<b>${esc(g.name)}</b>　${g.dead ? '' : Math.round(Math.hypot(g.x - P.x, g.z - P.z)) + 'm'}</li><li>見られずに倒し、バスで逃げる</li>`;
+      } else obj = `<li class="hot">障害を修理する　<b>${sitesOk} / 4</b></li><li>${sitesOk === 4 ? '修理完了' : P.part ? `<b>部品${P.part > 1 ? '×' + P.part : ''}を赤い障害へ運ぶ</b>` : 'シアンの<b>部品箱</b>で部品を受け取る'}</li><li class="aid">整備Lv${P.lv}　取り付け×${this.repairMul(P).toFixed(1)}${P.hasTool ? ' <span>🔧工具</span>' : ''}${P.hasCase ? ' <span>💼ケース</span>' : ''}</li><li>クロを見つけて排除する</li>`;
+      const kAct = this.all.filter(h => h.role === 'kuro' && !h.dead && !h.gone).length;
+      const html = `<div class="role ${P.role}">${P.role === 'kuro' ? 'クロ' : 'シロ'}</div><div class="who">${esc(P.name)}</div><ul>${obj}</ul>
+        <div class="row"><span>${this.sudden ? '<b class="red">サドンデス</b>' : '残り ' + fmt(this.time)}</span><span>${bc.txt} <b>${fmt(bc.t)}</b></span></div>
+        ${this.pending ? `<div class="row small warning"><span class="red">⚠ ${DISTRICTS[this.pending.i].n} 封鎖まで ${Math.ceil(this.pending.t)}秒</span><span>${this.districtAt(P.x, P.z) === this.pending.i ? '<b class="red">ここ！</b>' : ''}</span></div>` : ''}
+        <div class="row small"><span>生存 ${this.all.filter(h => !h.dead && !h.gone).length}/12</span><span>クロ残り ${kAct}${this.escaped.length ? '（逃亡' + this.escaped.length + '）' : ''}</span></div>
+        <div class="sites">${this.sites.map(s => `<i class="${s.broken ? 'br' : 'ok'}" title="${esc(s.name)}"></i>`).join('')}</div>`;
+      if (html !== this.objectiveHTML) {
+        $('#gobj').innerHTML = html;
+        this.objectiveHTML = html;
+      }
+    }
     // 目撃メーター・手配度
     const w = this.watch.mobs + this.watch.named * 3; const eye = $('#eye');
     eye.className = P.blending ? 'blend' : w === 0 ? 'clear' : w < 4 ? 'some' : 'many';
@@ -959,26 +967,34 @@ export class Game {
   // 名札：近くのキャラ・障害・遺体・バス
   tag(key, cls) { let t = this.tags.get(key); if (!t) { const el = document.createElement('div'); el.className = 'tg ' + (cls || ''); this.labelBox.appendChild(el); t = { el, html: '' }; this.tags.set(key, t); } return t; }
   place(t, x, y, z, camera, maxD, html, opa = 1) {
-    const d = Math.hypot(x - camera.position.x, z - camera.position.z); const v = this.v.set(x, y, z).project(camera);
-    if (d > maxD || v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) { t.el.style.opacity = 0; return; }
+    const d2 = (x - camera.position.x) ** 2 + (z - camera.position.z) ** 2;
+    if (!opa || d2 >= maxD * maxD) { hideTag(t); return; }
+    const v = this.v.set(x, y, z).project(camera);
+    if (Math.abs(v.z) > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) { hideTag(t); return; }
     if (t.html !== html) { t.el.innerHTML = html; t.html = html; }
-    t.el.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${(-v.y * .5 + .5) * innerHeight}px)`; t.el.style.opacity = opa * Math.min(1, (maxD - d) / 10);
+    t.el.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${(-v.y * .5 + .5) * innerHeight}px)`; t.el.style.opacity = opa * Math.min(1, (maxD - Math.sqrt(d2)) / 10);
   }
   tagsUpdate(camera) {
     const P = this.player;
     for (const h of this.all) {
       if (h.isPlayer) continue; const t = this.tag('h' + h.cid, 'name');
-      if (h.gone || (h.dead && !this.bodies.find(b => b.v === h && !b.cleared))) { t.el.style.opacity = 0; continue; }
+      if (h.gone || (h.dead && !this.bodies.find(b => b.v === h && !b.cleared))) { hideTag(t); continue; }
       const mate = P.role === 'kuro' && h.role === 'kuro', tgt = P.role === 'kuro' && P.grudge === h;
-      if (h.inCar && !mate) { t.el.style.opacity = 0; continue; } // 運転中は顔が見えない（仲間のクロにだけ分かる）
-      const vis = h.dead || this.fr % 10 === 0 ? (h.tagVis = this.stealth.los(camera.position.x, camera.position.z, camera.position.y, h.x, h.z, 1.6)) : h.tagVis;
+      if (h.inCar && !mate) { hideTag(t); continue; } // 運転中は顔が見えない（仲間のクロにだけ分かる）
+      const maxD = tgt ? 90 : h.dead ? 30 : 34;
+      if ((h.x - camera.position.x) ** 2 + (h.z - camera.position.z) ** 2 >= maxD * maxD) {
+        h.tagVis = undefined;
+        hideTag(t);
+        continue;
+      }
+      const vis = h.dead || h.tagVis === undefined || this.fr % 10 === 0 ? (h.tagVis = this.stealth.los(camera.position.x, camera.position.z, camera.position.y, h.x, h.z, 1.6)) : h.tagVis;
       const html = h.dead ? `<span class="body">遺体：${esc(h.s)}</span>` : `${tgt ? '<em class="tgt">恨み</em>' : mate ? '<em class="mate">クロ</em>' : ''}<span style="color:${cssHex(h.def.accent)}">${esc(h.s)}</span>${h.hp < h.maxHp - 1 ? `<u style="width:${h.hp / h.maxHp * 34}px"></u>` : ''}`;
-      this.place(t, h.x, h.dead ? .8 : 2.15, h.z, camera, tgt ? 90 : h.dead ? 30 : 34, html, vis || tgt ? 1 : 0);
+      this.place(t, h.x, h.dead ? .8 : 2.15, h.z, camera, maxD, html, vis || tgt ? 1 : 0);
     }
     for (const s of this.sites) { const t = this.tag('s' + s.name, 'site'); this.place(t, s.x, 2.6, s.z, camera, 160, `<span class="${s.broken ? 'br' : 'ok'}">${s.broken ? '⚠ 障害' : '✓ 修理済'}</span>${esc(s.name)}${s.broken ? `<small class="pt">部品 ${s.parts}/${s.need}</small>` : ''}${s.broken && s.prog > 0 ? `<div class="pb"><div style="width:${s.prog * 100}%"></div></div>` : ''}`); }
-    const B = this.bus; { const t = this.tag('bus', 'site'); if (B.mesh.visible) this.place(t, B.mesh.position.x, 3.6, B.mesh.position.z, camera, 220, `<span class="bus">深夜バス</span>${B.state === 'wait' ? (B.seat ? '満席' : '停車中') : B.state === 'arrive' ? '到着' : '発車'}`); else t.el.style.opacity = 0; }
+    const B = this.bus; { const t = this.tag('bus', 'site'); if (B.mesh.visible) this.place(t, B.mesh.position.x, 3.6, B.mesh.position.z, camera, 220, `<span class="bus">深夜バス</span>${B.state === 'wait' ? (B.seat ? '満席' : '停車中') : B.state === 'arrive' ? '到着' : '発車'}`); else hideTag(t); }
     { const t = this.tag('koban', 'site'); this.place(t, this.koban.x, 3.2, this.koban.z, camera, 50, `<span class="${this.koban.used ? 'ok' : 'br'}">緊急通報</span>${this.koban.used ? '使用済み' : 'ボタン'}`); }
-    this.pickups.forEach((p, i) => { if (!p.unique) return; const t = this.tag('aid' + i, 'site'); if (p.taken) { t.el.style.opacity = 0; return; } this.place(t, p.x, 1.9, p.z, camera, 35, `<span class="bx ${p.kind}">${AID_NAME[p.kind]}</span>${p.kind === 'tool' ? '取り付け×' + T.repair.toolMul : '部品を2個運べる'}`); });
+    this.pickups.forEach((p, i) => { if (!p.unique) return; const t = this.tag('aid' + i, 'site'); if (p.taken) { hideTag(t); return; } this.place(t, p.x, 1.9, p.z, camera, 35, `<span class="bx ${p.kind}">${AID_NAME[p.kind]}</span>${p.kind === 'tool' ? '取り付け×' + T.repair.toolMul : '部品を2個運べる'}`); });
     this.boxes.forEach((b, i) => { const t = this.tag('bx' + i, 'site'); this.place(t, b.x, 2.6, b.z, camera, 70, '<span class="bx">部品箱</span>' + (P.part ? '持っている' : 'E 受け取る')); });
     this.lockers.forEach((L, i) => { const t = this.tag('lk' + i, 'site'); this.place(t, L.x, 2.7, L.z, camera, 40, '<span class="lk">ロッカー</span>着替え'); });
   }

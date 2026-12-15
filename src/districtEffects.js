@@ -8,7 +8,17 @@ export function makeWalls() {
 }
 
 const pillarGeometry = new THREE.CylinderGeometry(.22, .3, 7, 10, 1, true).translate(0, 3.5, 0);
+const aidGeometry = new THREE.CylinderGeometry(.24, .32, 9, 10, 1, true).translate(0, 4.5, 0);
+const colors = { gun: [.25, 1.6, 2.2], knife: [2.2, .35, 1.3], tool: [1.7, .7, .1], case: [.75, 1.4, .15] };
+const materials = new Map();
 export function makePillar(kind) {
-      const pc = kind === 'gun' ? [.25, 1.6, 2.2] : [2.2, .35, 1.3];
-      return new THREE.Mesh(pillarGeometry, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Vector3(...pc) } }, vertexShader: 'varying float vY; void main(){ vY=uv.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform vec3 c; varying float vY; void main(){ gl_FragColor=vec4(c*pow(1.-vY,2.)*.35,1.); }' }));
+  if (!materials.has(kind)) {
+    materials.set(kind, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      uniforms: { c: { value: new THREE.Vector3(...colors[kind]) } },
+      vertexShader: 'varying float vY; void main(){ vY=uv.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: 'uniform vec3 c; varying float vY; void main(){ gl_FragColor=vec4(c*pow(1.-vY,2.)*.35,1.); }'
+    }));
+  }
+  return new THREE.Mesh(kind === 'tool' || kind === 'case' ? aidGeometry : pillarGeometry, materials.get(kind));
 }

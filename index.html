@@ -311,6 +311,26 @@ body.touch.crime #actions #bAct{grid-column:span 2;width:100%;font-size:14px}
 body.touch.crime #actions #bAttack{background:#99234ac9}
 body.touch.crime #actions [aria-pressed=true],body.touch.crime #actions .tb.down{background:#087887}
 body.touch.crime #actions.driving .extra{display:none}
+/* 地区名と通知は目的パネルの左側に収める */
+body.touch.crime :is(#area,#toast){
+  top:calc(205px + env(safe-area-inset-top));left:calc(6px + env(safe-area-inset-left));
+  right:auto;transform:none;width:min(210px,40vw - 20px);text-align:center;
+  font-size:12px;padding:3px;overflow-wrap:anywhere
+}
+body.touch.crime #toast{transition-property:opacity}
+body.touch.crime #area span{font-size:14px;padding:2px}
+body.touch.crime:has(#toast.show) #area{visibility:hidden}
+@media(max-height:440px) and (orientation:landscape){
+  body.touch.crime :is(#area,#toast){
+    top:calc(66px + env(safe-area-inset-top));left:calc(130px + env(safe-area-inset-left));
+    width:min(210px,66vw - 272px - env(safe-area-inset-left) - env(safe-area-inset-right))
+  }
+}
+@media(max-height:510px) and (orientation:portrait){
+  body.touch.crime #gobj .sites{display:none}
+  body.touch.crime #gobj ul{margin:1px 0}
+}
+body.touch.crime #gobj .aid span{white-space:nowrap}
 body.touch.crime #gobj .row.small{gap:3px;flex-wrap:wrap}
 body.touch.crime #gobj .row.small .red{color:#ffb686!important;font-weight:700}
 @media(max-height:440px) and (orientation:landscape){
@@ -318,7 +338,7 @@ body.touch.crime #gobj .row.small .red{color:#ffb686!important;font-weight:700}
   body.touch.crime #actions .tb{height:46px}
   body.touch.crime #gobj ul{margin:2px 0}
   body.touch.crime #gobj{pointer-events:auto;touch-action:manipulation}
-  body.touch.crime #gobj:not(.expanded) :is(ul,.sites,.row.small:not(.warning)){display:none}
+  body.touch.crime #gobj:not(.expanded) :is(ul li:not(.aid),.sites,.row.small:not(.warning)){display:none}
   body.touch.crime #gobj::before{content:"詳細 ＋";float:right;font-size:11px;color:#7deeff}
   body.touch.crime #gobj.expanded::before{content:"閉じる"}
 }

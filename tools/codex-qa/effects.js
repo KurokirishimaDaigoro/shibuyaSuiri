@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { makeWalls, makePillar } from '../../src/districtEffects.js';
 
+import { T } from '../../src/tuning.js';
+
 async function run() {
   const renderer = new THREE.WebGLRenderer();
   const width = innerWidth, height = innerHeight;
@@ -30,10 +32,17 @@ async function run() {
     scene.add(p);
     return p;
   });
+  const aids = Array.from({length:T.repair.tools + T.repair.cases}, (_,i) => {
+    const mesh = makePillar(i < T.repair.tools ? 'tool' : 'case');
+    mesh.position.set((i-2)*1.5,0,-30);
+    scene.add(mesh);
+    return mesh;
+  });
   const tick = () => new Promise(resolve => requestAnimationFrame(resolve));
   const log = document.querySelector('pre');
   log.textContent = width+'×'+height+' / '+(ext ? 'GPUタイマー有効' : 'GPU時間は取得不可')+'\n';
-  for (const [name,w,p] of [['空',0,0],['壁',1,0],['柱',0,1],['両方',1,1]]) {
+  for (const [name,w,p,a] of [['空',0,0],['壁',1,0],['柱',0,1],['道具',0,0,1],['全部',1,1,1]]) {
+    aids.forEach(o=>o.visible=!!a);
     walls.forEach(o=>o.visible=!!w);
     pillars.forEach(o=>o.visible=!!p);
     const frames = [], gpu = [];
