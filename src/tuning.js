@@ -1,7 +1,7 @@
 // 調整用の数値（ゲームバランスはここだけを触る）
 export const T = {
   driving: { integrationHz: 120, maxSteps: 6 },
-  match: { time: 600, kuro: 4, total: 12, busEvery: 120, busWait: 25, suddenDeath: 30, meetingCooldown: 45, meetingTime: 22 },
+  match: { time: 600, kuro: 4, total: 12, busEvery: 120, busWait: 25, suddenDeath: 30, guardR: 6, meetingCooldown: 45, meetingTime: 22 },
   hp: { human: 100, robot: 120, regenDelay: 6, regen: 4, healerRegen: 9 },
   weapons: {
     fist: { name: '素手', dmg: 22, range: 1.4, cd: .45, noise: 0 },
@@ -12,9 +12,10 @@ export const T = {
     sight: 30, sightNightRain: .7, fov: 1.05, crouchSight: .5, blendSight: .35, blendCrowd: 3, blendR: 6,
     witnessR: 35, heardShot: 130,
   },
-  heat: { shotHeard: 1, shotSeen: 2, melee: 1, killSeen: 3, killCrowd: 2, carjack: 1, robot: 3, bump: .3, evadeBase: 7, evadePerStar: 2.5, maxStars: 5 },
+  heat: { shotHeard: 1, shotSeen: 2, melee: 1, killSeen: 3, killCrowd: 2, selfDefense: 1, carjack: 1, robot: 3, bump: .3, evadeBase: 7, evadePerStar: 2.5, maxStars: 5 },
   police: { droneSpeed: 14, droneH: 17, droneSight: 26, droneLose: .3, robotSpeed: 5.4, robotRange: 24, robotDmg: 8, robotCd: .55, robotSpread: .06 },
   repair: { install: 18, parts: 2, boxes: 6, skillMul: 1.6, rebreak: 4, tamper: 3, sites: 4 },
   ai: { killMaxWitness: 2, stalkDist: 9, decide: .25, sightBody: 14 },
-  pickups: { guns: 12, knives: 8, radius: 420 },
+  pickups: { guns: 16, knives: 10, radius: 300, respawn: 75, grab: 1.8, mapR: 150 },
+  car: { dmgPerMps: 10, minSpeed: 5 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
 };

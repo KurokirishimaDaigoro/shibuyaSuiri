@@ -12,7 +12,10 @@ const wrapH = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const shuffle = (a, r) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す' };
+const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す', car: '車ではねる' };
+// 車の色の呼び名（cars.js の col: RGB 0〜1）
+const carWord = (c) => { if (!c) return '暗い色'; const [r, g, b] = c, mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx < .1) return '黒い'; if (mn > .7) return '白い'; if (mx - mn < .08) return mx > .4 ? '銀色の' : '灰色の'; if (r > .6 && g > .5 && b < .2) return '黄色い'; if (r > g && r > b) return g > .4 ? 'ベージュの' : '赤い'; if (g > r && g > b) return '緑の'; if (r > .6 && g > .5 && b < .2) return '黄色い'; return b > r ? '紺色の' : '暗い色の'; };
+const CAR_NAME = { sedan: '車', taxi: 'タクシー', kei: '軽自動車', truck: 'トラック', bus: 'バス' };
 // 夜の雨では服の色を見間違える：似た色どうし
 const LOOKALIKE = { 青: ['紺', '水色'], 紺: ['青', '黒'], 水色: ['青', '白'], 黒: ['紺', '灰色'], 灰色: ['黒', '白'], 白: ['灰色', '水色'], 赤: ['ピンク', 'オレンジ'], ピンク: ['赤', '紫'], オレンジ: ['黄色', '茶色'], 黄色: ['オレンジ'], 紫: ['ピンク', '紺'], 茶色: ['オレンジ', '黒'] };
 
@@ -139,6 +142,9 @@ export class Game {
     for (let i = 0; i < T.pickups.guns + T.pickups.knives; i++) {
       const kind = i < T.pickups.guns ? 'gun' : 'knife'; const g = new THREE.Group(); const w = weaponMesh(kind); w.scale.setScalar(2.2); w.rotation.set(Math.PI / 2, 0, 0); w.position.y = .45; g.add(w);
       const r = ring(kind === 'gun' ? new THREE.Color(.4, 3, 4) : new THREE.Color(4, .6, 2.2)); r.position.y = .04; g.add(r);
+      // 遠くから見える光の柱（下ほど濃い円筒）
+      const pc = kind === 'gun' ? [.25, 1.6, 2.2] : [2.2, .35, 1.3];
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(.22, .3, 7, 10, 1, true).translate(0, 3.5, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Vector3(...pc) } }, vertexShader: 'varying float vY; void main(){ vY=uv.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform vec3 c; varying float vY; void main(){ gl_FragColor=vec4(c*pow(1.-vY,2.)*.35,1.); }' })); g.add(pillar);
       g.traverse(o => { if (o.isMesh) o.layers.enableAll(); }); this.scene.add(g); this.pickups.push({ kind, mesh: g, x: 0, z: 0, taken: false, w });
     }
   }
@@ -174,7 +180,7 @@ export class Game {
     for (const h of this.all) if (!h.isPlayer) { for (let t = 0; t < 20; t++) { const [x, z] = this.nav.randomPoint(R, 0, 0, 380); if (Math.hypot(x - P.x, z - P.z) > 35) { h.x = x; h.z = z; break; } } h.h = R() * 6.28; }
     for (const s of this.sites) { s.broken = true; s.prog = 0; s.parts = 0; s.need = T.repair.parts; s.worker = null; s.sab = 0; }
     for (const h of this.all) { if (!h.partMesh) { h.partMesh = partMesh(); h.root.add(h.partMesh); } h.part = false; }
-    for (const p of this.pickups) { const [x, z] = this.nav.randomPoint(R, 0, 0, T.pickups.radius); p.x = x; p.z = z; p.taken = false; p.mesh.visible = true; p.mesh.position.set(x, 0, z); }
+    for (const p of this.pickups) { p.drop = false; this.placePickup(p); }
     this.koban.used = false; this.bodies = []; this.log = []; this.feedList = []; this.time = T.match.time; this.elapsed = 0; this.sudden = false; this.suddenT = 0; this.meetCd = 25; this.meeting = null; this.ended = false;
     this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = [];
     this.police.reset(); this.combat.clearEffects(); this.repairT = 0; this.changeT = 0; this.active = true; this.watch = { mobs: 0, named: 0 }; this.wT = 0;
@@ -209,6 +215,9 @@ export class Game {
       this.police.add(a, (w.mobs.length || w.named.length) ? T.heat.shotSeen : T.heat.shotHeard, e.x, e.z, true);
       this.witness(w, a, 'shot', e.x, e.z); if (e.victim?.isPlayer || e.victim?.def) e.victim.hostile?.add(a);
       this.heard(e.x, e.z, '銃声');
+    } else if (e.type === 'hurt' && e.weapon === 'car') {
+      const w = this.stealth.witnesses(e.x, e.z, a, named); if (w.mobs.length || w.named.length) this.police.add(a, T.heat.melee, e.x, e.z);
+      this.witness(w, a, 'melee', e.x, e.z, e.victim, e.car); if (e.victim?.hostile) e.victim.hostile.add(a); this.crowd.scare(e.x, e.z, 15, 5);
     } else if (e.type === 'melee' && e.hit) {
       if (a.police) return; const w = this.stealth.witnesses(e.x, e.z, a, named);
       if (w.mobs.length || w.named.length) this.police.add(a, T.heat.melee, e.x, e.z);
@@ -219,27 +228,33 @@ export class Game {
       if (a.police) { if (v?.def) this.died(v, null, 'police'); return; }
       const w = this.stealth.witnesses(e.x, e.z, a, named);
       const seen = w.mobs.length + w.named.length;
-      if (seen) { this.police.add(a, w.named.length ? T.heat.killSeen : T.heat.killCrowd, e.x, e.z); this.crowd.scare(e.x, e.z, 25, 8); }
-      this.witness(w, a, 'kill', e.x, e.z, v);
+      // 正当防衛：直前（10秒以内）に自分を襲った相手、またはシロが暴力を目撃した相手を倒したなら★1だけ
+      const selfDef = v && ((a.lastHit && a.lastHit.src === v && performance.now() - a.lastHit.t < 10000) || (a.role === 'shiro' && a.hostile?.has(v))); // 暴力を目撃した相手を止めた場合も
+      if (seen) { this.police.add(a, selfDef ? T.heat.selfDefense : w.named.length ? T.heat.killSeen : T.heat.killCrowd, e.x, e.z); this.crowd.scare(e.x, e.z, 25, 8); }
+      this.witness(w, a, 'kill', e.x, e.z, v, e.car);
       if (v?.def) this.died(v, a, e.weapon);
       if (a.isPlayer && seen) this.feed(`見られた！ 目撃者 ${seen}人`, 'bad');
     }
   }
-  witness(w, a, what, x, z, victim) {
+  witness(w, a, what, x, z, victim, car) {
     const t = this.elapsed;
-    if (w.mobs.length && a.def) {
+    if (w.mobs.length && a.def && car) { // 車ではねた：通行人に分かるのは車の色と種類だけ
+      const prev = this.log.find(l => l.actor === a && l.car && t - l.t < 8);
+      if (prev) { if (what === 'kill') prev.what = 'kill'; prev.n = Math.max(prev.n, w.mobs.length); }
+      else this.log.push({ t, what, x, z, zone: this.zone(x, z), car: `${carWord(car.col)}${CAR_NAME[car.type] || '車'}`, actor: a, n: w.mobs.length, victim });
+    } else if (w.mobs.length && a.def) {
       const prev = this.log.find(l => l.actor === a && t - l.t < 8 && Math.hypot(l.x - x, l.z - z) < 20);
       if (prev) { if (what === 'kill') prev.what = 'kill'; prev.n = Math.max(prev.n, w.mobs.length); }
       else { const alt = LOOKALIKE[a.cw]; const wrong = alt && this.R() < (w.mobs.length >= 5 ? .2 : .45); this.log.push({ t, what, x, z, zone: this.zone(x, z), cw: wrong ? alt[Math.floor(this.R() * alt.length)] : a.cw, color: a.color, actor: a, n: w.mobs.length, victim }); }
     }
-    for (const n of w.named) { n.mem.push({ t, what, who: a, x, z, zone: this.zone(x, z), victim }); if (n.role === 'shiro' || (what === 'kill' && !(n.role === 'kuro' && a.role === 'kuro'))) n.hostile.add(a); if (!n.isPlayer && n.ai) n.ai.alarm = { who: a, t }; }
+    for (const n of w.named) { if (car && Math.hypot(n.x - x, n.z - z) > 12) continue; n.mem.push({ t, what: car ? 'car' : what, who: a, x, z, zone: this.zone(x, z), victim }); if (n.role === 'shiro' || (what === 'kill' && !(n.role === 'kuro' && a.role === 'kuro'))) n.hostile.add(a); if (!n.isPlayer && n.ai) n.ai.alarm = { who: a, t }; }
   }
   heard(x, z, what) {
     const P = this.player; const d = Math.hypot(P.x - x, P.z - z); if (d < 30) return;
     if (d < (P.skill === 'ears' ? 600 : 160)) { this.feed(`${what}：${this.zone(x, z)}の方角`, 'warn'); if (P.skill === 'ears') this.ping = { x, z, t: 6 }; }
   }
   died(v, killer, weapon) {
-    if (v.deadMark) return; v.deadMark = true; v.part = false; v.killer = killer; v.killWeapon = weapon; v.deadAt = this.elapsed;
+    if (v.deadMark) return; v.deadMark = true; v.part = false; if (!v.isPlayer) this.dropWeapons(v); v.killer = killer; v.killWeapon = weapon; v.deadAt = this.elapsed;
     this.bodies.push({ v, x: v.x, z: v.z, t: this.elapsed, reported: false });
     this.kills.push({ v, killer, weapon, t: this.elapsed });
     for (const k of this.all) if (k.role === 'kuro' && k.grudge === v) k.grudgeDone = true;
@@ -297,7 +312,7 @@ export class Game {
   contextAction(P) {
     const B = this.bus, near = (o, r) => Math.hypot(o.x - P.x, o.z - P.z) < r;
     if (P.role === 'kuro' && B.state === 'wait' && Math.hypot(B.doorX - P.x, B.doorZ - P.z) < 4.5) {
-      const ok = (P.grudgeDone || this.sudden) && !B.seat; return { label: ok ? '深夜バスに乗る（逃亡）' : B.seat ? '満席：この便は出発する' : 'まだ乗れない（恨みを果たしていない）', key: 'E', run: () => { if (ok) this.board(P); } };
+      const g = this.busGuard(); const ok = (P.grudgeDone || this.sudden) && !B.seat && !g; return { label: ok ? '深夜バスに乗る（逃亡）' : B.seat ? '満席：この便は出発する' : g ? `${g.s}が乗車口を見張っている（倒すか引き離せ）` : 'まだ乗れない（恨みを果たしていない）', key: 'E', run: () => { if (ok) this.board(P); } };
     }
     const body = this.bodies.find(b => !b.reported && !b.v.isPlayer && near(b, 2.6));
     if (body) return { label: `通報する（${body.v.s}の遺体）`, key: 'E', run: () => this.startMeeting(P, body) };
@@ -361,6 +376,8 @@ export class Game {
     const P = this.player; const w = this.stealth.witnesses(c.rx, c.rz, P, this.all.filter(h => !h.dead && !h.gone));
     if (w.mobs.length || w.named.length) { this.police.add(P, T.heat.carjack, c.rx, c.rz); this.witness(w, P, 'carjack', c.rx, c.rz); this.feed('車を奪うところを見られた', 'bad'); }
   }
+  // サドンデス中、乗車口の6m以内にいる生きたシロ（見張り）
+  busGuard() { if (!this.sudden) return null; const B = this.bus, dx = B.x + B.dx * 3.6 + B.dz * 1.6, dz = B.z + B.dz * 3.6 - B.dx * 1.6; return this.all.find(h => h.role === 'shiro' && !h.dead && !h.gone && Math.hypot(h.x - dx, h.z - dz) < T.match.guardR) || null; }
   board(h) {
     const B = this.bus; B.seat = true; h.gone = 'escaped'; h.root.visible = false; this.escaped.push(h); this.combat.remove(h); this.police.clear(h);
     this.sound.ui('bus');
@@ -385,8 +402,8 @@ export class Game {
     this.wT -= dt; if (this.wT <= 0) { this.wT = .2; P.blending = this.stealth.blending(P) && !P.inCar; this.watch = P.inCar ? { mobs: 0, named: 0 } : this.stealth.watchers(P, this.all.filter(h => !h.dead && !h.gone && !h.isPlayer)); }
     // 拾う
     for (const p of this.pickups) {
-      if (p.taken) continue; p.w.rotation.z += dt * 1.5; p.w.position.y = .45 + Math.sin(this.elapsed * 3 + p.x) * .06;
-      for (const h of this.all) { if (h.dead || h.gone || h.inCar) continue; if (Math.abs(h.x - p.x) < 1.2 && Math.abs(h.z - p.z) < 1.2 && (p.kind === 'gun' || !h.hasKnife)) { this.take(h, p); break; } }
+      if (p.taken) { if (!p.drop && this.elapsed > p.respawnAt) this.placePickup(p); continue; } p.w.rotation.z += dt * 1.5; p.w.position.y = .45 + Math.sin(this.elapsed * 3 + p.x) * .06;
+      for (const h of this.all) { if (h.dead || h.gone || h.inCar) continue; if (Math.hypot(h.x - p.x, h.z - p.z) < T.pickups.grab && (p.kind === 'gun' || !h.hasKnife)) { this.take(h, p); break; } }
     }
     // 障害の演出
     for (const s of this.sites) {
@@ -404,16 +421,22 @@ export class Game {
     // 勝敗
     this.winCheck();
   }
+  placePickup(p) { const [x, z] = this.nav.randomPoint(this.R, 0, 0, T.pickups.radius); p.x = x; p.z = z; p.taken = false; p.drop = false; p.ammo = null; p.mesh.visible = true; p.mesh.position.set(x, 0, z); }
+  // 倒れたキャラは持っていた武器を落とす（拾われていない出現枠を借りる）
+  dropWeapons(v) {
+    const put = (kind, ammo) => { const p = this.pickups.find(p => p.kind === kind && p.taken) || this.pickups.find(p => p.kind === kind && !p.drop && Math.hypot(p.x - this.player.x, p.z - this.player.z) > 120); if (!p) return; const a = this.R() * 6.28; p.x = v.x + Math.cos(a) * .9; p.z = v.z + Math.sin(a) * .9; p.taken = false; p.drop = true; p.ammo = ammo; p.mesh.visible = true; p.mesh.position.set(p.x, 0, p.z); };
+    if (v.hasGun && v.ammo > 0) put('gun', v.ammo); if (v.hasKnife) put('knife'); v.hasGun = false; v.hasKnife = false; v.ammo = 0; v.mag = 0;
+  }
   take(h, p) {
-    p.taken = true; p.mesh.visible = false;
-    if (p.kind === 'gun') { const n = T.weapons.gun.reserve * (h.skill === 'collector' ? 2 : 1); if (!h.hasGun) { h.hasGun = true; h.mag = T.weapons.gun.mag; h.ammo = n; } else h.ammo += n; }
+    p.taken = true; p.mesh.visible = false; p.respawnAt = this.elapsed + T.pickups.respawn; const dropped = p.drop; p.drop = false;
+    if (p.kind === 'gun') { const n = dropped && p.ammo ? p.ammo : T.weapons.gun.reserve * (h.skill === 'collector' ? 2 : 1); if (!h.hasGun) { h.hasGun = true; h.mag = T.weapons.gun.mag; h.ammo = n; } else h.ammo += n; }
     else h.hasKnife = true;
     if (h.isPlayer) { this.feed(p.kind === 'gun' ? `拳銃を拾った（弾 ${h.ammo}）` : 'ナイフを拾った', 'ok'); this.sound.ui('pick'); if (h.weapon === 'fist') h.weapon = p.kind; }
     else if (h.weapon === 'fist' || p.kind === 'gun') h.weapon = h.role === 'kuro' && h.hasKnife ? 'knife' : p.kind;
   }
   startSudden() {
     this.sudden = true; this.suddenT = T.match.suddenDeath + T.match.busWait; this.time = 0;
-    this.fx.banner('サドンデス', '最終バスが来る。乗ったクロの勝ち、誰も乗せなければシロの勝ち', 'start'); this.sound.ui('alarm');
+    this.fx.banner('サドンデス', '最終バスが来る。クロが1人でも乗ればクロの勝ち。シロは乗車口を見張れ', 'start'); this.sound.ui('alarm');
     this.bus.state = 'away'; this.bus.cycle = -1; this.bus.seat = false; this.busForce = true;
   }
   busUpdate(dt, ctx) {
@@ -512,7 +535,12 @@ export class Game {
     // 遺体を見つけたら通報
     if (h.role === 'shiro' || R() < .15) for (const b of this.bodies) { if (b.reported || b.v === h) continue; if (Math.hypot(b.x - h.x, b.z - h.z) < T.ai.sightBody && this.stealth.los(h.x, h.z, 1.6, b.x, b.z, .3)) { if (this.meetCd <= 0) { this.startMeeting(h, b); return; } } }
     // 銃を拾いに行く（シロ）
-    if (!h.hasGun && h.role === 'shiro' && A.st !== 'repair') { const p = this.pickups.find(p => !p.taken && p.kind === 'gun' && Math.hypot(p.x - h.x, p.z - h.z) < 30); if (p) { if (A.st !== 'pickup') this.goTo(h, p.x, p.z, 'pickup'); return; } }
+    if (!h.hasGun && h.role === 'shiro' && A.st !== 'repair') { const p = this.pickups.find(p => !p.taken && p.kind === 'gun' && Math.hypot(p.x - h.x, p.z - h.z) < 50); if (p) { if (A.st !== 'pickup') this.goTo(h, p.x, p.z, 'pickup'); return; } }
+    if (h.role === 'shiro' && this.sudden) { // 最終バス：乗車口を見張る
+      const B = this.bus, dx = B.x + B.dx * 3.6 + B.dz * 2.4, dz = B.z + B.dz * 3.6 - B.dx * 2.4;
+      if (Math.hypot(dx - h.x, dz - h.z) > 4) { if (A.st !== 'guardbus' || !A.path) this.goTo(h, dx + (R() - .5) * 4, dz + (R() - .5) * 4, 'guardbus', true); } else { A.st = 'guardbus'; A.path = null; }
+      return;
+    }
     if (h.role === 'shiro') {
       const broken = this.sites.filter(s => s.broken); if (!broken.length) { if (!A.path) this.wander(h); return; }
       const shiros = named.filter(o => o.role === 'shiro' && o !== h);
@@ -562,7 +590,9 @@ export class Game {
     const bc = this.busCountdown(); const B = this.bus;
     if (h.grudgeDone || this.sudden) {
       const dx = B.x + B.dx * 3.6 + B.dz * 1.6, dz = B.z + B.dz * 3.6 - B.dx * 1.6; const d = Math.hypot(dx - h.x, dz - h.z);
-      if (B.state === 'wait' && d < 4.5 && !B.seat) { this.board(h); return; }
+      const gd = this.busGuard();
+      if (B.state === 'wait' && d < 4.5 && !B.seat && !gd) { this.board(h); return; }
+      if (gd && this.sudden && d < 25 && (h.hasGun || h.hasKnife)) { A.st = 'fight'; A.foe = gd; if (h.hasGun && h.ammo > 0) h.weapon = 'gun'; else h.weapon = 'knife'; A.path = null; return; }
       if (B.state === 'wait' || B.state === 'arrive' || bc.t < 30) { if (A.st !== 'bus' || !A.path) this.goTo(h, B.x + B.dx * 3.6 + B.dz * 2.6, B.z + B.dz * 3.6 - B.dx * 2.6, 'bus', d > 40); return; }
       // 次の便まで駅前の人混みに紛れて待つ
       if (A.st === 'station' && A.path) return;
@@ -614,7 +644,7 @@ export class Game {
     const add = (h, n) => { if (score.has(h)) score.set(h, score.get(h) + n); };
     for (const h of alive) {
       if (h.isPlayer) continue;
-      const strong = h.mem.filter(m => m.who && m.who.def && !m.who.dead && !m.who.gone && ['kill', 'stab', 'shot', 'melee', 'sabotage'].includes(m.what)).slice(-2);
+      const strong = h.mem.filter(m => m.who && m.who.def && !m.who.dead && !m.who.gone && ['kill', 'stab', 'shot', 'melee', 'sabotage', 'car'].includes(m.what)).slice(-2);
       const w = h.skill === 'social' ? 2 : 1;
       if (h.role === 'kuro') {
         const m = strong.find(m => m.who.role === 'shiro');
@@ -626,9 +656,9 @@ export class Game {
     }
     // 群衆の目撃情報（服の色）
     const det = alive.some(h => h.skill === 'detect' && h.role === 'shiro');
-    const recent = this.log.filter(l => this.elapsed - l.t < 150 && ['kill', 'shot', 'stab'].includes(l.what)).slice(det ? -3 : -2);
+    const recent = this.log.filter(l => this.elapsed - l.t < 150 && (['kill', 'shot', 'stab'].includes(l.what) || l.car)).slice(det ? -3 : -2);
     // 通行人の証言は色だけ。見間違いもある（似た色にも少し疑いが向く）
-    for (const l of recent) { lines.push([null, `目撃情報：${l.zone}で「${l.cw}っぽい服」の人物が${VERB[l.what]}のを、通行人${l.n}人が見ていた`]); for (const h of alive) { if (h.cw === l.cw) add(h, l.n >= 5 ? 1.6 : 1.1); else if ((LOOKALIKE[l.cw] || []).includes(h.cw)) add(h, .5); } }
+    for (const l of recent) { if (l.car) { lines.push([null, `目撃情報：${l.zone}で「${l.car}」が人を${l.what === 'kill' ? 'はねて' : 'ひっかけて'}走り去った（通行人${l.n}人）。運転手の顔は見えなかった`]); continue; } lines.push([null, `目撃情報：${l.zone}で「${l.cw}っぽい服」の人物が${VERB[l.what]}のを、通行人${l.n}人が見ていた`]); for (const h of alive) { if (h.cw === l.cw) add(h, l.n >= 5 ? 1.6 : 1.1); else if ((LOOKALIKE[l.cw] || []).includes(h.cw)) add(h, .5); } }
     if (!lines.length) lines.push([null, '誰も、何も見ていない。']);
     const reason = body ? `${by.s}が${body.v.s}の遺体を発見（${this.zone(body.x, body.z)}）` : `${by.s}が緊急ボタンを押した`;
     this.meeting = { t: T.match.meetingTime, lines, shown: 0, lineT: .6, votes: new Map(), score, alive, phase: 'talk', reason, my: undefined };
@@ -664,7 +694,7 @@ export class Game {
       let best = null, bs = 0;
       for (const [c, s] of M.score) { if (c === h) continue; if (h.role === 'kuro' && c.role === 'kuro') continue; if (s > bs) { bs = s; best = c; } }
       // 自分の目で見た相手がいれば、その人
-      const seen = h.mem.filter(m => m.who?.def && !m.who.dead && !m.who.gone && m.who !== h && ['kill', 'stab', 'shot'].includes(m.what)).pop();
+      const seen = h.mem.filter(m => m.who?.def && !m.who.dead && !m.who.gone && m.who !== h && ['kill', 'stab', 'shot', 'car'].includes(m.what)).pop();
       if (h.role === 'shiro' && seen) best = seen.who;
       if (h.role === 'kuro' && !best) { const t = M.alive.filter(o => o.role === 'shiro' && o !== h); best = t[Math.floor(this.R() * t.length)]; }
       if (h.role === 'shiro' && !seen) { if (bs < 1) best = null; else if (bs < 3) best = this.R() < (bs < 2 ? .8 : .45) ? null : best; }
@@ -760,7 +790,7 @@ export class Game {
     for (const r of this.police.robots) if (r.active && !r.dead) out.push({ x: r.x, z: r.z, c: '#ff3030', s: 'tri', local: true });
     const hs = this.police.info(P); if (hs && hs.flash) out.push({ x: hs.x, z: hs.z, c: 'rgba(255,60,60,.5)', big: true, local: true, blink: true });
     if (this.ping && (this.ping.t -= 1 / 60) > 0) out.push({ x: this.ping.x, z: this.ping.z, c: '#ffae00', edge: true, blink: true, local: true });
-    for (const p of this.pickups) if (!p.taken && Math.hypot(p.x - P.x, p.z - P.z) < 60) out.push({ x: p.x, z: p.z, c: p.kind === 'gun' ? '#29e6ff' : '#ff6ad5', local: true });
+    for (const p of this.pickups) if (!p.taken && Math.hypot(p.x - P.x, p.z - P.z) < T.pickups.mapR) out.push({ x: p.x, z: p.z, c: p.kind === 'gun' ? '#29e6ff' : '#ff6ad5', local: true });
     out.push({ x: this.koban.x, z: this.koban.z, c: '#ff8060', local: true });
     return out;
   }

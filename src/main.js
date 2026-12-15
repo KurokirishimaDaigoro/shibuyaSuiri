@@ -19,6 +19,7 @@ import { Sound } from './sound.js';
 import { Combat } from './combat.js';
 import { Stealth } from './stealth.js';
 import { Police } from './police.js';
+import { T } from './tuning.js';
 import { Game } from './game.js';
 import { Input } from './input.js';
 import { CHARS, cssHex } from './chars.js';
@@ -225,7 +226,7 @@ async function main() {
     const hx = Math.sin(car.h), hz = Math.cos(car.h), v = Math.abs(driver.v);
     const inside = (x, z) => { const dx = x - car.x, dz = z - car.z; return Math.abs(dx * hx + dz * hz) < car.len / 2 + .4 && Math.abs(dx * hz - dz * hx) < car.wid / 2 + .3; };
     for (const p of crowd.around(car.x, car.z, car.len)) if (inside(p.rx, p.rz)) { combat.killMob(p, player, 'car'); combat.bleed(p.rx, .8, p.rz, hx, hz, 10); shake = .4; sound.crash(8); }
-    for (const a of combat.actors) if (a !== player && !a.dead && a.kind !== 'drone' && inside(a.x, a.z)) { combat.damage(a, v * 7, player, { weapon: 'car' }); a.x += hx * 1.5; a.z += hz * 1.5; shake = .5; sound.crash(10); }
+    for (const a of combat.actors) if (a !== player && !a.dead && a.kind !== 'drone' && inside(a.x, a.z)) { combat.damage(a, v * T.car.dmgPerMps, player, { weapon: 'car', car }); a.x += hx * 1.5; a.z += hz * 1.5; shake = .5; sound.crash(10); }
   }
   const nearCar = () => { let best = null, bd = 1e9; for (const c of traffic.cars) { const d = Math.hypot(c.rx - player.x, c.rz - player.z) - c.len / 2; if (d < 2.2 && d < bd) { bd = d; best = c; } } return best; };
 
@@ -285,7 +286,7 @@ async function main() {
       camera.getWorldDirection(aimDir);
       game.playerActions(rawDt, inp, { o: camera.position, d: aimDir, skip: camera.position.distanceTo(camT) + .4, aiming: inp.aim });
       usedE = !!game.ctxAct && !car;
-      if (car && Math.abs(driver.v) > 5) runOver(car);
+      if (car && Math.abs(driver.v) > T.car.minSpeed) runOver(car);
     }
     if (inp.interactDown && !usedE && !frozen && !(mode === 'crime' && game.player.dead)) toggleCar();
     car = driver.car;

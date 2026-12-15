@@ -62,8 +62,8 @@ export class Combat {
     victim.hp -= dmg; victim.hurtT = .25; victim.lastHit = { src, t: performance.now() };
     if (victim.onHurt) victim.onHurt(src, dmg);
     const killed = victim.hp <= 0;
-    if (killed) { if (victim.die) victim.die(Math.atan2(victim.x - (src?.x ?? victim.x), victim.z - (src?.z ?? victim.z)) + Math.PI); this.emit({ type: 'kill', victim, killer: src, weapon: info.weapon, x: victim.x, z: victim.z, mob: false }); if (victim.kind === 'human') this.pool(victim.x, victim.z); }
-    else this.emit({ type: 'hurt', victim, killer: src, weapon: info.weapon, x: victim.x, z: victim.z });
+    if (killed) { if (victim.die) victim.die(Math.atan2(victim.x - (src?.x ?? victim.x), victim.z - (src?.z ?? victim.z)) + Math.PI); this.emit({ type: 'kill', victim, killer: src, weapon: info.weapon, car: info.car, x: victim.x, z: victim.z, mob: false }); if (victim.kind === 'human') this.pool(victim.x, victim.z); }
+    else this.emit({ type: 'hurt', victim, killer: src, weapon: info.weapon, car: info.car, x: victim.x, z: victim.z });
     return killed;
   }
   bleed(x, y, z, dx, dz, n = 10) { for (let i = 0; i < n; i++) this.blood.add(x, y, z, dx * 2 + (Math.random() - .5) * 2.5, Math.random() * 2.5, dz * 2 + (Math.random() - .5) * 2.5, .5 + Math.random() * .5, .25, .01, .02, .8 + Math.random()); }
