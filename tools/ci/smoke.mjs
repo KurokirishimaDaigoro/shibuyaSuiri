@@ -25,12 +25,13 @@ async function scenario(name, opts, fn) {
     assert.deepEqual(errors, [], `${name}: ページのエラー`);
     results.push(`ok   ${name} (${Math.round((Date.now() - t0) / 1000)}s)`);
   } catch (e) {
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/FAIL-${name}.png` }).catch(() => {});
+    await shot(page, `FAIL-${name}`);
     results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`); process.exitCode = 1;
     if (errors.length) console.error(errors.join('\n'));
   } finally { await page.close(); }
 }
-const shot = (page, n) => SHOTS ? page.screenshot({ path: `${SHOTS}/${n}.png` }) : null;
+// スクリーンショットは参考（CPU描画のランナーでは1枚に数十秒かかることがある）。撮れなくても合否には影響させない
+const shot = async (page, n) => { if (!SHOTS) return; try { await page.screenshot({ path: `${SHOTS}/${n}.png`, timeout: 90000 }); } catch (e) { console.log(`（スクリーンショット ${n} は撮れなかった：${e.message.split('\n')[0]}）`); } };
 // 試合を開始して早回しする（描画は数フレームだけ実際に回す）
 const play = (page, side, len, sec) => page.evaluate(({ side, len, sec }) => {
   const q = s => document.querySelector(s); const g = __G.game;
