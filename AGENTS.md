@@ -1,7 +1,32 @@
 # AGENTS.md — 渋谷クロ / SHIBUYA RAIN 開発メモ（Codex・Claude 共通）
 
 ブラウザで動く three.js の3Dオープンワールド。夜の雨の渋谷（OSM由来データ）で、
-GTAオンライン風のクライム×アモングアス風の正体隠しを遊ぶ。仕様は `PLAN.md` 第2部。
+GTAオンライン風のクライム×アモングアス風の正体隠しを遊ぶ。
+
+## 共通ルール（最初に読む）
+- **引き継ぎ文書**：
+  - `SPEC.md`：確定仕様。勝手に削除・変更しない。
+  - `TASKS.md`：やること。上から順に。
+  - `PROGRESS.md`：作業の記録。追記だけ。
+  - `docs/automation/DESIGN.md`：自動開発の仕組み。
+  - 設計の経緯は `PLAN.md`、遊び方は `README.md`。
+- **`main` に直接pushしない**。作業ブランチ（`claude/…`、`codex/…`、自動開発は `ai/…`）でPRを作り、マージはユーザーが手動で行う。自動マージは使わない。
+- **確定仕様（SPEC.md の S-）は変えない**。変えたい場合は TASKS.md に「提案」として書く。`src/tuning.js` の数値の調整はよいが、PR説明に「変えた値・理由・検証結果」を書く。
+- **PR同士の競合を防ぐ**：
+  - 作業のPRでは TASKS.md・PROGRESS.md を変更しない（自動開発では記録用ブランチ `ai/records` にまとめる）。
+  - 未マージのPRが触っているファイルを、別のPRで触らない。
+  - 依存のあるタスクは、前のPRのマージを待つ。
+- **PRの前に**：`npm run build`、`npm test`、`npm run test:e2e`（dist を 8130 番で配信して実行）が通ること。CI（`.github/workflows/ci.yml`）でも同じことを確認する。
+- **レビューのループ防止**：
+  - 1つのPRでレビュー→修正の往復は最大3回。
+  - コミットメッセージやPRのコメントに `@codex` を書かない（再レビューの依頼はワークフローからだけ）。
+  - 同じ指摘が繰り返されたら直さずに止め、「人の判断が必要」と書く。
+- **秘密情報**：トークン・Secret をコード・ログ・コメントに書かない。`env`・`printenv` の結果を出力しない。
+- **やらないこと**：
+  - リポジトリの公開範囲・設定・ブランチ保護の変更。
+  - 課金が必要なサービスの追加。
+  - 定期実行（cron）の追加。
+  - 使用量の上限で止まったあとの自動再開。
 
 ## 分担（2026-12 時点、ユーザー指定）
 | 開発領域 | 担当 |
@@ -17,8 +42,8 @@ GTAオンライン風のクライム×アモングアス風の正体隠しを遊
 相手の領域のファイルを大きく書き換えるときは、PR説明やコミットに理由を書く。
 
 ## ブランチ
-- `main` に push すると GitHub Pages（https://kurokirishimadaigoro.github.io/shibuyaSuiri/ ）へ自動公開される。
-- 作業はブランチ（例 `claude/kuro-mode`, `codex/...`）で行い、`main` への合流はユーザーに確認してから。
+- `main` へのマージで GitHub Pages（https://kurokirishimadaigoro.github.io/shibuyaSuiri/ ）へ自動公開される。
+- 作業はブランチ（例 `claude/…`, `codex/…`, `ai/…`）で行い、PRを作る。`main` へのマージはユーザーが手動で行う（ルールセットで直接pushは禁止）。
 
 ## ビルド・起動
 ```
@@ -45,7 +70,7 @@ cd dist && python3 -m http.server 8123
 | hud.js / mission.js / sound.js | ミニマップ・時刻、追跡ミッション、効果音 | 共同 |
 
 入力アクション名（`src/input.js` の `KEYS`）：押している間＝`f b l r run jump interact`、押した瞬間＝`attack weaponNext w1 w2 w3 reload interact view map time weather help`、トグル＝`crouch`。
-スマホの攻撃・構え・しゃがみ・武器切替ボタンは未実装。`input.press('attack')`、`input.press('crouch')`（トグル）、`input.hold('aim', true/false)`、`input.press('weaponNext')` に繋げばよい。
+スマホの攻撃・構え・しゃがみ・武器切替ボタンと、運転用の独立ボタンは実装済み（Codex）。ボタンは `input.press(...)` / `input.hold(...)` に繋がっている。
 
 ## テスト・デバッグ用フック
 `window.__G` に主要オブジェクトがある（game, combat, police, stealth, input, player, traffic, crowd, world, camera …）。
@@ -55,8 +80,10 @@ cd dist && python3 -m http.server 8123
 - `node tools/simbatch.js [回数] [shiro|kuro]`：プレイヤーを観戦（`game.spectate()`）にして、AI同士で複数試合を回し勝敗の内訳を出す。1試合およそ2分。シロが1人少ない（7人）条件なのでクロ寄りに出る。
 - `node tools/crime.js title reveal kill gun chars meet sim`：Claude の手動確認シナリオ。`shots/k_*.png` に画像を出す。
   ※正式な自動テスト（CI）は Codex 担当。これらは流用してよい。
+- CI：`npm test`（`node --test tools/codex-qa/*.test.mjs`）、`npm run test:e2e`（`tools/ci/smoke.mjs`：PC幅のシロ・クロ・フリーロード、スマホ幅のタッチ）、
+  `npm run test:mobile`（Codex のスマホ配置チェック。T-101 が直るまでCIでは参考扱い）。e2e と mobile は dist を 127.0.0.1:8130 で配信してから実行する。
 
-Playwright は `NODE_PATH=$(npm root -g)` で読み込む。swiftshader では1〜2fps程度しか出ないので、FPSの評価は実GPUで行うこと。
+Playwright は開発用の依存関係（`package.json` の devDependencies、1.63.0）。`npm install` で入る。swiftshader では1〜2fps程度しか出ないので、FPSの評価は実GPUで行うこと。
 
 ## 規約
 - 画像を板に貼るだけの表現は禁止。建物・車・人・小物は立体モデル。

@@ -3,3 +3,4 @@ dist/
 shots/
 data/raw_*.parquet
 __pycache__/
+shots-ci/

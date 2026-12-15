@@ -1,0 +1,85 @@
+name: CI
+# PR と手動実行で動く。Secret は使わない（フォークからのPRでも安全に動く）。
+# 公開リポジトリの標準ランナー（ubuntu-latest）だけを使うので、GitHub Actions の料金はかからない。
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    # ブランチ保護で「必須」にするジョブ
+    name: build-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Secret らしき文字列が入っていないか
+        run: |
+          if git grep -nIE 'sk-ant-[A-Za-z0-9_-]{20,}|sk-proj-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}' -- . ':!package-lock.json'; then
+            echo "::error::トークンらしき文字列があります。削除してください"; exit 1
+          fi
+      - run: npm ci
+      - name: ビルド
+        run: sh build.sh
+      - name: 単体テスト（node --test）
+        run: npm test
+      - name: Playwright のブラウザ（キャッシュ）
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - name: 動作確認（Playwright）
+        run: |
+          python3 -m http.server 8130 -d dist >/dev/null 2>&1 &
+          sleep 1
+          npm run test:e2e
+        env:
+          SHOTS: shots-ci
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots-ci
+          retention-days: 7
+          if-no-files-found: ignore
+  mobile-layout:
+    # Codex のスマホ配置チェック。現状 320px 幅で既知の不具合があるため、合否には影響させない（TASKS.md T-101）
+    name: mobile-layout (参考)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: sh build.sh
+      - id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - run: |
+          python3 -m http.server 8130 -d dist >/dev/null 2>&1 &
+          sleep 1
+          node tools/codex-qa/mobile.cjs

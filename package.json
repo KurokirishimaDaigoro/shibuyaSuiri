@@ -4,7 +4,10 @@
   "description": "夜の雨の渋谷を舞台にした three.js の3Dオープンワールド（OpenStreetMapデータ使用）",
   "scripts": {
     "build": "sh build.sh",
-    "serve": "npm run build && cd dist && python3 -m http.server 8123"
+    "serve": "npm run build && cd dist && python3 -m http.server 8123",
+    "test": "node --test tools/codex-qa/*.test.mjs",
+    "test:e2e": "node tools/ci/smoke.mjs",
+    "test:mobile": "node tools/codex-qa/mobile.cjs"
   },
   "keywords": [],
   "author": "",
@@ -12,5 +15,8 @@
     "esbuild": "^0.28.2",
     "three": "^0.170.0"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
 }
