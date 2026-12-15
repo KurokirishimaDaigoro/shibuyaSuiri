@@ -1,0 +1,7 @@
+{
+  "_説明": "自動開発の回数の上限。defaults は初期値（/ai limit で変えられる）、hard はどう変えても超えられない上限。変更はPRでだけ行う。",
+  "defaults": { "claude": 5, "codex": 5, "rounds": 3, "merge": 5, "hours": 8, "openPrs": 3 },
+  "hard": { "claude": 10, "codex": 10, "rounds": 5, "merge": 10, "hours": 8, "openPrs": 5 },
+  "aiWorkflows": ["ai-fix.yml", "ai-develop.yml", "ai-merge.yml"],
+  "timezone": "Asia/Tokyo"
+}

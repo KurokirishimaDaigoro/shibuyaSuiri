@@ -1,0 +1,32 @@
+# 緊急停止の予備ボタン（A-3）。Actions の画面で「Run workflow」を押すだけで止まる。
+# 状態を停止にし、自動開発のワークフロー（tools/automation/limits.json の aiWorkflows）の実行中・待機中のものを取り消す。
+name: 🛑 AI緊急停止
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+jobs:
+  stop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 停止して実行中の自動処理を取り消す
+        run: node tools/automation/control.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODE: dispatch
+          CMD: stop
+          ARG: Actions の緊急停止ボタン
+          ACTOR: ${{ github.actor }}
+          AI_KILL: ${{ vars.AI_KILL }}

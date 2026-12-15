@@ -99,7 +99,30 @@
 | `/ai report` | 開始以降に作ったPR・完了したタスク・停止理由の一覧を返信 |
 | `/ai approve T-123` | 「提案」のタスクを「着手可」にする |
 
-予備の手段：Actions の画面から手動実行できる「AI emergency stop」ワークフロー、リポジトリ変数 `AI_KILL`（スマホのブラウザから変更できる）。
+予備の手段：Actions の画面から手動実行できる「🛑 AI緊急停止」ワークフロー（`ai-stop.yml`）、リポジトリ変数 `AI_KILL`（スマホのブラウザから変更できる）。
+
+### 実装（A-3）
+| ファイル | 役割 |
+|---|---|
+| `.github/workflows/ai-control.yml` | 管理用Issueへのコメント（`issue_comment`）と Actions の画面（`workflow_dispatch`：status / start / stop / report / setup）で動く。AIは動かさない |
+| `.github/workflows/ai-stop.yml` | 「🛑 AI緊急停止」。押すだけで停止し、実行中・待機中の自動処理を取り消す |
+| `tools/automation/control.mjs` | 処理の本体。`MODE=comment / dispatch / guard` |
+| `tools/automation/state.mjs` | 状態の読み書きとコマンドの処理（通信なしの関数。テストは `control.test.mjs`） |
+| `tools/automation/limits.json` | 回数の初期値（`defaults`）・ハード上限（`hard`）・取り消し対象のワークフロー（`aiWorkflows`） |
+
+- **受け付ける条件**（ワークフローと本体の二重で確認）：Issueでラベル `ai-control`、Issueを作った人と書いた人がリポジトリの持ち主（`author_association == OWNER`）、botではない、先頭行が `/ai`。PRのコメント・他人のコメントは無視する。
+  コメントの本文は環境変数で渡し、`run:` に直接埋め込まない（スクリプトの注入を防ぐ）。
+- **権限**：`GITHUB_TOKEN` の `issues: write`（本文と返信）、`actions: write`（取り消し）、`contents: read`。Claude・Codex のトークンは使わない。
+  `GITHUB_TOKEN` で書いたコメントは、ほかのワークフローを起動しない（返信でループしない）。
+- **状態の保存**：管理用Issueの本文の末尾に `<!-- ai-state:v1 {...} -->`。書き込む直前に読み直してから変更を当てる。
+  確認サイト（shibuyaSuiri-status）も同じものを読むので、項目は**足すだけ**にして、名前・意味を変えない（変えるときは `v2` にする）。
+  項目：`running`, `until`, `startedAt`, `stoppedAt`, `stopReason`, `focus`, `task`, `today{date,claude,codex,merge}`, `limits{claude,codex,rounds,merge,hours,openPrs}`, `approved[]`, `events[{at,by,what}]`（最新10件）, `updatedAt`。
+- **日付**：今日の回数は日本時間0時に0へ戻る。止まっている状態は戻らない（自動で再開しない）。
+- **回数の判定**（A-4以降のワークフローが最初に呼ぶ）：`MODE=guard KIND=claude|codex|merge node tools/automation/control.mjs`。
+  `AI_KILL=1`・停止中・稼働時間切れ・今日の上限なら `allowed=false`（時間切れと上限のときは停止にして理由を書く）。動いてよければ回数を1つ使って `allowed=true`。結果は `GITHUB_OUTPUT` に出る。
+- **取り消し**：`/ai stop` と緊急停止では、`limits.json` の `aiWorkflows` の実行中・待機中の実行を `POST /actions/runs/{id}/cancel` で取り消す。
+  Codex のレビューと Claude Code の画面の作業はGitHubの外で動くので、ここからは止められない（それぞれの画面で止める）。
+- **最初の準備**：マージ後に Actions →「AI control（自動開発の操作）」→ Run workflow で `setup` を選ぶと、管理用Issueとラベルができる。
 
 ## 6. 記録と競合の防止
 - **作業のPRは TASKS.md と PROGRESS.md を変更しない**（同じ表の隣の行を複数のPRが変えると競合するため）。
