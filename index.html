@@ -310,7 +310,29 @@ body.touch.crime #actions .tb{
 body.touch.crime #actions #bAct{grid-column:span 2;width:100%;font-size:14px}
 body.touch.crime #actions #bAttack{background:#99234ac9}
 body.touch.crime #actions [aria-pressed=true],body.touch.crime #actions .tb.down{background:#087887}
-body.touch.crime #actions.driving .extra{display:none}
+#drivePad,#touch.driving :is(#szone,#stick,#actions .extra){display:none}
+#touch.driving{
+  --key:clamp(56px,min(20vw,18vh),82px);
+  --base:calc(36px + env(safe-area-inset-bottom));
+  --left:calc(10px + env(safe-area-inset-left));
+  --right:calc(10px + env(safe-area-inset-right))
+}
+#touch.driving #drivePad{display:block}
+#drivePad .pair{position:fixed;bottom:var(--base);display:flex;gap:8px;z-index:7}
+#drivePad .steering{left:var(--left)}
+#drivePad .pedals{right:var(--right)}
+#drivePad .tb{position:static;width:var(--key);height:var(--key);padding:0;font-size:26px;background:#090b16b8}
+#drivePad .pedals .tb{border-radius:20px;font-size:clamp(12px,calc(var(--key) / 4 - 2px),15px);white-space:nowrap}
+#drivePad #gas{border-color:#63ebd6;background:#063b3bdd}
+#drivePad #brake{border-color:#ff96a4;background:#50182ada}
+#drivePad .tb.down{box-shadow:inset 0 0 0 3px white;filter:brightness(1.65)}
+#touch.driving #actions{
+  position:fixed;display:flex;gap:6px;right:var(--right);
+  bottom:calc(var(--base) + var(--key) + 10px);z-index:7
+}
+#touch.driving #actions .tb,#touch.driving #actions #bAct{position:static;width:48px;height:46px;font-size:12px;border-radius:15px}
+#touch.driving #actions #bJump{position:fixed;left:var(--left);bottom:inherit;width:64px}
+
 /* 地区名と通知は目的パネルの左側に収める */
 body.touch.crime :is(#area,#toast){
   top:calc(205px + env(safe-area-inset-top));left:calc(6px + env(safe-area-inset-left));
@@ -336,6 +358,7 @@ body.touch.crime #gobj .row.small .red{color:#ffb686!important;font-weight:700}
 @media(max-height:440px) and (orientation:landscape){
   body.touch.crime #gobj{right:calc(130px + env(safe-area-inset-right));width:min(198px,34vw)}
   body.touch.crime #actions .tb{height:46px}
+  body.touch.crime:has(#touch.driving) #gobj{right:calc(max(140px,36vh + 26px) + env(safe-area-inset-right))}
   body.touch.crime #gobj ul{margin:2px 0}
   body.touch.crime #gobj{pointer-events:auto;touch-action:manipulation}
   body.touch.crime #gobj:not(.expanded) :is(ul li:not(.aid),.sites,.row.small:not(.warning)){display:none}
@@ -407,6 +430,16 @@ body.touch.crime #gobj .row.small .red{color:#ffb686!important;font-weight:700}
 </div></div>
 <div id="touch">
   <div id="szone"></div><div id="stick"><div id="knob"></div></div>
+  <div id="drivePad">
+    <div class="pair steering">
+      <button class="tb" id="driveLeft" aria-label="左に曲がる">◀</button>
+      <button class="tb" id="driveRight" aria-label="右に曲がる">▶</button>
+    </div>
+    <div class="pair pedals">
+      <button class="tb" id="brake" aria-label="ブレーキ・後退">ブレーキ</button>
+      <button class="tb" id="gas">アクセル</button>
+    </div>
+  </div>
   <div id="actions">
   <button class="tb extra" id="bCrouch" aria-pressed="false">しゃがむ</button>
   <button class="tb extra" id="bNext">武器切替</button>
@@ -422,10 +455,10 @@ body.touch.crime #gobj .row.small .red{color:#ffb686!important;font-weight:700}
   <h2>スマホでの<span>操作</span></h2>
   <dl>
     <dt>左下をなぞる</dt><dd>スティックで移動。大きく倒すと走る</dd>
-    <dt>運転中</dt><dd>スティックの上下でアクセル・ブレーキ、左右でハンドル</dd>
+    <dt>運転中</dt><dd>左下の◀ ▶でハンドル、右下でアクセル・ブレーキ。ブレーキ長押しで停止後に後退</dd>
     <dt>右側をドラッグ</dt><dd>視点を回す</dd>
     <dt>乗る</dt><dd>車の近くで光ったら押す。運転中は「降りる」</dd>
-    <dt>ジャンプ</dt><dd>運転中は押している間サイドブレーキ</dd>
+    <dt>ジャンプ</dt><dd>運転中は「サイド」でサイドブレーキ</dd>
     <dt>視点</dt><dd>徒歩：カメラの距離を変える／運転中：車内視点</dd>
     <dt>渋谷クロ</dt><dd>構えは長押し。攻撃・しゃがむ・武器切替はタップ</dd>
     <dt>上のボタン</dt><dd>地図・時間の早送り・天気・全画面</dd>

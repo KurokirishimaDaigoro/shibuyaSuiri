@@ -198,6 +198,9 @@ async function main() {
     btn('#bAim', () => input.hold('aim', true), () => input.hold('aim', false));
     btn('#bCrouch', () => input.press('crouch'));
     btn('#bNext', () => input.press('weaponNext'));
+    for (const [id, key] of [['#driveLeft','l'], ['#driveRight','r'], ['#gas','f'], ['#brake','b']]) {
+      btn(id, () => input.hold(key, true), () => input.hold(key, false));
+    }
     btn('#bJump', () => input.hold('jump', true), () => input.hold('jump', false));
     btn('#bView', () => { if (driver.car) fp = !fp; else dist = dist > 6 ? 3.2 : dist > 4 ? 8 : 4.6; });
     const tap = (id, f) => $(id).addEventListener('click', (e) => { e.preventDefault(); sound.start(); f(); });
@@ -276,7 +279,8 @@ async function main() {
     const dt = frozen ? 0 : rawDt * slow * (combat.hitstop > 0 ? .06 : 1);
     U.uTime.value += dt;
     const t = U.uTime.value;
-    const inp = input.frame(stick);
+    const inp = input.frame(driver.car ? null : stick);
+    if (driver.car && input.touchHeld.b) inp.f = false;
     if (inp.view && driver.car) fp = !fp;
     if (inp.map) { showMap = !showMap; $('#mapov').hidden = !showMap; }
     if (inp.time) { env.timeScale = env.timeScale > 10 ? 10 : 600; toast(env.timeScale > 10 ? '時間を早送り（×60）' : '時間の流れを通常に'); }
@@ -398,7 +402,7 @@ async function main() {
         pe.classList.toggle('show', ready);
       }
     } else {
-      const actions = $('#actions');
+      const actions = $('#touch');
       if (actions.classList.contains('driving') !== !!car) {
         resetInput();
         actions.classList.toggle('driving', !!car);
@@ -408,7 +412,7 @@ async function main() {
         crouch.setAttribute('aria-pressed', String(input.crouch));
       const ba = $('#bAct');
       const lab = car ? '降りる' : action ? (action.hold ? '長押し' : '調べる') : '乗る'; if (ba.textContent !== lab) ba.textContent = lab; ba.classList.toggle('ready', !!action || ready && !car); ba.style.opacity = action || ready ? '' : '.4';
-      const bj = $('#bJump'), lj = car ? 'ブレーキ' : 'ジャンプ'; if (bj.textContent !== lj) bj.textContent = lj;
+      const bj = $('#bJump'), lj = car ? 'サイド' : 'ジャンプ'; if (bj.textContent !== lj) bj.textContent = lj;
       const bv = $('#bView'), lv = car ? (fp ? '三人称' : '車内') : '距離'; if (bv.textContent !== lv) bv.textContent = lv;
     }
     sound.update(env.rain, car ? Math.abs(driver.v) : 0, !!car, inp.f && !!car);

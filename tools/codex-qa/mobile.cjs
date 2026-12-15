@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
       const raf = requestAnimationFrame.bind(window);
-      window.requestAnimationFrame = cb => window.__G ? 0 : raf(cb);
+      window.requestAnimationFrame = cb => window.__G ? (window.stepFrame = cb, 0) : raf(cb);
     });
     await page.goto('http://127.0.0.1:8130');
     await page.waitForFunction(()=>window.__G,null,{polling:200,timeout:120000});
@@ -66,6 +66,50 @@ const assert = require('node:assert/strict');
       if(process.env.SHOTS && [320,568].includes(width)) await page.screenshot({path:process.env.SHOTS+'/'+width+'.png'});
       errors.push(...issues);
     }
+    await page.setViewportSize({width:568,height:320});
+    await page.evaluate(()=>{
+      const {driver,traffic,player} = window.__G;
+      driver.enter(traffic.cars[0]);
+      player.inCar=true;
+      player.car=driver.car;
+      window.stepFrame();
+    });
+    for(const [width,height] of [[320,480],[390,844],[568,320],[640,360],[844,390]]){
+      await page.setViewportSize({width,height});
+      const issues=await page.evaluate(()=>{
+        const issues=[];
+        const buttons=['driveLeft','driveRight','gas','brake','bAct','bJump','bView'];
+        const panel=document.getElementById("gobj").getBoundingClientRect();
+        for(const id of buttons){
+          const el=document.getElementById(id);
+          const r=el.getBoundingClientRect();
+          if(r.left<panel.right && r.right>panel.left && r.top<panel.bottom && r.bottom>panel.top) issues.push(id+" overlap");
+          if(el.scrollWidth>el.clientWidth) issues.push(id+" overflow");
+          if(r.width<44 || r.height<44 || document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)!==el) issues.push(id);
+        }
+        if(document.querySelector('#stick').offsetWidth || document.querySelector('#szone').offsetWidth) issues.push('stick');
+        return issues;
+      });
+      errors.push(...issues);
+      console.log('driving',width,issues);
+      if(process.env.SHOTS && [320,568].includes(width)) await page.screenshot({path:process.env.SHOTS+'/drive'+width+'.png'});
+    }
+    const held=await page.evaluate(()=>{
+      const {input,toggleCar}=window.__G;
+      const press=(id,pointerId,type='pointerdown')=>document.getElementById(id).dispatchEvent(new PointerEvent(type,{pointerId}));
+      press('driveLeft',1);
+      press('gas',2);
+      const both=input.held('l') && input.held('f');
+      press('driveLeft',1,'pointercancel');
+      const gasOnly=!input.held('l') && input.held('f');
+      press('driveRight',3);
+      press('brake',4);
+      const rightBrake=input.held('r') && input.held('b');
+      toggleCar(true);
+      window.stepFrame();
+      return [both,gasOnly,rightBrake,!input.held('r') && !input.held('f') && !input.held('b'),!!document.querySelector('#stick').offsetWidth];
+    });
+    assert.deepEqual(held,[true,true,true,true,true]);
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })()
