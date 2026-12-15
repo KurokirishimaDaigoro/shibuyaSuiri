@@ -24,7 +24,8 @@ jobs:
           cache: npm
       - name: Secret らしき文字列が入っていないか
         run: |
-          if git grep -nIE 'sk-ant-[A-Za-z0-9_-]{20,}|sk-proj-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}' -- . ':!package-lock.json'; then
+          # 見つかった行は出さない（本物のトークンがログに残らないよう、ファイル名だけを出す）
+          if git grep -lIE 'sk-ant-[A-Za-z0-9_-]{20,}|sk-proj-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}' -- . ':!package-lock.json'; then
             echo "::error::トークンらしき文字列があります。削除してください"; exit 1
           fi
       - run: npm ci
