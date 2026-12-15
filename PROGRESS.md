@@ -15,3 +15,5 @@ AIとユーザーの共通の作業記録です。
 - CI（`.github/workflows/ci.yml`）：ビルド、単体テスト36件、Playwrightの動作確認（PC幅：シロ短め・クロ長め・フリーロード、スマホ幅：タッチ）。Codexのスマホ配置チェックは参考ジョブ（既知の不具合 T-101 があるため合否に含めない）。
 - 文書：SPEC.md（確定仕様）・TASKS.md・PROGRESS.md を新設。AGENTS.md に共通ルール、CLAUDE.md にClaude向けの注意を追加。自動開発の設計を `docs/automation/DESIGN.md` に記載。
 - 検証：手元で `npm test`（36件合格）と `npm run test:e2e`（4場面合格、約40秒）。
+- 方針の変更（ユーザー指定）：ゲーム性が変わらない小さな改善は、条件を満たせば自動マージ。ゲーム性を大きく変える変更だけユーザーの許可を求める（区分の定義は SPEC.md の冒頭）。確認サイトはゲームとは別のリポジトリに作る（A-9）。
+- Codex のレビューを確認：bot名 `chatgpt-codex-connector[bot]`。レビューのきっかけは「PRを開く／下書きを公開／`@codex review`」で、pushのたびには動かない。指摘1件（Secret検査の出力）を bf35cd1 で修正。
