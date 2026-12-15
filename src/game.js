@@ -140,7 +140,7 @@ export class Game {
     // 封鎖の境界に立つ光の壁（赤＝封鎖済み、オレンジ＝予告中）。30m格子の境目に厚みのある箱を並べる
     this.walls = makeWalls();
     this.scene.add(...this.walls);
-    this.nav.penalty = this.dnav.penalty = (x, z) => { if (!this.closed?.size && !this.pending) return 1; const i = this.districtAt(x, z); return this.closed.has(i) ? 1e4 : this.pending?.i === i ? 8 : 1; }; // 封鎖区域・予告中の地区はできるだけ通らない
+    this.nav.penalty = this.dnav.penalty = (x, z) => { if (!this.closed?.size && !this.pending) return 1; const i = this.districtAt(x, z); return this.closed.has(i) ? 1e4 : this.pending?.i === i ? (this.pending.t < 35 ? 1e4 : 8) : 1; }; // 封鎖区域・予告中の地区はできるだけ通らない
     // 地区ごとの格子（ミニマップの塗り用、30m刻み）
     this.dcells = DISTRICTS.map(() => []); for (let x = -540; x <= 540; x += 30) for (let z = -540; z <= 540; z += 30) if (Math.hypot(x, z) < 560) this.dcells[this.districtAt(x, z)].push([x, z]); this.time = 0; this.R = Math.random;
     this.labelBox = $('#tags'); this.tags = new Map(); this.v = new THREE.Vector3();
@@ -164,6 +164,16 @@ export class Game {
         if (inside.has(key(x + dx, z + dz)) || n >= 500) continue; ob.position.set(x + dx / 2, 0, z + dz / 2); ob.rotation.set(0, rot, 0); ob.updateMatrix(); im.setMatrixAt(n++, ob.matrix); }
       im.count = n; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); });
   }
+  // 退避先：封鎖・予告中でない、いちばん近い地点（駅前寄りを少し優先）
+  evacPoint(h) {
+    const S = DISTRICTS[0]; let best = null, bd = 1e18;
+    for (let t = 0; t < 40; t++) { const p = this.nav.randomPoint(this.R, h.x, h.z, 60 + t * 6); if (this.avoid(p[0], p[1])) continue; const d = Math.hypot(p[0] - h.x, p[1] - h.z) + Math.hypot(p[0] - S.x, p[1] - S.z) * .15; if (d < bd) { bd = d; best = p; } }
+    return best || this.openPoint((h.x + S.x * 2) / 3, (h.z + S.z * 2) / 3, 50);
+  }
+  rePathThrough(i) {
+    for (const h of this.all) { const A = h.ai; if (h.isPlayer || h.dead || h.gone || !A?.path) continue; if (this.districtAt(h.x, h.z) === i) continue; // 中にいる人は退避の処理に任せる
+      if (A.path.slice(A.pi).some(q => this.districtAt(q[0], q[1]) === i) || (A.dest && this.districtAt(A.dest[0], A.dest[1]) === i)) { A.path = null; if (A.st === 'fetch' || A.st === 'go-site' || A.st === 'aid' || A.st === 'evac') A.st = 'idle'; } }
+  }
   // ---- エリア封鎖（元の山手線推理と同じ：障害が残っていない地区から、予告ののち封鎖。中にいると事故死） ----
   closeUpdate(dt) {
     const M = T.match;
@@ -174,13 +184,13 @@ export class Game {
         const S = DISTRICTS[0]; cand.sort((a, b) => Math.hypot(DISTRICTS[b].x - S.x, DISTRICTS[b].z - S.z) - Math.hypot(DISTRICTS[a].x - S.x, DISTRICTS[a].z - S.z));
         const i = cand[Math.floor(this.R() * Math.min(2, cand.length))]; this.pending = { i, t: M.closeWarn }; this.updateWalls();
         this.feed(`⚠ ${M.closeWarn}秒後に${DISTRICTS[i].n}を封鎖する。中にいる人は退避せよ`, 'warn'); this.sound.ui('alarm');
-        // 予告中の地区を通る経路は引き直す
-        for (const h of this.all) { const A = h.ai; if (h.isPlayer || !A?.path) continue; if (A.path.some(q => this.districtAt(q[0], q[1]) === i) || (A.dest && this.districtAt(A.dest[0], A.dest[1]) === i)) { A.path = null; if (A.st === 'fetch' || A.st === 'go-site' || A.st === 'aid') A.st = 'idle'; } }
+        this.rePathThrough(i); // 予告中の地区を通る経路は引き直す
         if (this.districtAt(this.player.x, this.player.z) === i) this.fx.banner('封鎖予告', `${DISTRICTS[i].n}は${M.closeWarn}秒後に封鎖される。今すぐ離れろ`, 'lose');
       } else this.nextClose += M.closeEvery;
     }
     if (this.pending) {
       const P = this.pending; const was = Math.ceil(P.t); P.t -= dt;
+      if (was > 35 && P.t <= 35) this.rePathThrough(P.i); // 残り35秒からは通行止め扱い：通り抜ける経路を引き直す
       if (this.districtAt(this.player.x, this.player.z) === P.i && Math.ceil(P.t) !== was && (Math.ceil(P.t) === 30 || Math.ceil(P.t) === 20)) { this.fx.banner('封鎖まで' + Math.ceil(P.t) + '秒', `${DISTRICTS[P.i].n}から離れろ`, 'lose'); this.sound.ui('alarm'); }
       if (this.districtAt(this.player.x, this.player.z) === P.i && Math.ceil(P.t) !== was && Math.ceil(P.t) <= 10) { this.feed(`ここ（${DISTRICTS[P.i].n}）はあと${Math.ceil(P.t)}秒で封鎖！`, 'bad'); this.sound.ui('empty'); }
       if (P.t <= 0) {
@@ -653,7 +663,7 @@ export class Game {
     // 襲われた／暴力を見た → 戦うか逃げる
     const foes = [...h.hostile].filter(f => !f.dead && !f.gone && Math.hypot(f.x - h.x, f.z - h.z) < 28);
     { const L = h.lastHit; if (L && L.src && !L.src.police && !L.src.dead && !L.src.gone && performance.now() - L.t < 4000) foes.push(L.src); }
-    if (foes.length) {
+    if (foes.length && !this.isClosed(h.x, h.z)) { // 封鎖区域の中では、逃げるより退避を優先
       const f = foes.sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
       const canFight = (h.hasGun && (h.mag + h.ammo) > 0) || (h.role === 'kuro' && h.hasKnife && Math.hypot(f.x - h.x, f.z - h.z) < 6);
       if (canFight && h.hp > 30) { A.st = 'fight'; A.foe = f; if (h.hasGun && h.ammo > 0) h.weapon = 'gun'; A.path = null; return; }
@@ -663,12 +673,12 @@ export class Game {
     }
     if (A.st === 'flee' && this.elapsed - (A.fleeT || 0) < 6 && !this.avoid(h.x, h.z)) return;
     // 封鎖（予告中・封鎖済み）の地区からは退避する
-    { const di = this.districtAt(h.x, h.z); if (this.closed.has(di) || (this.pending && this.pending.i === di && this.pending.t < T.match.closeWarn - 3)) { if (A.st !== 'evac' || !A.path) { const S = DISTRICTS[0]; const [x, z] = this.openPoint((h.x + S.x * 2) / 3, (h.z + S.z * 2) / 3, 50); if (h.inCar) this.driveTo(h, x, z, 'evac'); else this.goTo(h, x, z, 'evac', true); } return; } }
+    { const di = this.districtAt(h.x, h.z); if (this.closed.has(di) || (this.pending && this.pending.i === di && this.pending.t < T.match.closeWarn - 3)) { if (A.st !== 'evac' || !A.path) { const [x, z] = this.evacPoint(h); if (h.inCar) this.driveTo(h, x, z, 'evac'); else this.goTo(h, x, z, 'evac', true); } return; } }
     if (A.st === 'fight') A.st = 'idle';
     // 遺体を見つけたら通報
     if (h.role === 'shiro' || R() < .15) for (const b of this.bodies) { if (b.reported || b.v === h) continue; if (Math.hypot(b.x - h.x, b.z - h.z) < T.ai.sightBody && this.stealth.los(h.x, h.z, 1.6, b.x, b.z, .3)) { if (this.meetCd <= 0) { this.startMeeting(h, b); return; } } }
     // 銃を拾いに行く（シロ）
-    if (!h.hasGun && h.role === 'shiro' && A.st !== 'repair') { const p = this.pickups.find(p => !p.taken && p.kind === 'gun' && Math.hypot(p.x - h.x, p.z - h.z) < 50); if (p) { if (A.st !== 'pickup') this.goTo(h, p.x, p.z, 'pickup'); return; } }
+    if (!h.hasGun && h.role === 'shiro' && A.st !== 'repair' && !h.part && A.st !== 'fetch') { const p = this.pickups.find(p => !p.taken && p.kind === 'gun' && Math.hypot(p.x - h.x, p.z - h.z) < 35); /* 部品運びの途中は寄り道しない */ if (p) { if (A.st !== 'pickup') this.goTo(h, p.x, p.z, 'pickup'); return; } }
     // 修理を助ける道具：シロは60m以内なら取りに行く。クロは近く（20m）にあれば奪って使わせない
     if (A.st !== 'repair' && !this.sudden) { const r = h.role === 'shiro' ? 60 : (h.grudgeDone ? 0 : 20); const p = r && this.pickups.find(p => p.unique && !p.taken && this.canTake(h, p) && !this.avoid(p.x, p.z) && Math.hypot(p.x - h.x, p.z - h.z) < r); if (p && !h.inCar) { if (A.st !== 'aid' || A.goal !== p || !A.path) { this.goTo(h, p.x, p.z, 'aid'); A.goal = p; } return; } }
     if (h.role === 'shiro' && this.sudden) { // 最終バス：乗車口を見張る
@@ -725,7 +735,7 @@ export class Game {
         if (A.st !== 'drive-stalk' || !A.path || this.elapsed - A.pathT > 4) this.driveTo(h, g.x, g.z, 'drive-stalk');
         return;
       }
-      if (d > T.car.aiTakeDist && A.st !== 'strike' && this.elapsed > T.car.aiFrom && h.cid % 2 === 0) { // 車を使うのは半分のクロ（キャラ番号が偶数）
+      if (d > T.car.aiTakeDist && A.st !== 'strike' && this.elapsed > T.car.aiFrom && h.cid % 2 === 0 && this.elapsed > (A.noCarUntil || 0)) { // 車を使うのは半分のクロ（キャラ番号が偶数）
         if (A.st === 'tocar' && A.car && A.car !== this.player.car && !A.car.npc && (A.car.ai || A.car.parked)) { if (Math.hypot(A.car.rx - h.x, A.car.rz - h.z) < 3.5) { this.aiEnterCar(h, A.car); this.driveTo(h, g.x, g.z, 'drive-stalk'); return; } if (A.path && this.elapsed - A.pathT < 8) return; }
         const c = this.freeCarNear(h.x, h.z, 35); if (c) { this.goTo(h, c.rx, c.rz, 'tocar', true); A.car = c; return; }
       }
@@ -744,7 +754,7 @@ export class Game {
     if (h.grudgeDone || this.sudden) {
       const dx = B.x + B.dx * 3.6 + B.dz * 1.6, dz = B.z + B.dz * 3.6 - B.dx * 1.6; const d = Math.hypot(dx - h.x, dz - h.z);
       if (h.inCar) { if (d < 35) { this.aiExitCar(h); return; } if (A.st !== 'drive-bus' || !A.path) this.driveTo(h, dx - B.dx * 25, dz - B.dz * 25, 'drive-bus'); return; }
-      if (d > 160 && A.st !== 'bus') { const c = this.freeCarNear(h.x, h.z, 35); if (c) { if (Math.hypot(c.rx - h.x, c.rz - h.z) < 3.5) { this.aiEnterCar(h, c); return; } if (A.st !== 'tocar' || !A.path) { this.goTo(h, c.rx, c.rz, 'tocar', true); A.car = c; } return; } }
+      if (d > 160 && A.st !== 'bus' && this.elapsed > (A.noCarUntil || 0)) { const c = this.freeCarNear(h.x, h.z, 35); if (c) { if (Math.hypot(c.rx - h.x, c.rz - h.z) < 3.5) { this.aiEnterCar(h, c); return; } if (A.st !== 'tocar' || !A.path) { this.goTo(h, c.rx, c.rz, 'tocar', true); A.car = c; } return; } }
       const gd = this.busGuard();
       if (B.state === 'wait' && d < 4.5 && !B.seat && !gd) { this.board(h); return; }
       if (gd && this.sudden && d < 25 && (h.hasGun || h.hasKnife)) { A.st = 'fight'; A.foe = gd; if (h.hasGun && h.ammo > 0) h.weapon = 'gun'; else h.weapon = 'knife'; A.path = null; return; }
@@ -799,7 +809,7 @@ export class Game {
     A.blockedTime = tx != null && (!clear || (gap <= 2.6 && c.v < .2)) ? (A.blockedTime || 0) + dt : 0;
     if (A.blockedTime >= T.driving.blockedSeconds) {
       const exit = findExit(c, this.traffic.cars, this.world);
-      if (exit) { this.aiExitCar(h, exit); return; }
+      if (exit) { this.aiExitCar(h, exit); A.noCarUntil = this.elapsed + T.car.aiRetry; return; } // 渋滞で降りたら、しばらくは歩く（乗り降りの繰り返しを防ぐ）
       A.blockedTime = 0;
     }
     c.rx = c.x; c.rz = c.z; c.rh = c.h; h.x = c.x; h.z = c.z; h.h = c.h; h.speed = c.v;
