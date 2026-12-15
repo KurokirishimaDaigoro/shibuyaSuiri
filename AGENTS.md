@@ -76,10 +76,26 @@ Playwright は `NODE_PATH=$(npm root -g)` で読み込む。swiftshader では1�
 
 ## 追加（Claude、2026-12-15 午後）
 - エリア封鎖：`game.js` の `DISTRICTS`（13地区、駅前は封鎖されない）、`closeUpdate()`、境界の光の壁 `updateWalls()`（InstancedMesh 2本、最大500枚ずつ）。
-  経路探索は `nav.penalty` で封鎖区域の費用を25倍にして避ける。
+  経路探索は `nav.penalty` で封鎖区域の費用を1万倍（実質通行止め）、予告中の地区を8倍にして避ける。予告が出た瞬間、その地区を通る経路は引き直す。
 - クロAIの車：車道だけの経路 `this.dnav = new Nav(world, true)`。`aiEnterCar / aiDrive / aiExitCar`。運転は経路の点を追う運動学的な移動で、
   建物との当たり判定だけ行う（Traffic の物理は使わない）。乗っている車は `car.ai = false; car.npc = h`。降りると `parked`。
   車両挙動の検証は Codex 担当なので、すり抜けや見た目の不自然さがあれば直してほしい。
 - 開始位置はランダム（全員が互いに30m以上離れる）。
 - `tools/simbatch.js [回数] [shiro|kuro]`：shiro はシロ7対クロ4、kuro はシロ8対クロ3。実際の8対4は両者の間。
   最新：shiro 側でクロ2/3、kuro 側でクロ0/3。
+
+## 追加（Claude、2026-12-15 夜）
+- 封鎖：`match.closeFirst 90 / closeEvery 75 / closeWarn 70`（予告を早く、間隔を長く）。残り30・20秒でバナー再警告。
+  封鎖区域に入っても3秒間は無傷（`h.inClosedT`）。逃げる・退避先は `openPoint()` で封鎖・予告中の地区を外す。
+- 修理を助けるもの（`tuning.js` の `repair.tools / cases / toolMul / lvAt / lvMul / teamBonus / maxMul / brisk`）：
+  - 工具セット・部品ケースは `pickups` の `unique: true` の枠（`holder` で持ち主を記録、倒れると `dropAids()` でその場に落ちる。
+    バスで逃げた・消えた持ち主の分は `freeAfter` 秒後に再配置）。
+  - `h.part` は真偽値から個数（0〜2）に変えた。`partCap(h)` がケースの有無で1か2。
+  - 整備Lv `h.lv / h.exp`、`gainExp()`。取り付け速度は `repairMul(h)`（特技×Lv×工具×復旧ボーナス、上限 `maxMul`）。
+  - シロAIは60m以内の道具を取りに行き、部品運び（fetch / go-site / aid）は早足 `repair.brisk`（2.6m/s）。クロAIは20m以内なら奪う。
+- `tools/simbatch.js` の出力に `parts`（取り付けた部品数）、`lv`、`aids`（道具の持ち主）、`closeDead`（封鎖死）を追加。
+- 最新（12試合）：封鎖死は12試合で1件。試合が最後まで続くと修理は3〜4か所まで進む。
+  shiro 側（7対4）クロ4/6、kuro 側（8対3）クロ1/6。実際の8対4はほぼ五分の見込み。
+- Codex に確認してほしいこと：道具の光の柱（5本の加算円筒、高さ9m）と名札の描画負荷。スマホで目的パネルに1行増えた（整備Lv）ので重なり。
+- 試合時間はタイトル画面で選ぶ（`#tLen`、`sel.len`）。`tuning.js` の `lengths.short / long` を `start()` で `T.match` に上書きする。
+  `tools/simbatch.js [回数] [shiro|kuro] [short|long]`。
