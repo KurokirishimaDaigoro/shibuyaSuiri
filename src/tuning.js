@@ -12,9 +12,9 @@ export const T = {
     sight: 30, sightNightRain: .7, fov: 1.05, crouchSight: .5, blendSight: .35, blendCrowd: 3, blendR: 6,
     witnessR: 35, heardShot: 130,
   },
-  heat: { shotHeard: 1, shotSeen: 2, melee: 1, killSeen: 3, carjack: 1, robot: 3, bump: .3, evadeBase: 7, evadePerStar: 2.5, maxStars: 5 },
-  police: { droneSpeed: 14, droneH: 17, droneSight: 26, robotSpeed: 5.4, robotRange: 24, robotDmg: 8, robotCd: .55, robotSpread: .06 },
-  repair: { time: 70, skillMul: 1.6, rebreak: 4, sites: 4 },
-  ai: { killMaxWitness: 1, stalkDist: 9, decide: .25, sightBody: 14 },
+  heat: { shotHeard: 1, shotSeen: 2, melee: 1, killSeen: 3, killCrowd: 2, carjack: 1, robot: 3, bump: .3, evadeBase: 7, evadePerStar: 2.5, maxStars: 5 },
+  police: { droneSpeed: 14, droneH: 17, droneSight: 26, droneLose: .3, robotSpeed: 5.4, robotRange: 24, robotDmg: 8, robotCd: .55, robotSpread: .06 },
+  repair: { install: 18, parts: 2, boxes: 6, skillMul: 1.6, rebreak: 4, tamper: 3, sites: 4 },
+  ai: { killMaxWitness: 2, stalkDist: 9, decide: .25, sightBody: 14 },
   pickups: { guns: 12, knives: 8, radius: 420 },
 };

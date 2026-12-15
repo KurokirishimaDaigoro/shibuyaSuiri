@@ -68,7 +68,8 @@ export class Police {
   info(a) { return this.heat.get(a); }
   add(a, n, x, z, seen = true) {
     let h = this.heat.get(a); if (!h) this.heat.set(a, h = { stars: 0, x: a.x, z: a.z, evade: 0, flash: false });
-    const before = Math.ceil(h.stars); h.stars = Math.min(T.heat.maxStars, h.stars >= n ? h.stars + T.heat.bump : n); // 罪の重さで段階が決まり、重ねるたびに少し上がる if (seen) { h.x = x ?? a.x; h.z = z ?? a.z; } h.evade = 0;
+    const before = Math.ceil(h.stars); h.stars = Math.min(T.heat.maxStars, h.stars >= n ? h.stars + T.heat.bump : n); // 罪の重さで段階が決まり、重ねるたびに少し上がる
+    if (seen) { h.x = x ?? a.x; h.z = z ?? a.z; } h.evade = 0;
     if (Math.ceil(h.stars) > before && a.isPlayer) this.sound?.ui('star');
   }
   clear(a) { this.heat.delete(a); }
@@ -85,7 +86,7 @@ export class Police {
   pickTarget() { let best = null, bs = 0; for (const [a, h] of this.heat) { if (a.dead || a.gone) continue; const s = h.stars + (a.isPlayer ? .1 : 0); if (s > bs) { bs = s; best = a; } } return best; }
   update(dt, dyn, focus) {
     const tgt = this.pickTarget(); this.target = tgt; const h = tgt && this.heat.get(tgt); const stars = h ? Math.ceil(h.stars) : 0;
-    const wantD = stars >= 1 ? Math.min(4, 1 + Math.floor(stars / 2)) : 0, wantR = stars >= 2 ? Math.min(4, stars - 1) : 0;
+    const wantD = stars >= 1 ? Math.min(4, 1 + Math.floor(stars / 2)) : 0, wantR = stars >= 3 ? Math.min(4, stars - 2) : 0; // ★1〜2はドローンの捜索だけ、★3から警備ロボ
     let seen = false;
     // ---- ドローン ----
     let di = 0;
@@ -114,7 +115,8 @@ export class Police {
       // 見つけたか：光の輪の近く、または近くで目立つ行動
       if (!leaving && tgt) {
         const hd = Math.hypot(tgt.x - d.x, tgt.z - d.z); const v = this.st.visibility(tgt) * (tgt.skill === 'hacker' ? .7 : 1);
-        d.sees = (hd < 7 * Math.max(.6, v) || hd < T.police.droneSight * v * .6) && this.st.los(d.x, d.z, d.y - .5, tgt.x, tgt.z, 1.2);
+        // 人混みでしゃがむ（見えやすさ T.police.droneLose 未満）と、真上にいても見分けられない
+        d.sees = v >= T.police.droneLose && (hd < 7 * v || hd < T.police.droneSight * v * .6) && this.st.los(d.x, d.z, d.y - .5, tgt.x, tgt.z, 1.2);
         if (d.sees) seen = true;
       }
     }

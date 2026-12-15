@@ -5,6 +5,7 @@ import { MAJOR } from './world.js';
 const $ = (s) => document.querySelector(s);
 const ALIAS = { '渋谷センター街': 'センター街', '松涛文化村ストリート': '文化村通り', '青山通り(金王坂)': '青山通り（金王坂）', 'Tamagawa-dori': '玉川通り' };
 // 道路名がない場所の地名（位置は地図から推定）
+const GOOD_NAME = (n) => /[ぁ-んァ-ヶ一-龠]/.test(n) && /(通り|坂|小路|横丁|ストリート|ロード|アベニュー|街|並木|遊歩道|ステージ)$/.test(n.replace(/\(.*\)$/, '')) && !/号線|路線|区道|都道|国道|;|出口|入口|東急|首都高/.test(n);
 const ZONES = [
   { n: 'スクランブル交差点', x: 0, z: 0, r: 34, big: 1 },
   { n: 'ハチ公前広場', x: 22, z: 52, r: 26 },
@@ -53,8 +54,8 @@ export class HUD {
     for (const q of ZONES) if (Math.hypot(x - q.x, z - q.z) < q.r) return q.n;
     let best = '', bd = 22; const o = {};
     for (const [n, es] of this.byName) {
-      if (/号線|出口|^\(|B\dF|JR|地下|東京メトロ|東急|首都高/.test(n)) continue;
-      for (const E of es) { const p = E.pts; for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], ex = p[i + 2] - ax, ez = p[i + 3] - az; const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); const d = Math.hypot(x - ax - ex * t, z - az - ez * t) - E.w / 2; if (d < bd) { bd = d; best = n; } } }
+      if (!GOOD_NAME(n)) continue; // 通り・坂・横丁などの地名だけ（番号付きの道路名、店名、英語表記は出さない）
+      for (const E of es) { const p = E.pts; for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], ex = p[i + 2] - ax, ez = p[i + 3] - az; const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); const d = Math.hypot(x - ax - ex * t, z - az - ez * t) - E.w / 2; if (d < bd) { bd = d; best = n.replace(/\(.*\)$/, ''); } } }
     }
     return best;
   }

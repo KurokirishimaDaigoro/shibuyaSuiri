@@ -122,7 +122,8 @@ export class Combat {
       const t = a.kind === 'drone' ? tryCyl(a.x, a.z, .8, a.y - .4, a.y + .4) : tryCyl(a.x, a.z, a.r ?? .38, 0, (a.top ?? 1.8) - (a.crouch || 0) * .45);
       if (t > 0 && t < tHit) { tHit = t; hit = a; hitKind = 'actor'; }
     }
-    for (const p of this.crowd.peds) { if (p.dead) continue; const t = tryCyl(p.rx, p.rz, .32, 0, 1.75); if (t > 0 && t < tHit) { tHit = t; mob = p; hit = null; hitKind = 'mob'; } }
+    // 警察の弾は通行人に当てない（流れ弾で群衆が倒れ続けないように）
+    if (!att.police) for (const p of this.crowd.peds) { if (p.dead) continue; const t = tryCyl(p.rx, p.rz, .32, 0, 1.75); if (t > 0 && t < tHit) { tHit = t; mob = p; hit = null; hitKind = 'mob'; } }
     for (const c of this.traffic.cars) {
       if (c.hidden || c === att.car) continue; const ox = c.rx - o.x, oz = c.rz - o.z; const tc = ox * d.x + oz * d.z; if (tc < 0 || tc - 4 > tHit) continue; const px = ox - d.x * tc, pz = oz - d.z * tc; if (px * px + pz * pz > 16) continue;
       const hx = Math.sin(c.rh), hz = Math.cos(c.rh);

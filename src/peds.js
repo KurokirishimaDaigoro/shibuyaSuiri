@@ -57,6 +57,8 @@ export class Crowd {
       if (!this.ok(p)) continue;
       this.pos(p); p.rx = p.x; p.rz = p.z; return;
     }
+    // 条件に合う場所が見つからなくても、道の上には置く（歩く道が未設定のまま残らないように）
+    if (!p.e) { const E = this.pick(); p.e = E; p.dir = 1; p.s = this.R() * E.len; p.side = 1; p.off = this.offsetFor(E, 1); this.pos(p); p.rx = p.x; p.rz = p.z; }
   }
   ok(p) { this.pos(p); return !this.W.buildingAt(p.x, p.z) && (p.e.drive ? this.W.road(p.x, p.z) < .5 : true); }
   pos(p) {
