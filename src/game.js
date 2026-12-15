@@ -188,7 +188,7 @@ export class Game {
     }
     for (const w of this.walls) w.material.uniforms.t.value = this.elapsed;
     // 封鎖区域の中にいるとダメージ（ドローンの警告射撃）
-    for (const h of this.all) { if (h.dead || h.gone) continue; if (!this.isClosed(h.x, h.z)) { h.inClosedT = 0; continue; } h.inClosedT = (h.inClosedT || 0) + dt; if (h.inClosedT < 3) continue; // 境界をかすめただけなら3秒は無傷 h.hp -= T.match.closedDps * dt; if (h.isPlayer) { this.closedWarnT = (this.closedWarnT || 0) - dt; if (this.closedWarnT <= 0) { this.closedWarnT = 2; this.feed('封鎖区域にいる！ 早く出ろ', 'bad'); } } if (h.hp <= 0) { if (h.isPlayer) this.deathMsg = '封鎖区域から出られなかった'; h.die(h.h); this.died(h, null, 'closure'); } }
+    for (const h of this.all) { if (h.dead || h.gone) continue; if (!this.isClosed(h.x, h.z)) { h.inClosedT = 0; continue; } h.inClosedT = (h.inClosedT || 0) + dt; if (h.inClosedT < 3) continue; /* 境界をかすめただけなら3秒は無傷 */ h.hp -= T.match.closedDps * dt; if (h.isPlayer) { this.closedWarnT = (this.closedWarnT || 0) - dt; if (this.closedWarnT <= 0) { this.closedWarnT = 2; this.feed('封鎖区域にいる！ 早く出ろ', 'bad'); } } if (h.hp <= 0) { if (h.isPlayer) this.deathMsg = '封鎖区域から出られなかった'; h.die(h.h); this.died(h, null, 'closure'); } }
   }
   // ---- 地図上の小道具 ----
   roadPoint(name, fx, fz) {
@@ -240,7 +240,7 @@ export class Game {
 
   // ---- 試合の開始 ----
   start(sel) {
-    this.cleanup(); const R = this.R;
+    this.cleanup(); const R = this.R; Object.assign(T.match, T.lengths[sel.len] || T.lengths.short);
     let pc = sel.char ?? Math.floor(R() * 12); const side = sel.side === 'random' ? (R() < T.match.kuro / T.match.total ? 'kuro' : 'shiro') : sel.side;
     const others = shuffle([...Array(12).keys()].filter(i => i !== pc), R);
     const kuroIdx = new Set(side === 'kuro' ? [pc, ...others.slice(0, T.match.kuro - 1)] : others.slice(0, T.match.kuro));

@@ -245,11 +245,12 @@ async function main() {
   window.__G = { simulate, game, combat, police, stealth, input, setMode: (m) => mode = m, mode: () => mode, stick, TOUCH, player, driver, traffic, crowd, env, mission, world, camera, keys, toggleCar, setYaw: (y, p, d) => { yaw = y; if (p != null) pitch = p; if (d != null) dist = d; }, setFP: (v) => fp = v, map: (v) => { showMap = v; $('#mapov').hidden = !v; }, stats: () => renderer.info.render };
 
   // ---- タイトル画面 ----
-  const sel = { side: 'random', char: 0 };
+  const sel = { side: 'random', char: 0, len: 'short' };
   $('#tChars').innerHTML = CHARS.map((c, i) => `<button data-i="${i}"><i style="background:${cssHex(c.jacket)};box-shadow:0 0 0 2px ${cssHex(c.accent)}"></i>${c.s}<small>${c.sn}</small></button>`).join('');
   const pickChar = (i) => { sel.char = i; document.querySelectorAll('#tChars button').forEach(b => b.classList.toggle('on', +b.dataset.i === i)); const c = CHARS[i]; $('#cdesc').innerHTML = `<b>${c.name}</b>（${c.cw}の服）　${c.sn}：${c.d}`; };
   pickChar(Math.floor(Math.random() * 12));
   $('#tChars').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) pickChar(+b.dataset.i); });
+  $('#tLen').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; sel.len = b.dataset.v; document.querySelectorAll('#tLen button').forEach(x => x.classList.toggle('on', x === b)); });
   $('#tSide').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; sel.side = b.dataset.v; document.querySelectorAll('#tSide button').forEach(x => x.classList.toggle('on', x === b)); });
   const leaveCar = () => { if (driver.car) toggleCar(true); };
   function showTitle() { mode = 'title'; document.body.classList.add('title'); leaveCar(); document.body.classList.remove('crime'); $('#title').hidden = false; $('#ghud').hidden = true; player.root.visible = false; $('#mission').hidden = true; $('#help').style.display = 'none'; }

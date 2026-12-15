@@ -233,7 +233,7 @@ body.crime #rw,body.crime #mission{display:none!important}
 #title .panel{background:rgba(10,8,18,.75);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:16px 18px}
 #title h3{margin:0 0 8px;font-size:13px;color:#9d93b0;letter-spacing:.1em}
 .seg{display:flex;gap:6px;margin-bottom:14px}.seg button{flex:1;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.04);color:#ddd;font:700 15px "M PLUS 1p";cursor:pointer}
-.seg button.on{background:#fff;color:#111}.seg button.on[data-v=kuro]{background:#0a0a0c;color:#ff3a4a;border-color:#ff3a4a}
+.seg button.on{background:#fff;color:#111}.seg button.on[data-v=kuro]{background:#0a0a0c;color:#ff3a4a;border-color:#ff3a4a}.seg button small{display:block;font-size:11px;font-weight:400;opacity:.7;margin-top:2px}
 .chars{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
 .chars button{padding:8px 4px 7px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:#eee;cursor:pointer;font:700 13px "M PLUS 1p"}
 .chars button i{display:block;width:22px;height:22px;border-radius:50%;margin:0 auto 4px}
@@ -357,6 +357,7 @@ body.touch.crime #gprompt{bottom:36%;min-width:0;font-size:13px;max-width:65vw}
       <li>遺体を見つけたら通報 → <b>緊急会議</b>で1人を連行</li>
     </ul></div>
   <div class="panel"><h3>陣営</h3><div class="seg" id="tSide"><button data-v="shiro">シロ</button><button data-v="kuro">クロ</button><button data-v="random" class="on">ランダム</button></div>
+    <h3>試合時間</h3><div class="seg" id="tLen"><button data-v="short" class="on">短め<small>7分半・封鎖が速い</small></button><button data-v="long">長め<small>10分・封鎖がゆっくり</small></button></div>
     <h3>キャラクター</h3><div class="chars" id="tChars"></div><div id="cdesc"></div>
     <div class="go"><button id="tStart">はじめる</button><button id="tFree">フリーロード<br><small>（追跡ミッション）</small></button></div></div>
 </div></div>

@@ -97,3 +97,5 @@ Playwright は `NODE_PATH=$(npm root -g)` で読み込む。swiftshader では1�
 - 最新（12試合）：封鎖死は12試合で1件。試合が最後まで続くと修理は3〜4か所まで進む。
   shiro 側（7対4）クロ4/6、kuro 側（8対3）クロ1/6。実際の8対4はほぼ五分の見込み。
 - Codex に確認してほしいこと：道具の光の柱（5本の加算円筒、高さ9m）と名札の描画負荷。スマホで目的パネルに1行増えた（整備Lv）ので重なり。
+- 試合時間はタイトル画面で選ぶ（`#tLen`、`sel.len`）。`tuning.js` の `lengths.short / long` を `start()` で `T.match` に上書きする。
+  `tools/simbatch.js [回数] [shiro|kuro] [short|long]`。

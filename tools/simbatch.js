@@ -1,14 +1,14 @@
 // AI同士の試合をN回回して勝敗の内訳を出す（バランス調整用）
-// node tools/simbatch.js [回数] [shiro|kuro]
+// node tools/simbatch.js [回数] [shiro|kuro] [short|long]
 // プレイヤーは観戦（game.spectate()）にして、NPC 11人（シロ7・クロ4）で回す
 const { chromium } = require('playwright');
-const N = +(process.argv[2] || 6), side = process.argv[3] || 'shiro';
+const N = +(process.argv[2] || 6), side = process.argv[3] || 'shiro', len = process.argv[4] || 'short';
 (async () => {
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const pg = await b.newPage({ viewport: { width: 480, height: 270 } }); const errs = [];
   pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   await pg.goto('http://localhost:8123/index.html'); await pg.waitForFunction(() => window.__G, null, { timeout: 240000 });
-  await pg.click(`#tSide button[data-v=${side}]`); await pg.click('#tStart');
+  await pg.click(`#tSide button[data-v=${side}]`); await pg.click(`#tLen button[data-v=${len}]`); await pg.click('#tStart');
   const rows = [];
   for (let i = 0; i < N; i++) {
     if (i) await pg.evaluate(() => { $r = document.querySelector('#result'); $r.hidden = true; __G.game.start(__G.game.lastSel); });

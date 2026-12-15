@@ -1,6 +1,8 @@
 // 調整用の数値（ゲームバランスはここだけを触る）
 export const T = {
   driving: { integrationHz: 120, maxSteps: 6 },
+  // 試合の長さ（タイトル画面で選ぶ）：short＝7分半・封鎖速め、long＝これまでの10分・封鎖ゆっくり
+  lengths: { short: { time: 450, closeFirst: 90, closeEvery: 75 }, long: { time: 600, closeFirst: 120, closeEvery: 100 } },
   match: { time: 450, closeFirst: 90, closeEvery: 75, closeWarn: 70, closedDps: 22, kuro: 4, total: 12, busEvery: 120, busWait: 25, suddenDeath: 30, guardR: 6, meetingCooldown: 45, meetingTime: 22 },
   hp: { human: 100, robot: 120, regenDelay: 6, regen: 4, healerRegen: 9 },
   weapons: {
