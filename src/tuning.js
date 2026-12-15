@@ -1,6 +1,6 @@
 // 調整用の数値（ゲームバランスはここだけを触る）
 export const T = {
-  driving: { integrationHz: 120, maxSteps: 6 },
+  driving: { roadMin: .3, blockedSeconds: 3, cornerLookahead: 14, integrationHz: 120, maxSteps: 6 },
   match: { time: 450, closeFirst: 75, closeEvery: 55, closeWarn: 40, closedDps: 22, kuro: 4, total: 12, busEvery: 120, busWait: 25, suddenDeath: 30, guardR: 6, meetingCooldown: 45, meetingTime: 22 },
   hp: { human: 100, robot: 120, regenDelay: 6, regen: 4, healerRegen: 9 },
   weapons: {
@@ -15,7 +15,7 @@ export const T = {
   heat: { shotHeard: 1, shotSeen: 2, melee: 1, killSeen: 3, killCrowd: 2, selfDefense: 1, carjack: 1, robot: 3, bump: .3, evadeBase: 7, evadePerStar: 2.5, maxStars: 5 },
   police: { droneSpeed: 14, droneH: 17, droneSight: 26, droneLose: .3, robotSpeed: 5.4, robotRange: 24, robotDmg: 8, robotCd: .55, robotSpread: .06 },
   repair: { install: 18, parts: 2, boxes: 6, skillMul: 1.6, rebreak: 4, tamper: 3, sites: 4 },
-  ai: { killMaxWitness: 2, stalkDist: 9, decide: .25, sightBody: 14 },
+  ai: { visibleRadius: 260, killMaxWitness: 2, stalkDist: 9, decide: .25, sightBody: 14 },
   pickups: { guns: 16, knives: 10, radius: 300, respawn: 75, grab: 1.8, mapR: 150 },
   car: { dmgPerMps: 10, minSpeed: 5, aiSpeed: 12, aiRam: 15, aiTakeDist: 140, aiFrom: 60 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
 };

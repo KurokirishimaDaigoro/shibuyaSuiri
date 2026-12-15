@@ -1,3 +1,6 @@
+import { makeWalls, makePillar } from './districtEffects.js';
+import { advanceNPC } from './trafficSafety.js';
+import { findExit } from './vehicleProximity.js';
 // 渋谷クロ：役職（シロ8・クロ4）、目的（障害の修理／恨み→深夜バスで逃亡）、
 // 名前付きキャラのAI、目撃と証拠、緊急会議、勝敗
 import * as THREE from 'three';
@@ -112,10 +115,8 @@ export class Game {
     Object.assign(this, c); // scene, world, crowd, traffic, combat, stealth, police, sound, hud, fx, player
     this.nav = new Nav(this.world); this.dnav = new Nav(this.world, true); this.active = false;
     // 封鎖の境界に立つ光の壁（赤＝封鎖済み、オレンジ＝予告中）。30m格子の境目に厚みのある箱を並べる
-    const wallMat = (r, g, b) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Vector3(r, g, b) }, t: { value: 0 } },
-      vertexShader: 'varying vec2 vU; varying vec3 vW; void main(){ vU=uv; vec4 w=modelMatrix*instanceMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-      fragmentShader: 'uniform vec3 c; uniform float t; varying vec2 vU; varying vec3 vW; void main(){ float h=clamp(vW.y/22.,0.,1.); float band=.55+.45*sin(vW.y*1.6-t*3.); float edge=smoothstep(.0,.06,vU.x)*smoothstep(1.,.94,vU.x); gl_FragColor=vec4(c*(1.-h)*(1.-h)*band*edge*.32,1.); }' });
-    this.walls = [wallMat(2.4, .15, .1), wallMat(2.4, 1.1, .1)].map(m => { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(30, 22, .3).translate(0, 11, 0), m, 500); im.count = 0; im.frustumCulled = false; im.layers.enableAll(); this.scene.add(im); return im; });
+    this.walls = makeWalls();
+    this.scene.add(...this.walls);
     this.nav.penalty = this.dnav.penalty = (x, z) => this.closed?.size && this.isClosed(x, z) ? 25 : 1; // 封鎖区域はできるだけ通らない
     // 地区ごとの格子（ミニマップの塗り用、30m刻み）
     this.dcells = DISTRICTS.map(() => []); for (let x = -540; x <= 540; x += 30) for (let z = -540; z <= 540; z += 30) if (Math.hypot(x, z) < 560) this.dcells[this.districtAt(x, z)].push([x, z]); this.time = 0; this.R = Math.random;
@@ -138,7 +139,7 @@ export class Game {
     sets.forEach((list, k) => { const im = this.walls[k]; let n = 0; const inside = new Set(k === 0 ? list : [...list, ...this.closed]);
       for (const i of list) for (const [x, z] of this.dcells[i]) for (const [dx, dz, rot] of [[30, 0, Math.PI / 2], [-30, 0, Math.PI / 2], [0, 30, 0], [0, -30, 0]]) {
         if (inside.has(key(x + dx, z + dz)) || n >= 500) continue; ob.position.set(x + dx / 2, 0, z + dz / 2); ob.rotation.set(0, rot, 0); ob.updateMatrix(); im.setMatrixAt(n++, ob.matrix); }
-      im.count = n; im.instanceMatrix.needsUpdate = true; });
+      im.count = n; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); });
   }
   // ---- エリア封鎖（元の山手線推理と同じ：障害が残っていない地区から、予告ののち封鎖。中にいると事故死） ----
   closeUpdate(dt) {
@@ -200,8 +201,7 @@ export class Game {
       const kind = i < T.pickups.guns ? 'gun' : 'knife'; const g = new THREE.Group(); const w = weaponMesh(kind); w.scale.setScalar(2.2); w.rotation.set(Math.PI / 2, 0, 0); w.position.y = .45; g.add(w);
       const r = ring(kind === 'gun' ? new THREE.Color(.4, 3, 4) : new THREE.Color(4, .6, 2.2)); r.position.y = .04; g.add(r);
       // 遠くから見える光の柱（下ほど濃い円筒）
-      const pc = kind === 'gun' ? [.25, 1.6, 2.2] : [2.2, .35, 1.3];
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(.22, .3, 7, 10, 1, true).translate(0, 3.5, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Vector3(...pc) } }, vertexShader: 'varying float vY; void main(){ vY=uv.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform vec3 c; varying float vY; void main(){ gl_FragColor=vec4(c*pow(1.-vY,2.)*.35,1.); }' })); g.add(pillar);
+      g.add(makePillar(kind));
       g.traverse(o => { if (o.isMesh) o.layers.enableAll(); }); this.scene.add(g); this.pickups.push({ kind, mesh: g, x: 0, z: 0, taken: false, w });
     }
   }
@@ -537,7 +537,7 @@ export class Game {
     if (h.reloadT > 0) { h.reloadT -= dt; if (h.reloadT <= 0) h.mag = Math.min(T.weapons.gun.mag, h.ammo); }
     const far = Math.hypot(h.x - this.player.x, h.z - this.player.z) > 200;
     if (A.t <= 0) { A.t = T.ai.decide * (far ? 3 : 1); this.decide(h); }
-    if (h.inCar) { if (!h.col) h.col = {}; this.aiDrive(h, dt); h.root.visible = false; return; }
+    if (h.inCar) { if (!h.col) h.col = {}; this.aiDrive(h, dt); h.root.visible = !h.inCar; return; }
     // 行動の実行
     let wantH = null, sp = 0; h.wantCrouch = false; h.aiming = false; h.blending = false;
     const run = 4.4 * (h.skill === 'runner' ? 1.2 : 1), walk = far ? 1.9 : 1.45;
@@ -565,17 +565,27 @@ export class Game {
       const p = A.path[A.pi]; if (p) { const dx = p[0] - h.x, dz = p[1] - h.z, d = Math.hypot(dx, dz); if (d < 1.3) A.pi++; wantH = Math.atan2(dx, dz); sp = A.run ? run : walk; if (A.st === 'evade') { h.blending = far || this.crowd.around(h.x, h.z, T.stealth.blendR, this.tmpA || (this.tmpA = [])).length >= T.stealth.blendCrowd; if (h.blending) { sp = walk * .7; h.wantCrouch = true; } } if (A.st === 'stalk') { const g = h.grudge; const dg = Math.hypot(g.x - h.x, g.z - h.z); sp = dg > 70 ? run : dg > 25 ? 3.3 : dg > T.ai.stalkDist ? 2.4 : Math.min(2.2, Math.max(0, dg - 3) * .5 + (g.speed || 0)); } }
       else { A.path = null; }
     }
-    // 渋滞しないよう、止まっている時は少しだけ揺れる
-    if ((far || A.noclipT > this.elapsed || (A.path && A.ncPi === A.pi)) && sp > 0) { // 遠く（誰も見ていない）か、詰まって抜け出す間は、当たり判定を省いて経路をそのまま進む
-      if (wantH != null) h.h = wantH; h.speed = sp; h.x += Math.sin(h.h) * sp * dt; h.z += Math.cos(h.h) * sp * dt;
+    const unseen = Math.hypot(h.x - this.player.x, h.z - this.player.z) > T.ai.visibleRadius + sp * dt;
+    // 近距離の復帰中は車だけを回避対象から外し、壁沿いに進む。
+    if (!unseen && sp > 0 && (A.noclipT > this.elapsed || (A.path && A.ncPi === A.pi))) {
+      const dir = wantH ?? h.h;
+      this.world.collide(h.x + Math.sin(dir)*sp*dt, h.z + Math.cos(dir)*sp*dt, .35, h.col);
+      if (h.col.hit) {
+        const tangent = Math.atan2(h.col.nx, h.col.nz) + (A.detourSide || 1) * Math.PI / 2;
+        wantH = tangent;
+      }
+      h.move(dt, wantH, sp, this.world, null, 8);
+    } else if (unseen && sp > 0) {
+      if (wantH != null) h.h = wantH;
+      h.speed = sp; h.x += Math.sin(h.h) * sp * dt; h.z += Math.cos(h.h) * sp * dt;
     } else h.move(dt, wantH, sp, this.world, far ? null : this.traffic.cars, 8);
-    // 引っかかり対策：2秒でほとんど進んでいなければ、少し横へずれ、次の経由点まで当たり判定を外す
+    // 引っかかり対策：2秒でほとんど進んでいなければ、少し横へずれ、次の経由点まで壁に沿う
     A.stT = (A.stT || 0) + dt;
-    // 目的地に近づけない（壁の向こうに出た等）まま4秒 → 3秒だけ当たり判定を外す
+    // 4秒間近づけない場合、3秒間は壁沿いの回避を試す
     if (A.dest && sp > 0) { const dd = Math.hypot(A.dest[0] - h.x, A.dest[1] - h.z); A.dT = (A.dT || 0) + dt; if (dd < (A.bestD ?? 1e9) - 1) { A.bestD = dd; A.dT = 0; } if (A.dT > 4) { A.noclipT = this.elapsed + 3; A.ncPi = A.pi; A.dT = 0; A.bestD = dd; } }
-    if (A.stT > 2) { const moved = Math.hypot(h.x - (A.sx ?? h.x), h.z - (A.sz ?? h.z)); if (sp > .8 && moved < .6) { const a = this.R() * 6.28; this.world.collide(h.x + Math.cos(a) * .8, h.z + Math.sin(a) * .8, .35, h.col); h.x = h.col.x; h.z = h.col.z; A.stuck = (A.stuck || 0) + 1; A.noclipT = this.elapsed + 2; A.ncPi = A.pi; } else A.stuck = 0; A.stT = 0; A.sx = h.x; A.sz = h.z; }
+    if (A.stT > 2) { const moved = Math.hypot(h.x - (A.sx ?? h.x), h.z - (A.sz ?? h.z)); if (sp > .8 && moved < .6) { const a = this.R() * 6.28; this.world.collide(h.x + Math.cos(a) * .8, h.z + Math.sin(a) * .8, .35, h.col); h.x = h.col.x; h.z = h.col.z; A.stuck = (A.stuck || 0) + 1; A.detourSide = -(A.detourSide || -1); A.noclipT = this.elapsed + 2; A.ncPi = A.pi; } else A.stuck = 0; A.stT = 0; A.sx = h.x; A.sz = h.z; }
     if (!far || this.fr % 4 === 0) h.animate(dt); else h.root.position.set(h.x, 0, h.z);
-    h.root.visible = Math.hypot(h.x - this.player.x, h.z - this.player.z) < 260;
+    h.root.visible = Math.hypot(h.x - this.player.x, h.z - this.player.z) < T.ai.visibleRadius;
   }
   goTo(h, x, z, st, run = false) { const A = h.ai; A.path = this.nav.path(h.x, h.z, x, z); A.pi = 0;
     // もう通り過ぎた経由点は飛ばす（引き返して往復しないように）
@@ -657,7 +667,7 @@ export class Game {
         return;
       }
       if (d > T.car.aiTakeDist && A.st !== 'strike' && this.elapsed > T.car.aiFrom && h.cid % 2 === 0) { // 車を使うのは半分のクロ（キャラ番号が偶数）
-        if (A.st === 'tocar' && A.car && !A.car.npc && (A.car.ai || A.car.parked)) { if (Math.hypot(A.car.rx - h.x, A.car.rz - h.z) < 3.5) { this.aiEnterCar(h, A.car); this.driveTo(h, g.x, g.z, 'drive-stalk'); return; } if (A.path && this.elapsed - A.pathT < 8) return; }
+        if (A.st === 'tocar' && A.car && A.car !== this.player.car && !A.car.npc && (A.car.ai || A.car.parked)) { if (Math.hypot(A.car.rx - h.x, A.car.rz - h.z) < 3.5) { this.aiEnterCar(h, A.car); this.driveTo(h, g.x, g.z, 'drive-stalk'); return; } if (A.path && this.elapsed - A.pathT < 8) return; }
         const c = this.freeCarNear(h.x, h.z, 35); if (c) { this.goTo(h, c.rx, c.rz, 'tocar', true); A.car = c; return; }
       }
       if (A.st === 'strike') { if (d > 6) A.st = 'stalk'; return; }
@@ -695,29 +705,44 @@ export class Game {
   // ---- クロAIの車 ----
   freeCarNear(x, z, r) { let best = null, bd = r; for (const c of this.traffic.cars) { if (c.hidden || c.mission || c.npc || c.type === 'bus' || c.type === 'truck' || c === this.player.car || !(c.ai || c.parked)) continue; const d = Math.hypot(c.rx - x, c.rz - z); if (d < bd) { bd = d; best = c; } } return best; }
   aiEnterCar(h, c) {
-    this.stats.carTake++; c.ai = false; c.parked = false; c.npc = h; c.x = c.rx; c.z = c.rz; c.h = c.rh; c.v = 0; h.inCar = c; h.root.visible = false; h.part = false;
+    h.ai.blockedTime = 0; this.stats.carTake++; c.ai = false; c.parked = false; c.npc = h; c.x = c.rx; c.z = c.rz; c.h = c.rh; c.v = 0; h.inCar = c; h.root.visible = false; h.part = false;
     // 名前付きキャラに見られたら車の強奪として手配（通行人だけなら、乗り捨てられた車に乗ったと見なす）
     const w = this.stealth.witnesses(c.rx, c.rz, h, this.all.filter(o => !o.dead && !o.gone)); if (w.named.length) { this.police.add(h, T.heat.carjack, c.rx, c.rz); this.witness({ mobs: [], named: w.named }, h, 'carjack', c.rx, c.rz); }
   }
-  aiExitCar(h) {
+  aiExitCar(h, safeExit = null) {
     const c = h.inCar; if (!c) return; c.v = 0; c.brake = 0; c.npc = null; c.parked = true; h.inCar = null; h.root.visible = true;
-    const sx = Math.cos(c.h), sz = -Math.sin(c.h); for (const k of [1, -1, 1.6, -1.6]) { const x = c.x + sx * (c.wid / 2 + .7) * k, z = c.z + sz * (c.wid / 2 + .7) * k; if (!this.world.buildingAt(x, z)) { h.x = x; h.z = z; break; } }
+    const exit = safeExit ?? findExit(c, this.traffic.cars, this.world);
+    h.x = exit?.x ?? c.x; h.z = exit?.z ?? c.z; h.speed = 0;
     h.h = c.h; h.ai.path = null;
   }
   driveTo(h, x, z, st) { const A = h.ai, c = h.inCar; A.path = this.dnav.path(c.x, c.z, x, z); A.pi = 0; const P = A.path; while (A.pi < P.length - 1 && Math.hypot(P[A.pi + 1][0] - c.x, P[A.pi + 1][1] - c.z) < Math.hypot(P[A.pi + 1][0] - P[A.pi][0], P[A.pi + 1][1] - P[A.pi][1]) + 1) A.pi++; A.st = st; A.dest = [x, z]; A.pathT = this.elapsed; A.bestD = 1e9; A.dT = 0; }
   nearRoad(x, z) { const W = this.world; if (W.road(x, z) > .3) return true; for (let a = 0; a < 6.28; a += 1.57) if (W.road(x + Math.cos(a) * 4, z + Math.sin(a) * 4) > .5) return true; return false; }
   // 運転：経路の点をたどる（体当たり中は相手へまっすぐ）
   aiDrive(h, dt) {
+    if (dt <= 0) return;
     const c = h.inCar, A = h.ai, far = Math.hypot(c.x - this.player.x, c.z - this.player.z) > 200; let tx = null, tz = null, vmax = T.car.aiSpeed;
     const g = h.grudge;
     if (A.st === 'ram' && g && !g.dead && !g.gone && !g.inCar) { tx = g.x; tz = g.z; vmax = T.car.aiRam; }
     else if (A.path && A.path[A.pi]) { tx = A.path[A.pi][0]; tz = A.path[A.pi][1]; if (Math.hypot(tx - c.x, tz - c.z) < 5) A.pi++; if (A.pi >= A.path.length - 1 && Math.hypot(A.dest[0] - c.x, A.dest[1] - c.z) < 12) vmax = 4; }
     let want = c.h; if (tx != null) want = Math.atan2(tx - c.x, tz - c.z); const dh = wrapH(want - c.h);
+    const previousHeading = c.h;
+    // Slow before the turn, while the next segment is still ahead.
+    if (A.st !== 'ram' && A.path?.[A.pi + 1] && tx != null) {
+      const [nx,nz] = A.path[A.pi + 1];
+      const bend = Math.abs(wrapH(Math.atan2(nx-tx,nz-tz) - want));
+      if (bend > .45 && Math.hypot(tx-c.x,tz-c.z) < T.driving.cornerLookahead) vmax = Math.min(vmax, 7);
+    }
     const rate = 1.6 * Math.min(1, .35 + Math.abs(c.v) / 8); c.h += Math.max(-rate * dt, Math.min(rate * dt, dh));
-    const target = tx == null ? 0 : Math.abs(dh) > .9 ? 4 : Math.abs(dh) > .45 ? 7 : vmax;
+    const gap = this.traffic.ahead(c, []);
+    const target = tx == null ? 0 : Math.min(vmax, Math.abs(dh) > .9 ? 4 : Math.abs(dh) > .45 ? 7 : vmax, Math.max(0, (gap - 2.5) * .9));
     c.v += Math.max(-9 * dt, Math.min(4 * dt, target - c.v)); c.brake = target < c.v - .3 ? 1 : 0;
-    c.x += Math.sin(c.h) * c.v * dt; c.z += Math.cos(c.h) * c.v * dt;
-    if (!far) { this.world.collide(c.x, c.z, c.wid * .55, h.col); if (h.col.hit) { c.x = h.col.x; c.z = h.col.z; c.v *= .6; } }
+    const clear = advanceNPC(c, dt, this.traffic, this.world, h.col, previousHeading);
+    A.blockedTime = tx != null && (!clear || (gap <= 2.6 && c.v < .2)) ? (A.blockedTime || 0) + dt : 0;
+    if (A.blockedTime >= T.driving.blockedSeconds) {
+      const exit = findExit(c, this.traffic.cars, this.world);
+      if (exit) { this.aiExitCar(h, exit); return; }
+      A.blockedTime = 0;
+    }
     c.rx = c.x; c.rz = c.z; c.rh = c.h; h.x = c.x; h.z = c.z; h.h = c.h; h.speed = c.v;
     if (c.v > 6 && !far) this.crowd.scare(c.x + Math.sin(c.h) * 6, c.z + Math.cos(c.h) * 6, 5, 2);
     // 体当たり：はねたら走り去る
@@ -852,7 +877,7 @@ export class Game {
     const kAct = this.all.filter(h => h.role === 'kuro' && !h.dead && !h.gone).length;
     const html = `<div class="role ${P.role}">${P.role === 'kuro' ? 'クロ' : 'シロ'}</div><div class="who">${esc(P.name)}</div><ul>${obj}</ul>
       <div class="row"><span>${this.sudden ? '<b class="red">サドンデス</b>' : '残り ' + fmt(this.time)}</span><span>${bc.txt} <b>${fmt(bc.t)}</b></span></div>
-      ${this.pending ? `<div class="row small"><span class="red">⚠ ${DISTRICTS[this.pending.i].n} 封鎖まで ${Math.ceil(this.pending.t)}秒</span><span>${this.districtAt(P.x, P.z) === this.pending.i ? '<b class="red">ここ！</b>' : ''}</span></div>` : ''}
+      ${this.pending ? `<div class="row small warning"><span class="red">⚠ ${DISTRICTS[this.pending.i].n} 封鎖まで ${Math.ceil(this.pending.t)}秒</span><span>${this.districtAt(P.x, P.z) === this.pending.i ? '<b class="red">ここ！</b>' : ''}</span></div>` : ''}
       <div class="row small"><span>生存 ${this.all.filter(h => !h.dead && !h.gone).length}/12</span><span>クロ残り ${kAct}${this.escaped.length ? '（逃亡' + this.escaped.length + '）' : ''}</span></div>
       <div class="sites">${this.sites.map(s => `<i class="${s.broken ? 'br' : 'ok'}" title="${esc(s.name)}"></i>`).join('')}</div>`;
     if (this.fr % 6 === 1) $('#gobj').innerHTML = html;

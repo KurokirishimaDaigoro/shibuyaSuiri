@@ -298,6 +298,30 @@ body.touch.crime #gprompt{bottom:36%;min-width:0;font-size:13px;max-width:65vw}
   body.touch.crime #gobj{right:calc(114px + env(safe-area-inset-right));width:198px}
   body.touch.crime #feed{top:48%;right:calc(110px + env(safe-area-inset-right))}
 }
+#actions .extra,body.title #touch{display:none}
+body.touch.crime #actions{
+  position:fixed;right:calc(8px + env(safe-area-inset-right));bottom:calc(32px + env(safe-area-inset-bottom));z-index:7;
+  display:grid;grid-template-columns:repeat(2,1fr);gap:5px;pointer-events:none
+}
+body.touch.crime #actions .tb{
+  position:static;display:grid;pointer-events:auto;width:clamp(46px,8vw,54px);height:clamp(46px,8vw,54px);
+  border-radius:16px;font-size:11px;padding:0;letter-spacing:-.4px;white-space:nowrap
+}
+body.touch.crime #actions #bAct{grid-column:span 2;width:100%;font-size:14px}
+body.touch.crime #actions #bAttack{background:#99234ac9}
+body.touch.crime #actions [aria-pressed=true],body.touch.crime #actions .tb.down{background:#087887}
+body.touch.crime #actions.driving .extra{display:none}
+body.touch.crime #gobj .row.small{gap:3px;flex-wrap:wrap}
+body.touch.crime #gobj .row.small .red{color:#ffb686!important;font-weight:700}
+@media(max-height:440px) and (orientation:landscape){
+  body.touch.crime #gobj{right:calc(130px + env(safe-area-inset-right));width:min(198px,34vw)}
+  body.touch.crime #actions .tb{height:46px}
+  body.touch.crime #gobj ul{margin:2px 0}
+  body.touch.crime #gobj{pointer-events:auto;touch-action:manipulation}
+  body.touch.crime #gobj:not(.expanded) :is(ul,.sites,.row.small:not(.warning)){display:none}
+  body.touch.crime #gobj::before{content:"詳細 ＋";float:right;font-size:11px;color:#7deeff}
+  body.touch.crime #gobj.expanded::before{content:"閉じる"}
+}
 </style>
 </head>
 <body>
@@ -362,9 +386,15 @@ body.touch.crime #gprompt{bottom:36%;min-width:0;font-size:13px;max-width:65vw}
 </div></div>
 <div id="touch">
   <div id="szone"></div><div id="stick"><div id="knob"></div></div>
+  <div id="actions">
+  <button class="tb extra" id="bCrouch" aria-pressed="false">しゃがむ</button>
+  <button class="tb extra" id="bNext">武器切替</button>
+  <button class="tb extra" id="bAim">構え</button>
+  <button class="tb extra" id="bAttack">攻撃</button>
   <div class="tb" id="bAct">乗る</div>
   <div class="tb" id="bJump">ジャンプ</div>
   <div class="tb" id="bView">視点</div>
+  </div>
   <div id="tbar"><button id="bHelp">？</button><button id="bMap">地図</button><button id="bTime">時間</button><button id="bWx">天気</button><button id="bFs">全画面</button></div>
 </div>
 <div id="tguide" hidden><div class="card">
@@ -376,6 +406,7 @@ body.touch.crime #gprompt{bottom:36%;min-width:0;font-size:13px;max-width:65vw}
     <dt>乗る</dt><dd>車の近くで光ったら押す。運転中は「降りる」</dd>
     <dt>ジャンプ</dt><dd>運転中は押している間サイドブレーキ</dd>
     <dt>視点</dt><dd>徒歩：カメラの距離を変える／運転中：車内視点</dd>
+    <dt>渋谷クロ</dt><dd>構えは長押し。攻撃・しゃがむ・武器切替はタップ</dd>
     <dt>上のボタン</dt><dd>地図・時間の早送り・天気・全画面</dd>
   </dl>
   <div class="note land">横向きで遊ぶのがおすすめです。</div>

@@ -1,3 +1,4 @@
+import { canBoard } from './trafficSafety.js';
 import { createHeadlightSelector, findExit } from './vehicleProximity.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -192,6 +193,11 @@ async function main() {
       releases.push(release);
     };
     btn('#bAct', () => { input.press('interact'); input.hold('interact', true); }, () => input.hold('interact', false));
+    $('#gobj').addEventListener('click', () => $('#gobj').classList.toggle('expanded'));
+    btn('#bAttack', () => input.press('attack'));
+    btn('#bAim', () => input.hold('aim', true), () => input.hold('aim', false));
+    btn('#bCrouch', () => input.press('crouch'));
+    btn('#bNext', () => input.press('weaponNext'));
     btn('#bJump', () => input.hold('jump', true), () => input.hold('jump', false));
     btn('#bView', () => { if (driver.car) fp = !fp; else dist = dist > 6 ? 3.2 : dist > 4 ? 8 : 4.6; });
     const tap = (id, f) => $(id).addEventListener('click', (e) => { e.preventDefault(); sound.start(); f(); });
@@ -228,7 +234,7 @@ async function main() {
     for (const p of crowd.around(car.x, car.z, car.len)) if (inside(p.rx, p.rz)) { combat.killMob(p, player, 'car'); combat.bleed(p.rx, .8, p.rz, hx, hz, 10); shake = .4; sound.crash(8); }
     for (const a of combat.actors) if (a !== player && !a.dead && a.kind !== 'drone' && inside(a.x, a.z)) { combat.damage(a, v * T.car.dmgPerMps, player, { weapon: 'car', car }); a.x += hx * 1.5; a.z += hz * 1.5; shake = .5; sound.crash(10); }
   }
-  const nearCar = () => { let best = null, bd = 1e9; for (const c of traffic.cars) { const d = Math.hypot(c.rx - player.x, c.rz - player.z) - c.len / 2; if (d < 2.2 && d < bd) { bd = d; best = c; } } return best; };
+  const nearCar = () => { let best = null, bd = 1e9; for (const c of traffic.cars) { if (!canBoard(c)) continue; const d = Math.hypot(c.rx - player.x, c.rz - player.z) - c.len / 2; if (d < 2.2 && d < bd) { bd = d; best = c; } } return best; };
 
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
@@ -252,7 +258,7 @@ async function main() {
   $('#tChars').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) pickChar(+b.dataset.i); });
   $('#tSide').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; sel.side = b.dataset.v; document.querySelectorAll('#tSide button').forEach(x => x.classList.toggle('on', x === b)); });
   const leaveCar = () => { if (driver.car) toggleCar(true); };
-  function showTitle() { mode = 'title'; document.body.classList.add('title'); leaveCar(); document.body.classList.remove('crime'); $('#title').hidden = false; $('#ghud').hidden = true; player.root.visible = false; $('#mission').hidden = true; $('#help').style.display = 'none'; }
+  function showTitle() { resetInput(); input.crouch = false; mode = 'title'; document.body.classList.add('title'); leaveCar(); document.body.classList.remove('crime'); $('#title').hidden = false; $('#ghud').hidden = true; player.root.visible = false; $('#mission').hidden = true; $('#help').style.display = 'none'; }
   game.onTitle = showTitle;
   $('#tStart').addEventListener('click', () => { sound.start(); document.body.classList.remove('title'); setTimeout(() => { if (help) { help = false; $('#help').classList.add('min'); } }, 30000); leaveCar(); mode = 'crime'; document.body.classList.add('crime'); $('#title').hidden = true; $('#help').style.display = ''; player.root.visible = true; game.lastSel = { ...sel }; game.start(game.lastSel); yaw = player.h + Math.PI; pitch = .28; dist = 4.6; });
   $('#tFree').addEventListener('click', () => { sound.start(); document.body.classList.remove('title'); mode = 'free'; document.body.classList.remove('crime'); $('#title').hidden = true; $('#help').style.display = ''; player.root.visible = true; player.dead = false; player.hp = 100; player.weapon = 'fist'; const sp = game.nearWalk(12, 40); player.x = sp[0]; player.z = sp[1]; player.h = Math.PI; yaw = player.h + Math.PI; mission.timer = 3; });
@@ -391,6 +397,14 @@ async function main() {
         pe.classList.toggle('show', ready);
       }
     } else {
+      const actions = $('#actions');
+      if (actions.classList.contains('driving') !== !!car) {
+        resetInput();
+        actions.classList.toggle('driving', !!car);
+      }
+      const crouch = $('#bCrouch');
+      if (crouch.getAttribute('aria-pressed') !== String(input.crouch))
+        crouch.setAttribute('aria-pressed', String(input.crouch));
       const ba = $('#bAct');
       const lab = car ? '降りる' : action ? (action.hold ? '長押し' : '調べる') : '乗る'; if (ba.textContent !== lab) ba.textContent = lab; ba.classList.toggle('ready', !!action || ready && !car); ba.style.opacity = action || ready ? '' : '.4';
       const bj = $('#bJump'), lj = car ? 'ブレーキ' : 'ジャンプ'; if (bj.textContent !== lj) bj.textContent = lj;

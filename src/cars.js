@@ -158,7 +158,7 @@ export class Traffic {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       const a = this.grid.get((gx + i) * 4096 + gz + j); if (!a) continue;
       for (const o of a) {
-        if (o === car) continue; const dx = o.x - car.x, dz = o.z - car.z; const f = dx * hx + dz * hz; if (f <= 0 || f > 30) continue;
+        if (o === car || o.hidden) continue; const dx = o.x - car.x, dz = o.z - car.z; const f = dx * hx + dz * hz; if (f <= 0 || f > 30) continue;
         const lat = Math.abs(-dx * hz + dz * hx); if (lat > 1.7) continue;
         const d = f - (car.len + o.len) / 2; if (d < best) best = d;
       }
@@ -220,7 +220,7 @@ export class Traffic {
 // プレイヤーの運転（アーケード寄り）
 export class Driver {
   constructor(world) { this.W = world; this.steer = 0; this.vx = 0; this.vz = 0; this.col = {}; }
-  enter(car) { this.car = car; car.ai = false; car.mission = false; this.v = car.v * .5; this.vx = this.vz = 0; this.steer = 0; car.x = car.rx; car.z = car.rz; car.h = car.rh; this.slip = 0; }
+  enter(car) { this.car = car; car.parked = false; car.ai = false; car.mission = false; this.v = car.v * .5; this.vx = this.vz = 0; this.steer = 0; car.x = car.rx; car.z = car.rz; car.h = car.rh; this.slip = 0; }
   exit() { const c = this.car; c.v = 0; c.brake = 0; this.car = null; c.parked = true; return c; }
   update(dt, inp, traffic, onHit) {
     const c = this.car; if (!c || !(dt > 0)) return;
