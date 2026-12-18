@@ -99,3 +99,24 @@ test('車に押された側も壁を越えず、空いている側に分離す�
   assert.ok(other.rx >= .99 - 1e-8, 'penetration=' + (.99 - other.rx));
   assert.ok(car.rx - other.rx >= 2.84 - 1e-8);
 });
+
+test('両壁の間で分離しきれない場合も壁を優先し、補正回数を制限する', () => {
+  let calls = 0;
+  const driver = new Driver({ R: 1000, collide(x,z,r,out) {
+    calls++;
+    out.x = Math.max(r,Math.min(4-r,x));
+    out.z = z;
+    out.hit = out.x !== x;
+  }});
+  const car = { ...parked(), rx: 1 };
+  const other = { ...parked(), x: 3, rx: 3, z: 0 };
+  driver.enter(car);
+  for (let i = 0; i < 120; i++) {
+    calls = 0;
+    driver.update(1/60, {}, { cars: [other] });
+    assert.ok(calls <= 8);
+    assert.ok(Math.abs(car.rx - .99) < 1e-8);
+    assert.ok(Math.abs(other.rx - 3.01) < 1e-8);
+    assert.equal(driver.v, 0);
+  }
+});
