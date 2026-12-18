@@ -694,9 +694,15 @@ export class Game {
   }
   goTo(h, x, z, st, run = false) { const A = h.ai; A.path = this.nav.path(h.x, h.z, x, z); A.pi = 0;
     // 新しい経路の先頭も pi=0 になるため、前の経路の回避状態を破棄する。
-    A.stuck = A.stT = A.noclipT = 0;
+    // 追跡は約1.2秒ごとに再探索する。2秒間の移動量は経路とは独立に測る。
+    if (A.st !== st) {
+      A.stuck = A.stT = 0;
+      A.sx = h.x; A.sz = h.z;
+    } else if (st !== 'stalk' || A.passTarget || A.stuck >= T.ai.stuckLimit) {
+      A.stuck = 0;
+    }
+    A.noclipT = 0;
     A.passTarget = A.ncPi = null;
-    A.sx = h.x; A.sz = h.z;
     // もう通り過ぎた経由点は飛ばす（引き返して往復しないように）
     const P = A.path; while (A.pi < P.length - 1) { const a = P[A.pi], b = P[A.pi + 1]; if (Math.hypot(b[0] - h.x, b[1] - h.z) < Math.hypot(b[0] - a[0], b[1] - a[1]) + .5) A.pi++; else break; }
     A.st = st; A.run = run; A.dest = [x, z]; A.pathT = this.elapsed; A.bestD = 1e9; A.dT = 0; }

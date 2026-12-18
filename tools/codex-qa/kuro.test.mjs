@@ -167,3 +167,23 @@ test('壁沿いを始める前の停滞時間を救済判定に含めない',()=
   assert.ok(!ai.passTarget);
   assert.equal(ai.dT,.05);
 });
+
+test('追跡の経路を1.25秒ごとに更新しても壁際の停滞を検知する',()=>{
+  const {game,h,ai,tick}=trappedWalker();
+  game.R=()=>.25;
+  game.nav={path:()=>[[20,0]]};
+  game.world.collide=(x,z,r,out)=>Object.assign(out,{x:0,z:0,hit:true,nx:-1,nz:0});
+  h.grudge={x:20,z:0};
+  const replan=()=>Game.prototype.goTo.call(game,h,20,0,'stalk');
+  for(let i=0;i<85;i++){
+    if(i%25===0) replan();
+    tick();
+    if(i===45) assert.equal(ai.stuck,1);
+    if(ai.passTarget) break;
+  }
+  assert.equal(ai.passTarget,ai.path[0]);
+  replan();
+  assert.equal(ai.passTarget,null);
+  assert.equal(ai.stuck,0);
+  assert.equal(ai.ncPi,null);
+});
