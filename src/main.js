@@ -207,7 +207,8 @@ async function main() {
     const updateDrive = (id, next) => {
       const prev = fingers.get(id);
       if (prev === next) return;
-      if (next) fingers.set(id, next);
+      // null は領域外で待機中の指。離した場合だけ追跡を終了する。
+      if (next !== undefined) fingers.set(id, next);
       else fingers.delete(id);
       const pressed = new Set(fingers.values());
       for (const [button, key] of driveKeys) {
@@ -226,7 +227,15 @@ async function main() {
       button.addEventListener('pointermove', e => {
         if (!fingers.has(e.pointerId)) return;
         const next = document.elementFromPoint(e.clientX, e.clientY);
-        if (driveKeys.has(next) && next.parentElement === button.parentElement) updateDrive(e.pointerId, next);
+        const pair = button.parentElement;
+        if (driveKeys.has(next) && next.parentElement === pair) {
+          updateDrive(e.pointerId, next);
+          return;
+        }
+        // ボタン間の隙間では維持し、組の外へ滑ったらその指だけ解除。
+        const rect = pair.getBoundingClientRect();
+        if (e.clientX < rect.left || e.clientX >= rect.right ||
+            e.clientY < rect.top || e.clientY >= rect.bottom) updateDrive(e.pointerId, null);
       });
       for (const event of ['pointerup','pointercancel','lostpointercapture']) {
         button.addEventListener(event, e => updateDrive(e.pointerId, undefined));
