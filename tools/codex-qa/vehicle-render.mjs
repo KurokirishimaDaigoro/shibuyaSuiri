@@ -25,9 +25,10 @@ export function measure(count) {
   const buffers=new Set();
   let triangles=0;
   for(const m of Object.values(t.meshes)){
-    triangles+=m.count*m.geometry.attributes.position.count/3;
+    triangles+=m.count*(m.geometry.index?.count ?? m.geometry.attributes.position.count)/3;
     for(const g of [m.geometry,t.geo?.[t.cars.find(c=>c.mesh===m).type]]){
       if(!g) continue;
+      if(g.index) buffers.add(g.index.array.buffer);
       for(const a of Object.values(g.attributes)) buffers.add(a.array.buffer);
     }
   }
