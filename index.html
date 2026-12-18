@@ -27,7 +27,10 @@ html,body{margin:0;height:100%;background:#05050a;color:var(--ink);font:15px/1.4
 /* 左下：ミニマップ・速度・時刻 */
 #bl{left:22px;bottom:20px;display:flex;align-items:flex-end;gap:14px}
 #mini{width:200px;height:200px;border-radius:50%;box-shadow:0 0 0 3px rgba(255,255,255,.1),0 0 0 4px rgba(255,45,138,.45),0 8px 30px rgba(0,0,0,.6)}
-#stats{padding-bottom:6px}
+#stats{padding-bottom:6px;text-shadow:0 1px 3px #000,0 0 6px #000}
+body:not(.title) #stats{background:#090913b8;border-radius:9px;box-shadow:0 0 0 4px #090913b8}
+body:not(.title) #spdu{color:#e2dfed}
+body:not(.title) #clock{color:#ff77b3}
 #spdrow{display:flex;align-items:baseline;gap:6px}
 #spd{font:400 52px/1 "Dela Gothic One",sans-serif;color:#fff;text-shadow:0 0 14px rgba(41,230,255,.65);min-width:1.6ch;text-align:right;font-variant-numeric:tabular-nums}
 #spdu{font-size:13px;color:#bcb6c9}
@@ -364,17 +367,17 @@ body.touch.crime:has(#toast.show) #area{visibility:hidden}
 }
 body.touch.crime #gobj .aid span{white-space:nowrap}
 body.touch.crime #gobj .row.small{gap:3px;flex-wrap:wrap}
-body.touch.crime #gobj .row.warning{
+#gobj .row.warning{
   background:#391f1a;border-left:3px solid #ff9454;border-radius:4px;
   margin:3px 0;padding:3px 4px;align-items:center;line-height:1.3
 }
 body.touch.crime #gobj .warning span:first-child{flex:1}
 body.touch.crime #gobj .warning strong{display:inline-block;white-space:nowrap}
 #gobj .warning strong{font-variant-numeric:tabular-nums}
-body.touch.crime #gobj .warning.urgent{border-color:#ff5268;background:#631629}
-body.touch.crime #gobj .warning.urgent .red{color:white!important}
+#gobj .warning.urgent{border-color:#ff5268;background:#631629}
+#gobj .row.small.warning.urgent .red{color:white!important}
 body.touch.crime #gobj .row.warning span:last-child:empty{display:none}
-body.touch.crime #gobj .row.small .red{color:#ffb686!important;font-weight:700}
+#gobj .row.small.warning .red{color:#ffbe91!important;font-weight:700}
 @media(max-height:440px) and (orientation:landscape){
   body.touch.crime #gobj{right:calc(130px + env(safe-area-inset-right));width:min(198px,34vw)}
   body.touch.crime #actions .tb{height:46px}
