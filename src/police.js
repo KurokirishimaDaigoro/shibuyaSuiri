@@ -98,7 +98,7 @@ export class Police {
       if (!d.active) continue;
       const leaving = !tgt || di > wantD;
       let tx, tz;
-      if (leaving) { tx = d.x + Math.sin(d.h) * 50; tz = d.z + Math.cos(d.h) * 50; d.y += dt * 6; if (d.y > 70) { d.active = false; m.visible = false; this.combat.remove(d); continue; } }
+      if (leaving) { d.sees = false; tx = d.x + Math.sin(d.h) * 50; tz = d.z + Math.cos(d.h) * 50; d.y += dt * 6; if (d.y > 70) { d.active = false; m.visible = false; this.combat.remove(d); continue; } }
       else {
         d.ang += dt * .5; const searching = h.evade > 1.5; const rr = searching ? 10 + (d.id.charCodeAt(5) % 3) * 5 : 1.5 + di * 2; /* 追跡中も少し離れて回り（見つける範囲 7m×見えやすさ の内側）、2台が真上で重ならない */
         tx = (searching ? h.x : tgt.x) + Math.cos(d.ang + di) * rr; tz = (searching ? h.z : tgt.z) + Math.sin(d.ang + di) * rr;
