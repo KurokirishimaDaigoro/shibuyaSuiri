@@ -21,5 +21,7 @@ export const T = {
     tools: 3, cases: 2, toolMul: 1.5, lvAt: [1, 3], lvMul: [1, 1.25, 1.5], teamBonus: .12, maxMul: 3, freeAfter: 12, brisk: 2.6 },
   ai: { visibleRadius: 260, stuckLimit: 2, progressTimeout: 4, killMaxWitness: 2, stalkDist: 9, decide: .25, sightBody: 14 },
   pickups: { guns: 16, knives: 10, radius: 300, respawn: 75, grab: 1.8, mapR: 150, clearR: 8, placeTries: 8 },
+  /* 試合中盤のイベント（何も起きない時間を埋める）：first 秒後から、最後の殺害から lull 秒たっていれば every 秒ごとに1つ */
+  events: { first: 100, every: 70, lull: 40, tipKeep: 240, tipScore: .8, darkT: 45, darkSight: .45, supplyAmmo: 24 },
   car: { dmgPerMps: 10, minSpeed: 5, aiSpeed: 12, aiRam: 15, aiTakeDist: 140, aiFrom: 60, aiRetry: 45 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
 };

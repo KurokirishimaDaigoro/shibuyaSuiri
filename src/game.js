@@ -145,6 +145,7 @@ function hideTag(t) {
 export class Game {
   constructor(c) {
     Object.assign(this, c); // scene, world, crowd, traffic, combat, stealth, police, sound, hud, fx, player
+    this.stealth.darkAt = (x, z) => !!(this.active && this.dark && this.districtAt(x, z) === this.dark.i);
     this.nav = new Nav(this.world); this.dnav = new Nav(this.world, true); this.active = false;
     // 封鎖の境界に立つ光の壁（赤＝封鎖済み、オレンジ＝予告中）。30m格子の境目に厚みのある箱を並べる
     this.walls = makeWalls();
@@ -296,7 +297,7 @@ export class Game {
     for (const h of this.all) { if (!h.partMesh) { h.partMesh = partMesh(); h.root.add(h.partMesh); } h.part = 0; }
     for (const p of this.pickups) { p.drop = false; p.holder = null; p.freeAt = null; this.placePickup(p); }
     this.koban.used = false; this.bodies = []; this.log = []; this.feedList = []; this.time = T.match.time; this.elapsed = 0; this.sudden = false; this.suddenT = 0; this.meetCd = 25; this.meeting = null; this.ended = false;
-    this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = [];
+    this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = []; this.evT = T.events.first; this.tips = []; this.dark = null; this.evN = 0;
     this.police.reset(); this.combat.clearEffects(); this.repairT = 0; this.changeT = 0; this.active = true; this.watch = { mobs: 0, named: 0 }; this.wT = 0;
     $('#ghud').hidden = false; $('#feed').innerHTML = '';
     /* 恨みの理由（世界観の味付け。役の発表と結果画面に出る。仲間どうしで重ならない） */
@@ -545,11 +546,50 @@ export class Game {
     // 緊急ボタンのランプ
     this.koban.mesh.userData.lamp.material.color.setRGB(this.koban.used ? .4 : (Math.sin(this.elapsed * 4) > 0 ? 8 : 2), .3, .2);
     this.closeUpdate(dt); if (this.ended) return;
+    this.eventUpdate(dt);
     this.busUpdate(dt, ctx);
     // NPC
     for (const h of this.all) if (!h.isPlayer) this.aiUpdate(h, dt, ctx);
     // 勝敗
     this.winCheck();
+  }
+  // 渋谷ニュース：試合の中盤、しばらく何も起きないときに街の出来事を1つ起こす（タレコミ・停電・補給物資）
+  eventUpdate(dt) {
+    const E = T.events, P = this.player;
+    if (this.dark && (this.dark.t -= dt) <= 0) { this.feed(`💡 ${DISTRICTS[this.dark.i].n}の停電が復旧した`, ''); this.dark = null; }
+    for (const h of this.all) { if (h.isPlayer || !h.ai?.dressAt || this.elapsed < h.ai.dressAt || h.dead || h.gone) continue; const w = this.stealth.watchers(h, this.all.filter(o => !o.dead && !o.gone && o !== h && o.role === 'shiro')); if (w.named) { h.ai.dressAt += 5; continue; } h.ai.dressAt = 0; const opts = CHARS.filter(c => c.jacket !== h.color); const c = opts[Math.floor(this.R() * opts.length)]; h.color = c.jacket; h.cw = c.cw; h.setJacket(c.jacket); }
+    if (this.sudden) return; this.evT -= dt; if (this.evT > 0) return;
+    const lastKill = this.kills.length ? this.kills[this.kills.length - 1].t : -1e9; if (this.elapsed - lastKill < E.lull) { this.evT = 10; return; }
+    this.evT = E.every;
+    const kinds = ['tip', 'dark', 'supply'].filter(k => k !== this.lastEv && (k !== 'dark' || !this.dark)); const k = kinds[Math.floor(this.R() * kinds.length)]; this.lastEv = k; this.evN++;
+    if (k === 'tip') {
+      const ks = this.all.filter(h => h.role === 'kuro' && !h.dead && !h.gone); if (!ks.length) return;
+      /* 前に流れた色とは違う色を選ぶ。全員もう流れていたら、色ではなく居場所のタレコミにする（同じ情報を繰り返さない） */
+      const fresh = ks.filter(h => !this.tips.some(tp => tp.cw === h.cw)); const t = (fresh.length ? fresh : ks)[Math.floor(this.R() * (fresh.length || ks.length))];
+      if (fresh.length) {
+        this.tips.push({ cw: t.cw, t: this.elapsed });
+        this.feed(`📻 渋谷ニュース：匿名のタレコミ「恨みを持つ者の1人は、${t.cw}の服を着ている」`, 'warn');
+        if (P.role === 'kuro' && P.cw === t.cw && !P.dead && !P.gone) this.fx.banner('タレコミ', `「${t.cw}の服」の噂が流れた。着替えるなら今だ（E：着替え）`, 'lose');
+        else if (P.role === 'shiro') this.fx.banner('タレコミ', `クロの1人は「${t.cw}の服」らしい`, 'start');
+        for (const h of ks) if (!h.isPlayer && h.cw === t.cw && this.R() < .6) h.ai.dressAt = this.elapsed + 8 + this.R() * 20; /* クロAIも噂を聞いて着替えることがある */
+      } else {
+        const z = this.zone(t.x, t.z); this.tips.push({ zone: z, t: this.elapsed });
+        this.feed(`📻 渋谷ニュース：匿名のタレコミ「恨みを持つ者が、いま${z}のあたりにいる」`, 'warn');
+        this.fx.banner('タレコミ', P.role === 'kuro' && P === t ? `あなたの居場所（${z}）が流れた。離れろ` : `クロの1人が${z}のあたりにいるらしい`, P === t ? 'lose' : 'start');
+      }
+      this.sound.ui('alarm');
+    } else if (k === 'dark') {
+      const cand = DISTRICTS.map((d, i) => i).filter(i => !this.closed.has(i) && (!this.pending || this.pending.i !== i) && !DISTRICTS[i].safe); const i = cand[Math.floor(this.R() * cand.length)]; if (i === undefined) return;
+      this.dark = { i, t: E.darkT };
+      this.feed(`📻 渋谷ニュース：${DISTRICTS[i].n}一帯で停電。${E.darkT}秒ほど、そこでは人目につきにくい`, 'warn'); this.sound.ui('alarm');
+      if (this.districtAt(P.x, P.z) === i) this.fx.banner('停電', `${DISTRICTS[i].n}の明かりが落ちた。${P.role === 'kuro' ? '今なら見られにくい' : '背後に気をつけろ'}`, P.role === 'kuro' ? 'win' : 'lose');
+    } else {
+      const p = this.pickups.find(p => p.kind === 'gun' && p.taken && !p.unique) || this.pickups.find(p => p.kind === 'gun' && !p.drop && !p.supply); if (!p) return;
+      this.placePickup(p); p.drop = true; p.supply = true; p.ammo = E.supplyAmmo;
+      const dir = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((Math.atan2(p.x - P.x, -(p.z - P.z)) / (Math.PI * 2)) * 8 + 8)) % 8];
+      this.feed(`📦 渋谷ニュース：${this.zone(p.x, p.z)}に不審な荷物（弾の多い拳銃）。ここから${dir}へ${Math.round(Math.hypot(p.x - P.x, p.z - P.z) / 10) * 10}m`, 'warn'); this.sound.ui('alarm');
+      this.fx.banner('補給物資', `${this.zone(p.x, p.z)}に拳銃と弾${E.supplyAmmo}発。地図に表示`, 'start');
+    }
   }
   canTake(h, p) { return p.kind === 'gun' || (p.kind === 'knife' ? !h.hasKnife : p.kind === 'tool' ? !h.hasTool : !h.hasCase); }
   // 持ち主が倒れたら、工具セット・部品ケースをその場に落とす（封鎖区域なら別の場所へ）
@@ -566,7 +606,7 @@ export class Game {
     if (v.hasGun && v.ammo > 0) put('gun', v.ammo); if (v.hasKnife) put('knife'); v.hasGun = false; v.hasKnife = false; v.ammo = 0; v.mag = 0;
   }
   take(h, p) {
-    p.taken = true; p.mesh.visible = false; p.respawnAt = this.elapsed + T.pickups.respawn; const dropped = p.drop; p.drop = false;
+    p.taken = true; p.mesh.visible = false; p.respawnAt = this.elapsed + T.pickups.respawn; const dropped = p.drop; p.drop = false; if (p.supply && h.isPlayer === false && Math.hypot(p.x - this.player.x, p.z - this.player.z) < 200) this.feed(`補給物資の拳銃を誰かが持ち去った（${this.zone(p.x, p.z)}）`, ''); p.supply = false;
     if (p.unique) {
       p.holder = h; p.freeAt = null; if (p.kind === 'tool') h.hasTool = true; else h.hasCase = true;
       if (h.isPlayer) { this.sound.ui('pick'); this.fx.banner(AID_NAME[p.kind], p.kind === 'tool' ? `取り付けが${T.repair.toolMul}倍速くなる` : '部品箱で部品を2個受け取れる', h.role === 'kuro' ? 'lose' : 'win'); this.feed(h.role === 'kuro' ? `${AID_NAME[p.kind]}を奪った：シロに使わせない` : `${AID_NAME[p.kind]}を拾った`, 'ok'); }
@@ -946,6 +986,7 @@ export class Game {
     const recent = this.log.filter(l => this.elapsed - l.t < 150 && (['kill', 'shot', 'stab'].includes(l.what) || l.car)).slice(det ? -3 : -2);
     // 通行人の証言は色だけ。見間違いもある（似た色にも少し疑いが向く）
     for (const l of recent) { if (l.car) { lines.push([null, `目撃情報：${l.zone}で「${l.car}」が人を${l.what === 'kill' ? 'はねて' : 'ひっかけて'}走り去った（通行人${l.n}人）。運転手の顔は見えなかった`]); continue; } lines.push([null, `目撃情報：${l.zone}で「${l.cw}っぽい服」の人物が${VERB[l.what]}のを、通行人${l.n}人が見ていた`]); for (const h of alive) { if (h.cw === l.cw) add(h, l.n >= 5 ? 1.6 : 1.1); else if ((LOOKALIKE[l.cw] || []).includes(h.cw)) add(h, .5); } }
+    for (const tp of this.tips.filter(tp => tp.cw && this.elapsed - tp.t < T.events.tipKeep).slice(-2)) { lines.push([null, `タレコミ（${ago(this.elapsed - tp.t)}${this.elapsed - tp.t < 50 ? '' : '前'}）：恨みを持つ者の1人は「${tp.cw}の服」を着ていた`]); for (const h of alive) if (h.cw === tp.cw) add(h, T.events.tipScore); }
     if (!lines.length) lines.push([null, '誰も、何も見ていない。']);
     const reason = body ? `${by.s}が${body.v.s}の遺体を発見（${this.zone(body.x, body.z)}）` : `${by.s}が緊急ボタンを押した`;
     this.meeting = { t: T.match.meetingTime, lines, shown: 0, lineT: .6, votes: new Map(), score, alive, phase: 'talk', reason, my: undefined };
@@ -1141,6 +1182,7 @@ export class Game {
   marks() {
     if (!this.active) return null; const P = this.player, out = [];
     for (const i of this.closed) out.push({ cells: this.dcells[i], size: 30, c: 'rgba(255,40,40,.28)', cx: DISTRICTS[i].x, cz: DISTRICTS[i].z, label: '封鎖' });
+    if (this.dark) out.push({ cells: this.dcells[this.dark.i], size: 30, c: 'rgba(110,120,255,.32)', blink: true, cx: DISTRICTS[this.dark.i].x, cz: DISTRICTS[this.dark.i].z, label: `停電 ${Math.ceil(this.dark.t)}秒` });
     if (this.pending) out.push({ cells: this.dcells[this.pending.i], size: 30, c: 'rgba(255,170,0,.30)', blink: true, cx: DISTRICTS[this.pending.i].x, cz: DISTRICTS[this.pending.i].z, label: `封鎖まで${Math.ceil(this.pending.t)}秒` });
     for (const s of this.sites) out.push({ x: s.x, z: s.z, c: s.broken ? '#ff4a3a' : '#3aff9a', s: 'sq', edge: s.broken && P.role === 'shiro' && P.part, big: s.broken && P.part, label: s.broken ? '障害' : '' });
     for (const b of this.boxes) out.push({ x: b.x, z: b.z, c: '#29e6ff', s: 'sq', edge: P.role === 'shiro' && !P.part && this.sites.some(s => s.broken), label: P.role === 'shiro' && !P.part ? '部品' : '' });
@@ -1152,7 +1194,7 @@ export class Game {
     for (const r of this.police.robots) if (r.active && !r.dead) out.push({ x: r.x, z: r.z, c: '#ff3030', s: 'tri', local: true });
     const hs = this.police.info(P); if (hs && hs.flash) out.push({ x: hs.x, z: hs.z, c: 'rgba(255,60,60,.5)', big: true, local: true, blink: true });
     if (this.ping && (this.ping.t -= 1 / 60) > 0) out.push({ x: this.ping.x, z: this.ping.z, c: '#ffae00', edge: true, blink: true, local: true });
-    for (const p of this.pickups) if (!p.taken && (p.unique || Math.hypot(p.x - P.x, p.z - P.z) < T.pickups.mapR)) out.push(p.unique ? { x: p.x, z: p.z, c: p.kind === 'tool' ? '#ff8a1a' : '#b6ff3a', s: 'sq', label: P.role === 'shiro' ? (p.kind === 'tool' ? '工具' : 'ケース') : '' } : { x: p.x, z: p.z, c: p.kind === 'gun' ? '#29e6ff' : '#ff6ad5', local: true });
+    for (const p of this.pickups) if (!p.taken && (p.unique || p.supply || Math.hypot(p.x - P.x, p.z - P.z) < T.pickups.mapR)) out.push(p.unique ? { x: p.x, z: p.z, c: p.kind === 'tool' ? '#ff8a1a' : '#b6ff3a', s: 'sq', label: P.role === 'shiro' ? (p.kind === 'tool' ? '工具' : 'ケース') : '' } : { x: p.x, z: p.z, c: p.kind === 'gun' ? '#29e6ff' : '#ff6ad5', local: true });
     out.push({ x: this.koban.x, z: this.koban.z, c: '#ff8060', local: true });
     return out;
   }
