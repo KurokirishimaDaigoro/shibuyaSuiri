@@ -72,7 +72,7 @@ export function buildCity(world, scene, lights) {
 
   for (const b of world.buildings) {
     const key = Math.floor((b.cx + 900) / CH) + ',' + Math.floor((b.cz + 900) / CH);
-    let c = chunks.get(key); if (!c) { c = { pos: [], nor: [], uv: [], ab: [], col: [] }; chunks.set(key, c); }
+    let c = chunks.get(key); if (!c) { c = { indices: [], pos: [], nor: [], uv: [], ab: [], col: [] }; chunks.set(key, c); }
     const p = b.p, n = p.length / 2, seed = hash(b.i * 7 + 3), wc = WALLS[Math.floor(hash(b.i * 13) * WALLS.length)];
     const tint = .8 + .4 * hash(b.i * 29);
     const col = [wc[0] * tint * .8, wc[1] * tint * .8, wc[2] * tint * .8];
@@ -83,17 +83,18 @@ export function buildCity(world, scene, lights) {
       let nx = (bz - az) / L, nz = -(bx - ax) / L;
       if (world.inside(b, (ax + bx) / 2 + nx * .15, (az + bz) / 2 + nz * .15)) { nx = -nx; nz = -nz; }
       // 外向き法線に対して表になる順序で三角形を作る
-      const A = [ax, y0, az], B = [bx, y0, bz], C = [bx, y1, bz], D = [ax, y1, az];
-      const uvA = [u, y0], uvB = [u + L, y0], uvC = [u + L, y1], uvD = [u, y1];
-      const tri = (P, Q, S, tp, tq, ts) => {
-        // 法線と面の向きを合わせる
-        const e1 = [Q[0] - P[0], Q[1] - P[1], Q[2] - P[2]], e2 = [S[0] - P[0], S[1] - P[1], S[2] - P[2]];
-        const cx = e1[1] * e2[2] - e1[2] * e2[1], cz = e1[0] * e2[1] - e1[1] * e2[0];
-        if (cx * nx + cz * nz < 0) { [Q, S] = [S, Q]; [tq, ts] = [ts, tq]; }
-        c.pos.push(...P, ...Q, ...S); c.uv.push(...tp, ...tq, ...ts);
-        for (let k = 0; k < 3; k++) { c.nor.push(nx, 0, nz); c.ab.push(seed, 0, y1, 0); c.col.push(...col); }
-      };
-      tri(A, B, C, uvA, uvB, uvC); tri(A, C, D, uvA, uvC, uvD);
+      // 壁ごとに4頂点を共有。隣の壁とは法線やUVが異なる。
+      const v = c.pos.length / 3;
+      c.pos.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y1, az);
+      c.uv.push(u, y0, u + L, y0, u + L, y1, u, y1);
+      for (let k = 0; k < 4; k++) {
+        c.nor.push(nx, 0, nz);
+        c.ab.push(seed, 0, y1, 0);
+        c.col.push(...col);
+      }
+      const facing = ((bx - ax) * nz - (bz - az) * nx) * (y1 - y0);
+      if (facing < 0) c.indices.push(v, v+2, v+1, v, v+3, v+2);
+      else c.indices.push(v, v+1, v+2, v, v+2, v+3);
       // 看板・ビジョン（通りに面した壁）
       const mx = (ax + bx) / 2, mz = (az + bz) / 2;
       const street = world.road(mx + nx * 7, mz + nz * 7) > .5 || world.paved(mx + nx * 3, mz + nz * 3) > .3;
@@ -110,13 +111,29 @@ export function buildCity(world, scene, lights) {
     // 屋上
     const flat = []; for (let i = 0; i < n; i++) flat.push(new THREE.Vector2(p[2 * i], p[2 * i + 1]));
     let tris = []; try { tris = THREE.ShapeUtils.triangulateShape(flat, []); } catch (e) { tris = []; }
+    // 屋上とアンダーパスの天井は法線が逆なので、面ごとに頂点を共有する。
+    const roof = c.pos.length / 3;
+    if (tris.length) for (const q of flat) {
+      c.pos.push(q.x, y1, q.y);
+      c.nor.push(0, 1, 0);
+      c.uv.push(q.x, q.y);
+      c.ab.push(seed, 1, y1, 0);
+      c.col.push(...col);
+    }
+    const bottom = c.pos.length / 3;
+    if (tris.length && b.m > 1) for (const q of flat) {
+      c.pos.push(q.x, y0, q.y);
+      c.nor.push(0, -1, 0);
+      c.uv.push(0, 0);
+      c.ab.push(seed, 1, y1, 0);
+      c.col.push(col[0] * .5, col[1] * .5, col[2] * .5);
+    }
     for (const t of tris) {
-      const P = t.map(k => [p[2 * k], y1, p[2 * k + 1]]);
-      // 上向きになるよう並べ替え
-      const e1 = [P[1][0] - P[0][0], P[1][2] - P[0][2]], e2 = [P[2][0] - P[0][0], P[2][2] - P[0][2]];
-      if (e1[1] * e2[0] - e1[0] * e2[1] < 0) [P[1], P[2]] = [P[2], P[1]];
-      for (const q of P) { c.pos.push(...q); c.nor.push(0, 1, 0); c.uv.push(q[0], q[2]); c.ab.push(seed, 1, y1, 0); c.col.push(...col); }
-      if (b.m > 1) for (const q of [P[0], P[2], P[1]]) { c.pos.push(q[0], y0, q[2]); c.nor.push(0, -1, 0); c.uv.push(0, 0); c.ab.push(seed, 1, y1, 0); c.col.push(col[0] * .5, col[1] * .5, col[2] * .5); }
+      let [i, j, k] = t;
+      const a = flat[i], b1 = flat[j], b2 = flat[k];
+      if ((b1.y-a.y)*(b2.x-a.x) - (b1.x-a.x)*(b2.y-a.y) < 0) [j,k] = [k,j];
+      c.indices.push(roof+i, roof+j, roof+k);
+      if (b.m > 1) c.indices.push(bottom+i, bottom+k, bottom+j);
     }
     // 屋上設備
     const area = (b.x1 - b.x0) * (b.z1 - b.z0);
@@ -140,6 +157,7 @@ export function buildCity(world, scene, lights) {
   const group = new THREE.Group(); group.name = 'buildings';
   for (const c of chunks.values()) {
     const g = new THREE.BufferGeometry();
+    g.setIndex(c.indices);
     g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(c.nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(c.uv, 2));
