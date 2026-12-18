@@ -99,6 +99,13 @@ test('開始の時間は /ai limit hours の上限を守る', () => {
   assert.equal(new Date(s.until) - T0, 1 * 3600e3);
   applyCommand(s, cfg, T0, { name: 'start', arg: '8h' }, 'u', false);
   assert.equal(new Date(s.until) - T0, 1 * 3600e3);
+  /* 0時間は「未設定」ではなく、開始できない */
+  const z = initialState(cfg, T0);
+  applyCommand(z, cfg, T0, { name: 'limit', arg: 'hours=0' }, 'u', false);
+  const r = applyCommand(z, cfg, T0, { name: 'start', arg: '' }, 'u', false);
+  assert.equal(z.limits.hours, 0);
+  assert.equal(z.running, false);
+  assert.match(r.reply, /0時間/);
 });
 
 test('同時に動いた処理を合わせる：知らない停止は消さない・回数は大きいほう', () => {
