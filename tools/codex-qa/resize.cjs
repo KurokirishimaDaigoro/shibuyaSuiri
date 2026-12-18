@@ -69,6 +69,21 @@ const assert=require('node:assert/strict');
     console.log({result,rotated,stick});
     assert.deepEqual(stick,{x:0,y:0,id:null});
     assert.deepEqual(rotated,{size:[740,360,740/360],writes:2});
+    // Hold both driving controls across a same-orientation resize, then rotate.
+    await page.evaluate(()=>{
+      for(const [id,pointerId] of [['gas',43],['driveLeft',44]]){
+        document.getElementById(id).dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',pointerId}));
+      }
+    });
+    const driveState=()=>page.evaluate(()=>{
+      dispatchEvent(new Event('resize'));
+      const {input}=window.__G;
+      return [input.held('f'),input.held('l'),document.querySelectorAll('#gas.down,#driveLeft.down').length];
+    });
+    await page.setViewportSize({width:700,height:360});
+    assert.deepEqual(await driveState(),[true,true,2]);
+    await page.setViewportSize({width:360,height:700});
+    assert.deepEqual(await driveState(),[false,false,0]);
     assert.deepEqual(errors,[]);
     assert.deepEqual(result.initial,[360,640,360/640]);
     assert.equal(result.writes,0);

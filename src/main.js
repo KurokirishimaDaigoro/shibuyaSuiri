@@ -181,8 +181,11 @@ async function main() {
     addEventListener('resize', () => {
       const next = innerWidth > innerHeight;
       // 回転時に pointercancel が届かなくても、旧座標での移動を残さない。
-      if (landscape !== next && stick.id !== null) up({ pointerId: stick.id });
-      else if (stick.id === null) home();
+      if (landscape !== next) {
+        drag = null;
+        for (const release of releases) release();
+      }
+      if (stick.id === null) home();
       landscape = next;
     });
     const btn = (id, down, upF) => {
@@ -254,7 +257,10 @@ async function main() {
     }
     releases.push(() => {
       fingers.clear();
-      for (const button of driveKeys.keys()) button.classList.remove('down');
+      for (const [button, key] of driveKeys) {
+        button.classList.remove('down');
+        input.hold(key, false);
+      }
     });
     btn('#bJump', () => input.hold('jump', true), () => input.hold('jump', false));
     btn('#bView', () => { if (driver.car) fp = !fp; else dist = dist > 6 ? 3.2 : dist > 4 ? 8 : 4.6; });
