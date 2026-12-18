@@ -32,6 +32,11 @@ jobs:
        github.event.comment.author_association == 'OWNER' &&
        github.event.comment.user.type == 'User' &&
        startsWith(github.event.comment.body, '/ai'))
+    # 状態の書き換えを1つずつにする（同時に読み書きして停止や回数が消えるのを防ぐ）。
+    # ただし停止は、待機中に後のコメントで押し出されて消えないよう、毎回別の枠で動かす（書いた後に読み直して守る：control.mjs の update）。
+    concurrency:
+      group: ${{ ((github.event_name == 'workflow_dispatch' && inputs.command == 'stop') || startsWith(github.event.comment.body, '/ai stop')) && format('ai-stop-{0}', github.run_id) || 'ai-state' }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

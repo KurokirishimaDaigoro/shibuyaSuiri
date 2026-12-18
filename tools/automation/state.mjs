@@ -25,6 +25,7 @@ export function initialState(cfg, now) {
     startedAt: null,
     stoppedAt: null,
     stopReason: 'まだ開始していません',
+    stopSeq: 0,
     focus: '',
     task: null,
     today: { date: dayOf(now, cfg.timezone), claude: 0, codex: 0, merge: 0 },
@@ -83,6 +84,7 @@ export function stop(s, now, by, reason) {
   s.until = null;
   s.stoppedAt = now.toISOString();
   s.stopReason = reason;
+  s.stopSeq = (s.stopSeq || 0) + 1;
   addEvent(s, now, by, '停止：' + reason);
   return was;
 }
@@ -111,11 +113,26 @@ export function parseCommand(text) {
   return { name: (m[1] || 'help').toLowerCase(), arg: (m[2] || '').trim() };
 }
 
-function parseHours(arg, cfg) {
-  if (!arg) return cfg.hard.hours;
+// 時間の指定。省略時も、書いた値も、/ai limit hours=… の上限（とその上の変えられない上限）を超えない
+function parseHours(arg, cfg, max) {
+  const cap = Math.min(cfg.hard.hours, max || cfg.hard.hours);
+  if (!arg) return cap;
   const m = /^(\d+(?:\.\d+)?)\s*(h|時間)?$/i.exec(arg);
   if (!m) return null;
-  return Math.min(cfg.hard.hours, Math.max(0.25, Number(m[1])));
+  return Math.min(cap, Math.max(0.25, Number(m[1])));
+}
+
+// 書き込む直前の最新の状態（fresh）と、自分が読んでから変えた状態（ours）を合わせる。
+// - 自分が知らない停止（stopSeq が新しい）が入っていたら、停止を優先する（開始や状態確認で停止を消さない）
+// - 今日の回数は大きいほうを取る（同時に動いた判定の回数を消さない）
+export function reconcile(ours, fresh) {
+  if ((fresh.stopSeq || 0) > (ours.stopSeq || 0)) {
+    for (const k of ['running', 'until', 'stoppedAt', 'stopReason', 'stopSeq']) ours[k] = fresh[k];
+  }
+  if (fresh.today && ours.today && fresh.today.date === ours.today.date) {
+    for (const k of COUNT_KEYS) ours.today[k] = Math.max(ours.today[k] || 0, fresh.today[k] || 0);
+  }
+  return ours;
 }
 
 export function help() {
@@ -195,8 +212,8 @@ export function applyCommand(s, cfg, now, cmd, by, killed) {
   switch (cmd.name) {
     case 'start': {
       if (killed) return { reply: '⛔ 開始できません。リポジトリ変数 `AI_KILL` が `1` です。Settings → Secrets and variables → Actions → Variables で `0` にしてから、もう一度 `/ai start` としてください。' };
-      const hours = parseHours(cmd.arg, cfg);
-      if (hours == null) return { reply: '⚠️ 時間の書き方が分かりません。例：`/ai start` または `/ai start 4h`（最大' + cfg.hard.hours + '時間）' };
+      const hours = parseHours(cmd.arg, cfg, s.limits.hours);
+      if (hours == null) return { reply: '⚠️ 時間の書き方が分かりません。例：`/ai start` または `/ai start 4h`（最大' + Math.min(cfg.hard.hours, s.limits.hours) + '時間）' };
       const full = COUNT_KEYS.filter((k) => s.today[k] >= s.limits[k] && k !== 'merge');
       if (full.length) return { reply: '⛔ 今日の回数の上限に達しているので開始できません（' + full.map((k) => LIMIT_NAMES[k]).join('、') + '）。明日（日本時間0時に回数が戻ります）にもう一度 `/ai start` とするか、`/ai limit` で上限を変えてください。' };
       s.running = true;

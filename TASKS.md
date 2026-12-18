@@ -18,15 +18,15 @@ AIとユーザーの共通のやることリストです。自動開発（`docs/
 ## 基盤（自動ブラッシュアップ環境）
 | ID | 優先 | 分類 | 内容 | 担当 | 状態 | 依存 | 触るファイル |
 |---|---|---|---|---|---|---|---|
-| A-1 | P1 | 基盤 | CI（ビルド・単体テスト・Playwright動作確認）と引き継ぎ文書（SPEC/TASKS/PROGRESS/AGENTS/CLAUDE） | Claude | 完了 #1 | — | `.github/workflows/ci.yml`, `tools/ci/`, `*.md`, `package.json` |
-| A-2 | P1 | 基盤 | ユーザー設定：mainのルールセット（済）、Actionsの権限・予算・変数 `AI_KILL`・Secret（手順は DESIGN.md 4章。ラベルは A-3 の setup で作る） | ユーザー | 作業中 | A-1 | （GitHubの設定） |
-| A-3 | P1 | 基盤 | 管理用Issue（司令塔）と停止フラグ・緊急停止・回数の記録のワークフロー | Claude | 作業中 #2 | A-1, A-2 | `.github/workflows/ai-control.yml`, `tools/automation/` |
+| A-1 | P1 | 基盤 | CI（ビルド・単体テスト・Playwright動作確認）と引き継ぎ文書（SPEC/TASKS/PROGRESS/AGENTS/CLAUDE） | Claude | 作業中（このPR） | — | `.github/workflows/ci.yml`, `tools/ci/`, `*.md`, `package.json` |
+| A-2 | P1 | 基盤 | ユーザー設定：mainのルールセット、Actionsの権限、ラベル作成（手順は DESIGN.md 4章） | ユーザー | 着手可 | A-1 | （GitHubの設定） |
+| A-3 | P1 | 基盤 | 管理用Issue（司令塔）と停止フラグ・緊急停止・回数の記録のワークフロー | Claude | 着手可 | A-1, A-2 | `.github/workflows/ai-control.yml`, `tools/automation/` |
 | A-4 | P1 | 基盤 | Claudeの修正（claude-code-action）：Codexの指摘に1PRあたり最大3往復で対応 | Claude | 着手可 | A-3 | `.github/workflows/ai-fix.yml` |
 | A-5 | P1 | テスト | 検証：Actionsのbotが書いた `@codex review` でCodexが再レビューするか／Codexのbot名と届き方 | Claude | 着手可 | A-4 | （検証用のPR） |
 | A-6 | P2 | 基盤 | 自律ブラッシュアップ：ゲームを分析して改善候補を TASKS.md に登録し、上から順にPRを作る | Claude | 着手可 | A-5 | `.github/workflows/ai-develop.yml` |
 | A-7 | P3 | 基盤 | 外部（Museなど）からのタスク追加：Issueテンプレート「改善提案」→ `提案` として登録 | Claude | 提案 | A-6 | `.github/ISSUE_TEMPLATE/` |
 | A-8 | P2 | 基盤 | 小さな改善の自動マージ（`ai-merge.yml`）：区分ラベル・CI合格・Codexの未解決の指摘なし・禁止ファイルなしで自動マージし、Pagesを更新 | Claude | 着手可 | A-3 | `.github/workflows/ai-merge.yml` |
-| A-9 | P2 | 基盤 | 日本語の確認サイト（別リポジトリ）：PR・区分・CI・Codexのレビュー・タスク・停止状態をスマホで見られるページ。https://kurokirishimadaigoro.github.io/shibuyaSuiri-status/ | Claude | 完了 | — | （別リポジトリ） |
+| A-9 | P2 | 基盤 | 日本語の確認サイト（別リポジトリ）：PR・区分・CI・Codexのレビュー・タスク・停止状態をスマホで見られるページ | Claude | 作業中 | — | （別リポジトリ） |
 
 ## ゲーム
 | ID | 優先 | 分類 | 内容 | 担当 | 状態 | 依存 | 触るファイル |

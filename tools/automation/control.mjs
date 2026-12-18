@@ -6,7 +6,7 @@
 import { readFileSync, appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { parseState, renderBody, applyCommand, parseCommand, guard, addEvent, initialState, fmt } from './state.mjs';
+import { parseState, renderBody, applyCommand, parseCommand, guard, addEvent, initialState, fmt, reconcile, COUNT_KEYS } from './state.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cfg = JSON.parse(readFileSync(join(here, 'limits.json'), 'utf8'));
@@ -15,6 +15,9 @@ const REPO = env.GITHUB_REPOSITORY;
 const OWNER = (REPO || '').split('/')[0];
 const killed = String(env.AI_KILL || '').trim() === '1';
 const CONTROL_LABEL = 'ai-control';
+// 管理用Issueを作ってよいのは、持ち主か、このワークフロー（setup は GITHUB_TOKEN で作るので github-actions[bot]）だけ。
+// 公開リポジトリでもラベルを付けられるのは書き込み権限のある人だけなので、第三者が偽の管理用Issueを作ることはできない。
+const ISSUE_AUTHORS = [OWNER, 'github-actions[bot]'];
 const LABELS = [
   [CONTROL_LABEL, '5319e7', '自動開発の管理用Issue'],
   ['区分:小さな改善', '0e8a16', 'ゲーム性が変わらない改善（条件を満たせば自動マージ）'],
@@ -44,8 +47,8 @@ async function gh(method, path, body) {
 }
 
 async function findControlIssue() {
-  const list = await gh('GET', 'repos/' + REPO + '/issues?labels=' + encodeURIComponent(CONTROL_LABEL) + '&state=open&creator=' + OWNER + '&sort=created&direction=asc&per_page=5');
-  return (list || []).find((i) => !i.pull_request) || null;
+  const list = await gh('GET', 'repos/' + REPO + '/issues?labels=' + encodeURIComponent(CONTROL_LABEL) + '&state=open&sort=created&direction=asc&per_page=20');
+  return (list || []).find((i) => !i.pull_request && ISSUE_AUTHORS.includes(i.user?.login)) || null;
 }
 
 async function ensureLabels() {
@@ -62,14 +65,32 @@ async function createControlIssue(now) {
   return gh('POST', 'repos/' + REPO + '/issues', { title: '🤖 自動開発コントロール', body: renderBody(s, cfg, now), labels: [CONTROL_LABEL] });
 }
 
-// 書き込む直前に読み直して変更を当てる（別の処理と重なっても、直前の状態を消さない）
+// 状態の読み書き。ワークフローの concurrency（ai-state）で1つずつ動かすのに加え、
+// 停止だけは取りこぼさないよう別の枠で動くので、書く直前と書いた後に読み直して reconcile で合わせる。
+// （停止を消してしまっていたら書き直す。今日の回数は大きいほうを残す）
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function readState(issueNumber, now) {
+  const issue = await gh('GET', 'repos/' + REPO + '/issues/' + issueNumber);
+  return parseState(issue.body, cfg, now);
+}
 async function update(issueNumber, mutate) {
   const now = new Date();
-  const issue = await gh('GET', 'repos/' + REPO + '/issues/' + issueNumber);
-  const s = parseState(issue.body, cfg, now);
+  const s = await readState(issueNumber, now);
   const result = await mutate(s, now);
   s.updatedAt = now.toISOString();
+  reconcile(s, await readState(issueNumber, now));
   await gh('PATCH', 'repos/' + REPO + '/issues/' + issueNumber, { body: renderBody(s, cfg, now) });
+  for (let i = 0; i < 3; i++) {
+    await sleep(Number(env.VERIFY_MS ?? 1500));
+    const fresh = await readState(issueNumber, now);
+    const lostStop = (fresh.stopSeq || 0) < (s.stopSeq || 0);
+    const lostCount = fresh.today.date === s.today.date && COUNT_KEYS.some((k) => (fresh.today[k] || 0) < (s.today[k] || 0));
+    if (!lostStop && !lostCount) break;
+    /* 最新の状態を土台に、消された停止と回数だけを戻す（その間の別の変更は残す） */
+    reconcile(fresh, s);
+    fresh.updatedAt = now.toISOString();
+    await gh('PATCH', 'repos/' + REPO + '/issues/' + issueNumber, { body: renderBody(fresh, cfg, now) });
+  }
   return { s, result };
 }
 
@@ -137,7 +158,7 @@ async function main() {
 
   if (mode === 'comment') {
     // 二重の確認：ワークフローの条件に加えて、ここでも持ち主のコメントか確かめる
-    if (env.AUTHOR_ASSOCIATION !== 'OWNER' || env.COMMENT_USER !== OWNER || env.ISSUE_AUTHOR !== OWNER) {
+    if (env.AUTHOR_ASSOCIATION !== 'OWNER' || env.COMMENT_USER !== OWNER || !ISSUE_AUTHORS.includes(env.ISSUE_AUTHOR)) {
       console.log('持ち主以外のコメントなので無視します');
       return;
     }

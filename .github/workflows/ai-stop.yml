@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   stop:
+    # 停止は ai-state の順番待ちに入れない（待機中に押し出されて消えないように）。重なったときは control.mjs が書いた後に読み直して停止を守る。
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

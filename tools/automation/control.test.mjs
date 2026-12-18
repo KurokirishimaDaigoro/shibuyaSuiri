@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { parseState, renderBody, applyCommand, parseCommand, guard, initialState, STATE_RE } from './state.mjs';
+import { parseState, renderBody, applyCommand, parseCommand, guard, initialState, reconcile, STATE_RE } from './state.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cfg = JSON.parse(readFileSync(join(here, 'limits.json'), 'utf8'));
@@ -92,6 +92,34 @@ test('本文の状態は確認サイトが読める形（ai-state:v1）で、壊
   assert.equal(parseState('<!-- ai-state:v1 {壊れた -->', cfg, T0).running, false);
 });
 
+test('開始の時間は /ai limit hours の上限を守る', () => {
+  const s = initialState(cfg, T0);
+  applyCommand(s, cfg, T0, { name: 'limit', arg: 'hours=1' }, 'u', false);
+  applyCommand(s, cfg, T0, { name: 'start', arg: '' }, 'u', false);
+  assert.equal(new Date(s.until) - T0, 1 * 3600e3);
+  applyCommand(s, cfg, T0, { name: 'start', arg: '8h' }, 'u', false);
+  assert.equal(new Date(s.until) - T0, 1 * 3600e3);
+});
+
+test('同時に動いた処理を合わせる：知らない停止は消さない・回数は大きいほう', () => {
+  const base = initialState(cfg, T0);
+  applyCommand(base, cfg, T0, { name: 'start', arg: '' }, 'u', false);
+  const ours = structuredClone(base);   /* 状態確認が読んだ時点 */
+  const fresh = structuredClone(base);  /* その後に緊急停止が書いた */
+  applyCommand(fresh, cfg, T0, { name: 'stop', arg: '' }, 'u', false);
+  guard(ours, cfg, T0, 'claude', false); /* こちらは回数を1つ使った */
+  reconcile(ours, fresh);
+  assert.equal(ours.running, false);
+  assert.equal(ours.stopSeq, fresh.stopSeq);
+  assert.equal(ours.today.claude, 1);
+  /* 開始も、読んだ後に入った停止を消さない */
+  const st = structuredClone(fresh); const f2 = structuredClone(fresh);
+  applyCommand(st, cfg, T0, { name: 'start', arg: '' }, 'u', false);
+  applyCommand(f2, cfg, T0, { name: 'stop', arg: '' }, 'u', false);
+  reconcile(st, f2);
+  assert.equal(st.running, false);
+});
+
 /* ---------- 偽の GitHub API で control.mjs を動かす ---------- */
 function fakeGitHub() {
   const db = { issues: [], comments: [], labels: new Set(), cancelled: [], runs: { 'ai-fix.yml': [{ id: 11, status: 'in_progress' }] } };
@@ -106,7 +134,7 @@ function fakeGitHub() {
       if (req.headers.authorization !== 'Bearer test-token') return send(401, {});
       let m;
       if (req.method === 'GET' && p === '/repos/own/game/issues') return send(200, db.issues.filter((i) => i.labels.some((l) => l.name === u.searchParams.get('labels'))));
-      if (req.method === 'POST' && p === '/repos/own/game/issues') { const i = { number: db.issues.length + 1, title: j.title, body: j.body, labels: j.labels.map((name) => ({ name })), user: { login: 'own' } }; db.issues.push(i); return send(201, i); }
+      if (req.method === 'POST' && p === '/repos/own/game/issues') { const i = { number: db.issues.length + 1, title: j.title, body: j.body, labels: j.labels.map((name) => ({ name })), user: { login: 'github-actions[bot]' } }; db.issues.push(i); return send(201, i); }
       if ((m = /^\/repos\/own\/game\/issues\/(\d+)$/.exec(p))) { const i = db.issues[m[1] - 1]; if (req.method === 'PATCH') i.body = j.body; return send(200, i); }
       if ((m = /^\/repos\/own\/game\/issues\/(\d+)\/comments$/.exec(p))) { db.comments.push(j.body); return send(201, {}); }
       if (req.method === 'POST' && p === '/repos/own/game/labels') { if (db.labels.has(j.name)) return send(422, {}); db.labels.add(j.name); return send(201, {}); }
@@ -125,12 +153,13 @@ function fakeGitHub() {
 function run(api, extra) {
   return new Promise((ok) => {
     execFile(process.execPath, [join(here, 'control.mjs')], {
-      env: { PATH: process.env.PATH, GITHUB_API_URL: api, GITHUB_TOKEN: 'test-token', GITHUB_REPOSITORY: 'own/game', GITHUB_RUN_ID: '999', ...extra },
+      env: { PATH: process.env.PATH, GITHUB_API_URL: api, GITHUB_TOKEN: 'test-token', GITHUB_REPOSITORY: 'own/game', GITHUB_RUN_ID: '999', VERIFY_MS: '0', ...extra },
     }, (err, stdout, stderr) => ok({ code: err ? err.code : 0, out: stdout + stderr }));
   });
 }
 
-const comment = (body, who = 'own', assoc = 'OWNER') => ({ MODE: 'comment', COMMENT_BODY: body, COMMENT_USER: who, AUTHOR_ASSOCIATION: assoc, ISSUE_NUMBER: '1', ISSUE_AUTHOR: 'own' });
+/* setup で作る管理用Issueの作成者は、実際と同じく github-actions[bot] */
+const comment = (body, who = 'own', assoc = 'OWNER', num = '1', author = 'github-actions[bot]') => ({ MODE: 'comment', COMMENT_BODY: body, COMMENT_USER: who, AUTHOR_ASSOCIATION: assoc, ISSUE_NUMBER: num, ISSUE_AUTHOR: author });
 
 test('通し：作成→開始→持ち主以外は無視→停止で実行中の処理を取り消す→回数の判定', async () => {
   const { db, server, url } = await fakeGitHub();
@@ -167,6 +196,25 @@ test('通し：作成→開始→持ち主以外は無視→停止で実行中�
     assert.equal(parseState(db.issues[0].body, cfg, new Date()).running, false);
 
     assert.ok(!r.out.includes('test-token')); // トークンを出力しない
+  } finally {
+    server.close();
+  }
+});
+
+test('管理用Issueは持ち主か github-actions[bot] が作ったものだけ（第三者のIssueは使わない）', async () => {
+  const { db, server, url } = await fakeGitHub();
+  try {
+    db.issues.push({ number: 1, title: '偽物', body: '', labels: [{ name: 'ai-control' }], user: { login: 'evil' } });
+    let r = await run(url, { MODE: 'dispatch', CMD: 'setup' });
+    assert.equal(r.code, 0, r.out);
+    assert.equal(db.issues.length, 2); /* 偽物は使わず、新しく作る */
+    r = await run(url, comment('/ai start 1h', 'own', 'OWNER', '1', 'evil'));
+    assert.equal(db.comments.length, 0);
+    r = await run(url, comment('/ai start 1h', 'own', 'OWNER', '2'));
+    assert.equal(r.code, 0, r.out);
+    assert.equal(parseState(db.issues[1].body, cfg, new Date()).running, true);
+    r = await run(url, { MODE: 'dispatch', CMD: 'status' });
+    assert.equal(db.issues.length, 2); /* 2回目以降は同じIssueを使う */
   } finally {
     server.close();
   }
