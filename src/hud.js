@@ -14,6 +14,11 @@ const ZONES = [
 ];
 const LABELS = ['スクランブル交差点', 'センター街', '宮下通り', '公園通り', '道玄坂', '文化村通り', '明治通り', '井ノ頭通り', 'スペイン坂', '宮益坂', '玉川通り', 'ハチ公前広場', '渋谷駅', 'キャットストリート', '青山通り', '渋谷中央通り'];
 
+function updateText(selector, text) {
+  const el = $(selector);
+  if (el.textContent !== text) el.textContent = text;
+}
+
 export class HUD {
   constructor(world) {
     this.W = world; this.mini = $('#mini'); this.mg = this.mini.getContext('2d');
@@ -67,8 +72,10 @@ export class HUD {
       this.areaT = .5; const a = this.areaAt(st.x, st.z);
       if (a && a !== this.area) { this.area = a; this.areaEl.innerHTML = ''; const s = document.createElement('span'); s.textContent = a; this.areaEl.appendChild(s); this.areaEl.classList.remove('show'); void this.areaEl.offsetWidth; this.areaEl.classList.add('show'); }
     }
-    $('#clock').textContent = st.clock; $('#weather').textContent = st.weather;
-    $('#spd').textContent = Math.round(st.kmh); $('#spdu').textContent = st.inCar ? 'km/h' : 'km/h　徒歩';
+    updateText('#clock', st.clock);
+    updateText('#weather', st.weather);
+    updateText('#spd', String(Math.round(st.kmh)));
+    updateText('#spdu', st.inCar ? 'km/h' : 'km/h　徒歩');
     this.drawMini(st);
     // 浮かぶラベル
     const cam = st.camera; const v = this.v; const chk = (this.fr = (this.fr || 0) + 1) % 8 === 0;

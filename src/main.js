@@ -198,9 +198,41 @@ async function main() {
     btn('#bAim', () => input.hold('aim', true), () => input.hold('aim', false));
     btn('#bCrouch', () => input.press('crouch'));
     btn('#bNext', () => input.press('weaponNext'));
-    for (const [id, key] of [['#driveLeft','l'], ['#driveRight','r'], ['#gas','f'], ['#brake','b']]) {
-      btn(id, () => input.hold(key, true), () => input.hold(key, false));
+    // 指を離さず同じ組の隣のボタンへ。別の指が押しているキーは維持する。
+    const driveKeys = new Map([[$('#driveLeft'),'l'], [$('#driveRight'),'r'], [$('#gas'),'f'], [$('#brake'),'b']]);
+    const fingers = new Map();
+    const updateDrive = (id, next) => {
+      const prev = fingers.get(id);
+      if (prev === next) return;
+      if (next) fingers.set(id, next);
+      else fingers.delete(id);
+      const pressed = new Set(fingers.values());
+      for (const [button, key] of driveKeys) {
+        const held = pressed.has(button);
+        button.classList.toggle('down', held);
+        input.hold(key, held);
+      }
+    };
+    for (const button of driveKeys.keys()) {
+      button.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        try { button.setPointerCapture(e.pointerId); } catch (_) { }
+        updateDrive(e.pointerId, button);
+        sound.start();
+      });
+      button.addEventListener('pointermove', e => {
+        if (!fingers.has(e.pointerId)) return;
+        const next = document.elementFromPoint(e.clientX, e.clientY);
+        if (driveKeys.has(next) && next.parentElement === button.parentElement) updateDrive(e.pointerId, next);
+      });
+      for (const event of ['pointerup','pointercancel','lostpointercapture']) {
+        button.addEventListener(event, e => updateDrive(e.pointerId, undefined));
+      }
     }
+    releases.push(() => {
+      fingers.clear();
+      for (const button of driveKeys.keys()) button.classList.remove('down');
+    });
     btn('#bJump', () => input.hold('jump', true), () => input.hold('jump', false));
     btn('#bView', () => { if (driver.car) fp = !fp; else dist = dist > 6 ? 3.2 : dist > 4 ? 8 : 4.6; });
     const tap = (id, f) => $(id).addEventListener('click', (e) => { e.preventDefault(); sound.start(); f(); });

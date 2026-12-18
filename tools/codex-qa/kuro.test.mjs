@@ -104,7 +104,7 @@ function trappedWalker() {
   const game = {world,player:{x:0,z:0},elapsed:5,fr:4,traffic:traffic()};
   const ai = {t:20,cd:0,path:[[20,0],[40,0]],pi:0,dest:[40,0],bestD:40,ncPi:0};
   const h = {x:0,z:0,h:0,root:{},col:{},ai,animate(){},move(){}};
-  return {h,ai,tick(){Game.prototype.aiUpdate.call(game,h,.05,{});game.elapsed+=.05;}};
+  return {game,h,ai,tick(){Game.prototype.aiUpdate.call(game,h,.05,{});game.elapsed+=.05;}};
 }
 
 test('壁沿いで2回詰まったら経由点まで進み、到達時に判定を戻す',()=>{
@@ -144,4 +144,46 @@ test('目的地に近づけた場合は壁沿いを続ける',()=>{
   tick();
   assert.equal(ai.dT,0);
   assert.ok(!ai.passTarget);
+});
+
+test('再探索前に詰まりが2回あっても新経路で即座に壁を抜けない',()=>{
+  const {game,h,ai,tick}=trappedWalker();
+  Object.assign(ai,{stuck:2,noclipT:8,stT:1.99});
+  game.nav={path:()=>[[0,30]]};
+  Game.prototype.goTo.call(game,h,0,30,'fetch');
+  tick();
+  assert.equal(h.z,0);
+  assert.equal(ai.stuck,0);
+  assert.equal(ai.ncPi,null);
+});
+
+test('壁沿いを始める前の停滞時間を救済判定に含めない',()=>{
+  const {game,ai,tick}=trappedWalker();
+  Object.assign(ai,{ncPi:null,dT:3.91,stT:2,sx:0,sz:0});
+  game.R=()=>.25;
+  tick();
+  tick();
+  assert.equal(ai.stuck,1);
+  assert.ok(!ai.passTarget);
+  assert.equal(ai.dT,.05);
+});
+
+test('追跡の経路を1.25秒ごとに更新しても壁際の停滞を検知する',()=>{
+  const {game,h,ai,tick}=trappedWalker();
+  game.R=()=>.25;
+  game.nav={path:()=>[[20,0]]};
+  game.world.collide=(x,z,r,out)=>Object.assign(out,{x:0,z:0,hit:true,nx:-1,nz:0});
+  h.grudge={x:20,z:0};
+  const replan=()=>Game.prototype.goTo.call(game,h,20,0,'stalk');
+  for(let i=0;i<85;i++){
+    if(i%25===0) replan();
+    tick();
+    if(i===45) assert.equal(ai.stuck,1);
+    if(ai.passTarget) break;
+  }
+  assert.equal(ai.passTarget,ai.path[0]);
+  replan();
+  assert.equal(ai.passTarget,null);
+  assert.equal(ai.stuck,0);
+  assert.equal(ai.ncPi,null);
 });
