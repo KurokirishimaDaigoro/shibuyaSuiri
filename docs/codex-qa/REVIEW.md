@@ -76,3 +76,8 @@ python3 -m http.server 8124 -d dist/qa
 - distを8130番で配信して npm run test:mobile と node tools/codex-qa/drive-touch.cjs を実行。後者は SHOTS で保存先、CHROMIUM で実行ファイルを指定可能。Chromiumの仮想タッチで検証。実機FPSは未測定。
 
 ![フリー走行で左とアクセルを同時に押した状態](screens/turn.png)
+
+PCのフリー走行でガイドがミニマップに重なっていた。ガイドの余白と地図サイズを調整し、幅960px、高さ400・450・480・540・600・640pxで18px以上の隙間を確認。最初のE2Eでフリー走行の撮影が時間切れになったため、個別に撮り直した。静止画は描画を止めて撮影しており、左下のFPS表示は性能測定に使えない。
+
+![PCフリー走行](screens/desktop-free.png)
+![スマホ横向きの徒歩操作](screens/mobile.png)
