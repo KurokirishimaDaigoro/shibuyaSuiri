@@ -18,6 +18,34 @@ export function occupied(c, x, z, cars) {
   return false;
 }
 
+// 前後の円の間にある柱を、車軸に沿った線分への投影で検出する。
+// 戻り値は車体の右方向に必要な補正量。前後端は既存の壁判定が担当。
+export function pillarShift(world, car, x, z, fx, fz) {
+  if (!world.underpasses?.length) return 0;
+  const half = car.len * .3;
+  const clearance = car.wid * .55 + T.under.pillarW / 2;
+  const rx = Math.abs(fx) * half + clearance;
+  const rz = Math.abs(fz) * half + clearance;
+  const left = world.gi(x-rx), right = world.gi(x+rx);
+  const top = world.gi(z-rz), bottom = world.gi(z+rz);
+  let shift = 0;
+  for (let j = top; j <= bottom; j++) for (let i = left; i <= right; i++) {
+    for (const id of world.grid[j * world.GN + i]) {
+      const pillars = world.buildings[id].pil;
+      if (!pillars) continue;
+      for (const q of pillars) {
+        const dx = q[0]-x, dz = q[1]-z;
+        if (Math.abs(dx*fx + dz*fz) > half) continue;
+        const side = dx*fz - dz*fx;
+        if (Math.abs(side) >= clearance - 1e-8) continue;
+        const correction = side >= 0 ? side-clearance : side+clearance;
+        if (Math.abs(correction) > Math.abs(shift)) shift = correction;
+      }
+    }
+  }
+  return shift;
+}
+
 export function advanceNPC(c, dt, traffic, world, col, previousHeading) {
   const dx = Math.sin(c.h), dz = Math.cos(c.h);
   const x = c.x + dx*c.v*dt, z = c.z + dz*c.v*dt;
@@ -25,6 +53,7 @@ export function advanceNPC(c, dt, traffic, world, col, previousHeading) {
   if (!blocked && world.road(c.x,c.z) > T.driving.roadMin && world.road(x,z) <= T.driving.roadMin) {
     blocked = true;
   }
+  if (!blocked && pillarShift(world, c, x, z, dx, dz)) blocked = true;
   for (const offset of [-.3, .3]) {
     if (blocked) break;
     world.collide(x + dx*c.len*offset, z + dz*c.len*offset, c.wid*.55, col);
