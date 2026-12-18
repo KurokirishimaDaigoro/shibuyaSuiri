@@ -13,11 +13,18 @@ const assert = require('node:assert/strict');
       import {Scene} from 'three';
       import {World} from './src/world.js';
       import {buildCity} from './src/city.js';
-      window.build = data => buildCity(new World(data), new Scene(), []).group;
+      import {buildStreets} from './src/streets.js';
+      window.build = (data,roads) => {
+        const w = new World(data), scene = new Scene();
+        if (!roads) return buildCity(w,scene,[]).group;
+        buildStreets(w,scene,[],{rt:{texture:null}});
+        return {children:scene.children.filter(m=>m.material?.defines?.PAINT)};
+      };
     `},bundle:true,write:false});
     await page.addScriptTag({content:source.outputFiles[0].text});
-    const result = await page.evaluate(async () => {
-      const group = window.build(await (await fetch('shibuya.json')).json());
+    const roads = process.argv.includes('--roads');
+    const result = await page.evaluate(async roads => {
+      const group = window.build(await (await fetch('shibuya.json')).json(),roads);
       let bytes=0, vertices=0, corners=0;
       const hashes=[];
       for (const {geometry:g} of group.children) {
@@ -40,7 +47,7 @@ const assert = require('node:assert/strict');
       const digest=await crypto.subtle.digest('SHA-256',new Uint8Array(hashes));
       return {chunks:group.children.length,vertices,corners,bytes,
         hash:Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')};
-    });
+    },roads);
     console.log(result);
     if (process.env.EXPECT_CITY_HASH) assert.equal(result.hash,process.env.EXPECT_CITY_HASH);
     assert.ok(result.vertices<result.corners);

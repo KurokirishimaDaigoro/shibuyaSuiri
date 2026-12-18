@@ -24,14 +24,17 @@ export function buildStreets(world, scene, lights, mirror) {
   const trimAt = (n) => (deg[n] >= 3 || W.nodeSignal[n] >= 0) ? nodeW[n] / 2 + (W.nodeSignal[n] >= 0 ? 7 : 2.5) : 0;
 
   // ---- 路面標示 ----
-  const pos = [], col = [];
+  const pos = [], col = [], indices = [];
   const quad = (cx, cz, dx, dz, len, wid, c) => {
     const [lx, lz] = left(dx, dz); const hx = dx * len / 2, hz = dz * len / 2, wx = lx * wid / 2, wz = lz * wid / 2; const y = .012;
     const A = [cx - hx - wx, y, cz - hz - wz], B = [cx + hx - wx, y, cz + hz - wz], C = [cx + hx + wx, y, cz + hz + wz], D = [cx - hx + wx, y, cz - hz + wz];
     // 上向き
     const up = ((B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2])) > 0;
-    if (up) pos.push(...A, ...B, ...C, ...A, ...C, ...D); else pos.push(...A, ...C, ...B, ...A, ...D, ...C);
-    for (let i = 0; i < 6; i++) col.push(...c);
+    const v = pos.length / 3;
+    pos.push(...A, ...B, ...C, ...D);
+    if (up) indices.push(v, v+1, v+2, v, v+2, v+3);
+    else indices.push(v, v+2, v+1, v, v+3, v+2);
+    for (let i = 0; i < 4; i++) col.push(...c);
   };
   const WHITE = [.85, .85, .82], YEL = [.9, .62, .12];
   const o = {}, o2 = {};
@@ -96,6 +99,7 @@ export function buildStreets(world, scene, lights, mirror) {
   }
   {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(indices);
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, groundMaterial(maskTex, mirror.rt.texture, mirror.texMat, true)); m.layers.set(1); scene.add(m);
   }
@@ -235,17 +239,28 @@ export function buildStreets(world, scene, lights, mirror) {
   // 信号灯の更新
   const C = { g: new THREE.Color(.1, 3.2, 2.2), y: new THREE.Color(4.5, 2.6, .1), r: new THREE.Color(5, .25, .15), off: new THREE.Color(.04, .045, .05) };
   function updateSignals(t) {
+    // heads は交差点順。1回の更新内で車用と歩行者用の判定を共有する。
+    let previous, st, changed = false;
     for (const h of heads) {
-      const sg = W.signals[h.sg]; const st = W.signalState(sg, t);
+      const sg = W.signals[h.sg];
+      if (sg !== previous) {
+        st = W.signalState(sg, t);
+        previous = sg;
+      }
       if (h.type === 'car') {
         const s = st.g[h.grp];
+        if (h.displayed === s) continue;
+        h.displayed = s;
         lamp.setColorAt(h.base, s === 0 ? C.g : C.off); lamp.setColorAt(h.base + 1, s === 1 ? C.y : C.off); lamp.setColorAt(h.base + 2, s === 2 ? C.r : C.off);
       } else {
         const go = sg.scramble ? (st.ped && !(st.pedBlink && (t * 2 % 1) < .5)) : st.pedG[h.grp] === 1;
+        if (h.displayed === go) continue;
+        h.displayed = go;
         lamp.setColorAt(h.base, go ? C.off : C.r); lamp.setColorAt(h.base + 1, go ? C.g : C.off);
       }
+      changed = true;
     }
-    lamp.instanceColor.needsUpdate = true;
+    if (changed) lamp.instanceColor.needsUpdate = true;
   }
   return { ground, updateSignals, heads, maskTex };
 }
