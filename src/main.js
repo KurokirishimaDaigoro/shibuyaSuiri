@@ -46,15 +46,18 @@ async function main() {
   if (TOUCH) document.body.classList.add('touch');
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
-  const PRMAX = TOUCH ? 1 : 1.5; let pr = Math.min(devicePixelRatio, PRMAX); renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight);
+  let viewWidth = Math.max(1, innerWidth), viewHeight = Math.max(1, innerHeight);
+  const PRMAX = TOUCH ? 1 : 1.5; let pr = Math.min(devicePixelRatio, PRMAX); renderer.setPixelRatio(pr); renderer.setSize(viewWidth, viewHeight);
   $('#app').appendChild(renderer.domElement);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x05050a);
-  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, .1, 2200); camera.layers.enable(1); camera.layers.enable(2);
+  const camera = new THREE.PerspectiveCamera(62, viewWidth / viewHeight, .1, 2200); camera.layers.enable(1); camera.layers.enable(2);
 
   setLoad(.34, '街を生成中…'); await tick();
   const world = new World(data); U.uR.value = world.R;
   const lights = [];
-  const MR = TOUCH ? .45 : .62; const mirror = new Mirror(Math.floor(innerWidth * pr * MR), Math.floor(innerHeight * pr * MR));
+  const MR = TOUCH ? .45 : .62;
+  const reflectionSize = size => Math.max(1, Math.floor(size * pr * MR));
+  const mirror = new Mirror(reflectionSize(viewWidth), reflectionSize(viewHeight));
   setLoad(.45, '道路と信号を配置中…'); await tick();
   const streets = buildStreets(world, scene, lights, mirror);
   setLoad(.6, `建物 ${world.buildings.length.toLocaleString()} 棟を建設中…`); await tick();
@@ -107,7 +110,7 @@ async function main() {
   // ポストエフェクト
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new SceneBloom(new THREE.Vector2(innerWidth, innerHeight), TOUCH); composer.addPass(bloom);
+  const bloom = new SceneBloom(new THREE.Vector2(viewWidth, viewHeight), TOUCH); composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFlash: { value: 0 }, uRain: { value: 0 } },
@@ -283,10 +286,21 @@ async function main() {
   }
   const nearCar = () => { let best = null, bd = 1e9; for (const c of traffic.cars) { if (!canBoard(c)) continue; const d = Math.hypot(c.rx - player.x, c.rz - player.z) - c.len / 2; if (d < 2.2 && d < bd) { bd = d; best = c; } } return best; };
 
-  addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
-    mirror.setSize(Math.floor(innerWidth * pr * MR), Math.floor(innerHeight * pr * MR));
-  });
+  // 読み込み中の回転も初回描画前に拾い、同一フレームの通知はまとめる。
+  let resizePending = true;
+  addEventListener('resize', () => { resizePending = true; });
+  function syncViewport() {
+    resizePending = false;
+    const width = Math.max(1, innerWidth), height = Math.max(1, innerHeight);
+    if (width === viewWidth && height === viewHeight) return;
+    viewWidth = width;
+    viewHeight = height;
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    renderer.setSize(width, height);
+    composer.setSize(width, height);
+    mirror.setSize(reflectionSize(width), reflectionSize(height));
+  }
 
   const clock = new THREE.Clock(); let shake = 0; let fpsAcc = 0, fpsN = 0, sigT = 0; const aimDir = new THREE.Vector3(), camT = new THREE.Vector3(), vel = new THREE.Vector3(), prevCam = new THREE.Vector3();
   document.addEventListener('visibilitychange', () => {
@@ -317,6 +331,7 @@ async function main() {
   const selectLights = createHeadlightSelector();
   function frame() {
     requestAnimationFrame(frame);
+    if (resizePending) syncViewport();
     const elapsed = clock.getDelta(); const rawDt = Math.min(.05, elapsed); const slow = fx.update(rawDt);
     // ヒットストップ・会議中・役職発表中は世界を止める
     const frozen = mode === 'crime' && (game.meeting || game.paused > 0);
@@ -418,7 +433,7 @@ async function main() {
         pr = want;
         renderer.setPixelRatio(pr);
         composer.setPixelRatio(pr);
-        mirror.setSize(Math.max(1, Math.floor(innerWidth * pr * MR)), Math.max(1, Math.floor(innerHeight * pr * MR)));
+        mirror.setSize(reflectionSize(viewWidth), reflectionSize(viewHeight));
       }
       $('#fps').textContent = Math.round(fps) + ' fps';
     }
