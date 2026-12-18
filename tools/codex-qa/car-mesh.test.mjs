@@ -23,3 +23,12 @@ test('車両5種類の頂点を共有し、描画順の位置・法線・部品�
   assert.ok(vertices<corners);
   if(process.env.EXPECT_CAR_HASH) assert.equal(digest,process.env.EXPECT_CAR_HASH);
 });
+
+test('車両の部品番号を正規化せず1バイトで保持する',()=>{
+  for(const g of Object.values(carGeometries())){
+    const part=g.attributes.part;
+    assert.equal(part.array.BYTES_PER_ELEMENT,1);
+    assert.equal(part.normalized,false);
+    assert.equal(part.count,g.attributes.position.count);
+  }
+});

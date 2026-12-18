@@ -16,7 +16,7 @@ function tag(g, part) {
     for (let i = 0; i < n; i++) indices[i] = i;
     g.setIndex(new THREE.BufferAttribute(indices, 1));
   }
-  g.setAttribute('part', new THREE.BufferAttribute(new Float32Array(n).fill(part), 1));
+  g.setAttribute('part', new THREE.BufferAttribute(new Uint8Array(n).fill(part), 1));
   g.deleteAttribute('uv');
   return g;
 }
