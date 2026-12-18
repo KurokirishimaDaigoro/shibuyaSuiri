@@ -528,7 +528,7 @@ export class Game {
       else { u.screenM.color.setRGB(.2, 3.5, 1.2); u.beaconM.color.setRGB(.2, 3, .8); }
       ctx.dyn.push({ x: s.x, y: 2.2, z: s.z, r: s.broken ? 6 : 1, g: s.broken ? .5 : 4, b: s.broken ? .2 : 1.5, rad: 7, cut: -2 });
     }
-    for (const b of this.boxes) { const want = P.role === 'shiro' && !P.part && this.sites.some(s => s.broken); const k = want ? 2.6 + Math.sin(this.elapsed * 4) * 1.4 : 1.2; b.mesh.userData.signM.color.setRGB(.25 * k, 1.1 * k, 1.4 * k); if (Math.hypot(b.x - P.x, b.z - P.z) < 120) ctx.dyn.push({ x: b.x, y: 2.3, z: b.z, r: .4, g: 2.4, b: 3, rad: 6, cut: -2 }); }
+    for (const b of this.boxes) { const want = P.role === 'shiro' && !P.part && this.sites.some(s => s.broken); const bd = Math.hypot(b.x - P.x, b.z - P.z); const k = (want ? 2.6 + Math.sin(this.elapsed * 4) * 1.4 : 1.2) * Math.min(1, .3 + bd / 14); /* 目の前では白飛びしないよう抑える（遠くからは目立つまま） */ b.mesh.userData.signM.color.setRGB(.25 * k, 1.1 * k, 1.4 * k); if (Math.hypot(b.x - P.x, b.z - P.z) < 120) ctx.dyn.push({ x: b.x, y: 2.3, z: b.z, r: .4, g: 2.4, b: 3, rad: 6, cut: -2 }); }
     // 緊急ボタンのランプ
     this.koban.mesh.userData.lamp.material.color.setRGB(this.koban.used ? .4 : (Math.sin(this.elapsed * 4) > 0 ? 8 : 2), .3, .2);
     this.closeUpdate(dt); if (this.ended) return;
