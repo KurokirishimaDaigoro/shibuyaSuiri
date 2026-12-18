@@ -155,13 +155,31 @@ export class Traffic {
   }
   stopDist(car) { const n = this.endNode(car); const sid = this.W.nodeSignal[n]; if (sid < 0) return 0; const sg = this.W.signals[sid]; const arm = sg.arms.find(a => a.ei === car.e.i); return arm && arm.cw ? arm.cw.sc + 3.6 : 10; }
   buildGrid() {
+    // 前フレームの車両参照を外し、セルの配列を再利用する。
+    const pool = this.cellPool ??= [];
+    for (const bucket of this.grid.values()) {
+      bucket.length = 0;
+      pool.push(bucket);
+    }
     this.grid.clear();
-    for (const c of this.cars) { const k = (Math.floor(c.x / CELL) * 4096 + Math.floor(c.z / CELL)); let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(c); }
+    for (const c of this.cars) {
+      const key = Math.floor(c.x / CELL) * 4096 + Math.floor(c.z / CELL);
+      let bucket = this.grid.get(key);
+      if (!bucket) this.grid.set(key, bucket = pool.pop() || []);
+      bucket.push(c);
+    }
   }
   ahead(car, extra) { // 前方の障害物までの距離
-    let best = 40; const hx = Math.sin(car.h), hz = Math.cos(car.h); const gx = Math.floor(car.x / CELL), gz = Math.floor(car.z / CELL);
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-      const a = this.grid.get((gx + i) * 4096 + gz + j); if (!a) continue;
+    let best = 40;
+    const hx = Math.sin(car.h), hz = Math.cos(car.h);
+    // 前方の判定矩形を囲むセルのみを走査する。
+    const endX = car.x + hx * LOOK_AHEAD, endZ = car.z + hz * LOOK_AHEAD;
+    const minX = Math.floor((Math.min(car.x,endX) - LANE_MARGIN) / CELL);
+    const maxX = Math.floor((Math.max(car.x,endX) + LANE_MARGIN) / CELL);
+    const minZ = Math.floor((Math.min(car.z,endZ) - LANE_MARGIN) / CELL);
+    const maxZ = Math.floor((Math.max(car.z,endZ) + LANE_MARGIN) / CELL);
+    for (let i = minX; i <= maxX; i++) for (let j = minZ; j <= maxZ; j++) {
+      const a = this.grid.get(i * 4096 + j); if (!a) continue;
       for (const o of a) {
         if (o === car || o.hidden) continue; const dx = o.x - car.x, dz = o.z - car.z; const f = dx * hx + dz * hz; if (f <= 0 || f > LOOK_AHEAD) continue;
         const lat = Math.abs(-dx * hz + dz * hx); if (lat > LANE_MARGIN) continue;
