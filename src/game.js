@@ -979,8 +979,10 @@ export class Game {
     }
     // 目撃メーター・手配度
     const w = this.watch.mobs + this.watch.named * 3; const eye = $('#eye');
-    eye.className = P.blending ? 'blend' : w === 0 ? 'clear' : w < 4 ? 'some' : 'many';
-    eye.innerHTML = `<span class="ic">👁</span><b>${this.watch.mobs + this.watch.named}</b><small>${P.blending ? '群衆に紛れている' : w === 0 ? '誰も見ていない' : this.watch.named ? '名前付きキャラが見ている' : '見られている'}</small>${P.crouch > .5 ? '<em>しゃがみ</em>' : ''}`;
+    /* 警察（ドローン・警備ロボ）に捕捉されているかも出す。群衆の目とは別に、逃げ切るための一番大事な情報 */
+    const pol = this.police.target === P ? [...this.police.drones, ...this.police.robots].filter(u => u.active && !u.dead && u.sees).length : 0;
+    eye.className = pol ? 'police' : P.blending ? 'blend' : w === 0 ? 'clear' : w < 4 ? 'some' : 'many';
+    eye.innerHTML = `<span class="ic">👁</span><b>${this.watch.mobs + this.watch.named}</b><small>${P.blending ? '群衆に紛れている' : w === 0 ? (pol ? '通行人は見ていない' : '誰も見ていない') : this.watch.named ? '名前付きキャラが見ている' : '見られている'}</small>${pol ? '<em class="pol">警察に捕捉</em>' : ''}${P.crouch > .5 ? '<em>しゃがみ</em>' : ''}`;
     const hs = this.police.info(P), stars = hs ? Math.ceil(hs.stars) : 0;
     $('#stars').innerHTML = [1, 2, 3, 4, 5].map(i => `<i class="${i <= stars ? 'on' + (hs.flash ? ' fl' : '') : ''}">★</i>`).join('');
     // 武器・HP
