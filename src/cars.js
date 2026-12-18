@@ -233,6 +233,7 @@ export class Traffic {
     // 表示用の平滑化と行列
     if (!this.ob) { this.ob = new THREE.Object3D(); this.ob.rotation.order = 'YXZ'; } const ob = this.ob;
     // idx は交通AIの固定番号。描画側だけを車種ごとに前詰めする。
+    const light = night ? 1 : Math.fround(.15);
     for (const type of this.types) this.meshes[type].count = 0;
     for (const car of this.cars) {
       const k = car.ai ? Math.min(1, dt * 7) : 1;
@@ -245,7 +246,8 @@ export class Traffic {
       }
       const mesh = car.mesh, slot = mesh.count++;
       const {aCol, aSt} = mesh.geometry.attributes;
-      if (car.drawIndex !== slot) {
+      const moved = car.drawIndex !== slot;
+      if (moved) {
         car.drawIndex = slot;
         const color = car.drawColor ?? car.col;
         aCol.setXYZ(slot, color[0], color[1], color[2]);
@@ -253,13 +255,22 @@ export class Traffic {
       }
       ob.position.set(car.rx, car.bump || 0, car.rz); ob.rotation.set(car.pitch || 0, car.rh, car.roll || 0); ob.updateMatrix();
       mesh.setMatrixAt(slot, ob.matrix);
-      aSt.setXYZW(slot, car.brake, night ? 1 : .15, car.blinkOn || 0, 1);
+      // 再表示・詰め直し時は、未送信だったスロットも必ず更新する。
+      const blink = car.blinkOn || 0;
+      if (moved || aSt.getW(slot) !== 1 || aSt.getX(slot) !== car.brake ||
+          aSt.getY(slot) !== light || aSt.getZ(slot) !== blink) {
+        aSt.setXYZW(slot, car.brake, light, blink, 1);
+        mesh.lightsChanged = true;
+      }
     }
     for (const type of this.types) {
       const m = this.meshes[type];
       if (!m.count) continue;
       uploadVisible(m.instanceMatrix, m.count);
-      uploadVisible(m.geometry.attributes.aSt, m.count);
+      if (m.lightsChanged) {
+        uploadVisible(m.geometry.attributes.aSt, m.count);
+        m.lightsChanged = false;
+      }
     }
   }
   setColor(car, c) {
