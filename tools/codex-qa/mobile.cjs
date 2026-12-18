@@ -30,6 +30,15 @@ const assert = require('node:assert/strict');
       g.pending={i:g.districtAt(g.player.x,g.player.z),t:70};
       q('#reveal').style.display='none';
       g.fr=0; g.hudUpdate(0,camera);
+      const hud = ['#eye','#stars','#wpn'].map(sel=>q(sel).firstElementChild);
+      g.hudUpdate(0,camera);
+      if(!hud.every(el=>el.isConnected)) throw Error('unchanged HUD rebuilt');
+      const oldHP=g.player.hp;
+      g.player.hp=0.5*g.player.maxHp;
+      g.hudUpdate(0,camera);
+      if(q('#wpn .hp div').style.width!=='50%') throw Error('stale HP');
+      g.player.hp=oldHP;
+      g.hudUpdate(0,camera);
       const sample = [];
       for(let i=0;i<8;i++){
         const start=performance.now();

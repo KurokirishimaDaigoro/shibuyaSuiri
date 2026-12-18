@@ -999,13 +999,25 @@ export class Game {
     }
     // 目撃メーター・手配度
     const w = this.watch.mobs + this.watch.named * 3; const eye = $('#eye');
-    eye.className = P.blending ? 'blend' : w === 0 ? 'clear' : w < 4 ? 'some' : 'many';
-    eye.innerHTML = `<span class="ic">👁</span><b>${this.watch.mobs + this.watch.named}</b><small>${P.blending ? '群衆に紛れている' : w === 0 ? '誰も見ていない' : this.watch.named ? '名前付きキャラが見ている' : '見られている'}</small>${P.crouch > .5 ? '<em>しゃがみ</em>' : ''}`;
+    const eyeState = `${w}/${this.watch.named}/${!!P.blending}/${P.crouch > .5}`;
+    if (this.eyeState !== eyeState) {
+      this.eyeState = eyeState;
+      eye.className = P.blending ? 'blend' : w === 0 ? 'clear' : w < 4 ? 'some' : 'many';
+      eye.innerHTML = `<span class="ic">👁</span><b>${this.watch.mobs + this.watch.named}</b><small>${P.blending ? '群衆に紛れている' : w === 0 ? '誰も見ていない' : this.watch.named ? '名前付きキャラが見ている' : '見られている'}</small>${P.crouch > .5 ? '<em>しゃがみ</em>' : ''}`;
+    }
     const hs = this.police.info(P), stars = hs ? Math.ceil(hs.stars) : 0;
-    $('#stars').innerHTML = [1, 2, 3, 4, 5].map(i => `<i class="${i <= stars ? 'on' + (hs.flash ? ' fl' : '') : ''}">★</i>`).join('');
+    const starState = stars * 2 + (hs?.flash ? 1 : 0);
+    if (this.starState !== starState) {
+      this.starState = starState;
+      $('#stars').innerHTML = [1, 2, 3, 4, 5].map(i => `<i class="${i <= stars ? 'on' + (hs.flash ? ' fl' : '') : ''}">★</i>`).join('');
+    }
     // 武器・HP
-    const W = T.weapons[P.weapon]; $('#wpn').innerHTML = `<div class="wn">${W.name}</div>${P.weapon === 'gun' ? `<div class="am"><b>${P.mag}</b> / ${Math.max(0, P.ammo - P.mag)}${P.reloadT > 0 ? ' <small>リロード中</small>' : ''}</div>` : ''}<div class="hp"><div style="width:${Math.max(0, P.hp / P.maxHp * 100)}%"></div></div>
-      <div class="wl">${['fist', 'knife', 'gun'].map((k, i) => `<span class="${P.weapon === k ? 'on' : ''} ${k === 'knife' && !P.hasKnife || k === 'gun' && !P.hasGun ? 'no' : ''}">${i + 1}</span>`).join('')}</div>`;
+    const weaponState = `${P.weapon}/${P.mag}/${P.ammo}/${P.reloadT > 0}/${P.hp}/${P.maxHp}/${P.hasGun}/${P.hasKnife}`;
+    if (this.weaponState !== weaponState) {
+      this.weaponState = weaponState;
+      const W = T.weapons[P.weapon]; $('#wpn').innerHTML = `<div class="wn">${W.name}</div>${P.weapon === 'gun' ? `<div class="am"><b>${P.mag}</b> / ${Math.max(0, P.ammo - P.mag)}${P.reloadT > 0 ? ' <small>リロード中</small>' : ''}</div>` : ''}<div class="hp"><div style="width:${Math.max(0, P.hp / P.maxHp * 100)}%"></div></div>
+        <div class="wl">${['fist', 'knife', 'gun'].map((k, i) => `<span class="${P.weapon === k ? 'on' : ''} ${k === 'knife' && !P.hasKnife || k === 'gun' && !P.hasGun ? 'no' : ''}">${i + 1}</span>`).join('')}</div>`;
+    }
     $('#dmg').style.opacity = Math.max(0, (1 - P.hp / P.maxHp) * .7 + (P.hurtT > 0 ? P.hurtT * 2 : 0));
     // 照準
     const xh = $('#xhair'); xh.hidden = P.weapon !== 'gun' || P.inCar || P.dead; xh.classList.toggle('aim', !!P.aiming);
