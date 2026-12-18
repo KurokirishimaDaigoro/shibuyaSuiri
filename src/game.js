@@ -955,8 +955,8 @@ export class Game {
     if (killer && kPos && !killer.dead && !killer.gone) for (const o of speak) {
       if (o.h === killer || (o.h.role === 'kuro' && killer.role === 'kuro')) continue;
       if (o.h.mem.some(m => m.who === killer && m.what === 'kill' && Math.abs(m.t - k.t) < 3)) continue; /* 殺す瞬間を見た人は別に言う */
-      if (Math.hypot(o.s.x - kPos.x, o.s.z - kPos.z) > 22) continue;
-      lines.push([o.h, `そのころ${o.s.zone === kPos.zone ? kPos.zone + 'で' : 'は' + o.s.zone + 'にいて、近くで'}${killer.s}を見かけた${kPos.car ? '。車に乗ってた' : ''}`]); add(killer, 1.5); sighted = true; o.done = true;
+      if (Math.hypot(o.s.x - kPos.x, o.s.z - kPos.z) > 22 || !this.stealth.los(o.s.x, o.s.z, 1.6, kPos.x, kPos.z, 1.2)) continue; /* 建物越しには見えない */
+      lines.push([o.h, `そのころ${o.s.zone === kPos.zone ? kPos.zone + 'で' : 'は' + o.s.zone + 'にいて、近くで'}${killer.s}を見かけた${kPos.car ? '。車に乗ってた' : ''}`]); add(killer, 1.2); sighted = true; o.done = true;
     }
     /* 居場所の証言：現場に近かった人から（多すぎると間延びするので最大4人） */
     const near = speak.filter(o => o.d < 160).sort((a, b) => a.d - b.d).slice(0, 4);
@@ -971,7 +971,7 @@ export class Game {
         said.set(h, fake); lines.push([h, `そのころは${fake}にいた。ずっと一人で`]);
         const mate = alive.find(m => m !== h && m.role === 'kuro' && !m.isPlayer);
         if (mate && this.R() < .5) { lines.push([mate, `${h.s}とは${fake}で一緒だったよ`]); said.set(mate, fake); add(h, -0.6); if (sighted) add(mate, 1.2); }
-        if (sighted) add(h, 1.5); /* 見かけた証言と食い違う */
+        if (sighted) add(h, 1.2); /* 見かけた証言と食い違う */
         continue;
       }
       const buddy = k.snap.find(s => s.h !== h && s.h !== body.v && Math.hypot(s.x - o.s.x, s.z - o.s.z) < 15);
