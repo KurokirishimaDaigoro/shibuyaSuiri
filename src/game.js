@@ -989,7 +989,7 @@ export class Game {
       const kAct = this.all.filter(h => h.role === 'kuro' && !h.dead && !h.gone).length;
       const html = `<div class="role ${P.role}">${P.role === 'kuro' ? 'クロ' : 'シロ'}</div><div class="who">${esc(P.name)}</div><ul>${obj}</ul>
         <div class="row"><span>${this.sudden ? '<b class="red">サドンデス</b>' : '残り ' + fmt(this.time)}</span><span>${bc.txt} <b>${fmt(bc.t)}</b></span></div>
-        ${this.pending ? `<div class="row small warning"><span class="red">⚠ ${DISTRICTS[this.pending.i].n} <strong>封鎖まで ${Math.ceil(this.pending.t)}秒</strong></span><span>${this.districtAt(P.x, P.z) === this.pending.i ? '<b class="red">ここ！</b>' : ''}</span></div>` : ''}
+        ${this.pending ? `<div class="row small warning${this.pending.t <= 10 ? ' urgent' : ''}"><span class="red">⚠ ${DISTRICTS[this.pending.i].n} <strong>封鎖まで ${Math.ceil(this.pending.t)}秒</strong></span><span>${this.districtAt(P.x, P.z) === this.pending.i ? '<b class="red">ここ！</b>' : ''}</span></div>` : ''}
         <div class="row small"><span>生存 ${this.all.filter(h => !h.dead && !h.gone).length}/12</span><span>クロ残り ${kAct}${this.escaped.length ? '（逃亡' + this.escaped.length + '）' : ''}</span></div>
         <div class="sites">${this.sites.map(s => `<i class="${s.broken ? 'br' : 'ok'}" title="${esc(s.name)}"></i>`).join('')}</div>`;
       if (html !== this.objectiveHTML) {

@@ -325,6 +325,10 @@ body.touch.crime #actions [aria-pressed=true],body.touch.crime #actions .tb.down
 #drivePad .pedals .tb{border-radius:20px;font-size:clamp(12px,calc(var(--key) / 4 - 2px),15px);white-space:nowrap}
 #drivePad #gas{border-color:#63ebd6;background:#063b3bdd}
 #drivePad #brake{border-color:#ff96a4;background:#50182ada}
+@media(prefers-reduced-motion:no-preference){
+  #drivePad .tb{transition:transform .12s ease-out,box-shadow .12s ease-out}
+  #drivePad .tb.down{transition-duration:.04s}
+}
 #drivePad .tb.down{box-shadow:inset 0 0 0 3px white;filter:brightness(1.65)}
 #touch.driving #actions{
   position:fixed;display:flex;gap:6px;right:var(--right);
@@ -366,6 +370,9 @@ body.touch.crime #gobj .row.warning{
 }
 body.touch.crime #gobj .warning span:first-child{flex:1}
 body.touch.crime #gobj .warning strong{display:inline-block;white-space:nowrap}
+#gobj .warning strong{font-variant-numeric:tabular-nums}
+body.touch.crime #gobj .warning.urgent{border-color:#ff5268;background:#631629}
+body.touch.crime #gobj .warning.urgent .red{color:white!important}
 body.touch.crime #gobj .row.warning span:last-child:empty{display:none}
 body.touch.crime #gobj .row.small .red{color:#ffb686!important;font-weight:700}
 @media(max-height:440px) and (orientation:landscape){

@@ -39,6 +39,10 @@ const assert = require('node:assert/strict');
       if(q('#wpn .hp div').style.width!=='50%') throw Error('stale HP');
       g.player.hp=oldHP;
       g.hudUpdate(0,camera);
+      g.pending.t=10; g.fr=0; g.hudUpdate(0,camera);
+      if(!q("#gobj .warning.urgent")) throw Error("missing urgent warning");
+      g.pending.t=70; g.fr=0; g.hudUpdate(0,camera);
+      if(q("#gobj .warning.urgent")) throw Error("stale urgent warning");
       const sample = [];
       for(let i=0;i<8;i++){
         const start=performance.now();
