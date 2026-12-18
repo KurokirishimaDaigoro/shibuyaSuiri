@@ -30,6 +30,19 @@ const assert = require('node:assert/strict');
       g.pending={i:g.districtAt(g.player.x,g.player.z),t:70};
       q('#reveal').style.display='none';
       g.fr=0; g.hudUpdate(0,camera);
+      const hud = ['#eye','#stars','#wpn'].map(sel=>q(sel).firstElementChild);
+      g.hudUpdate(0,camera);
+      if(!hud.every(el=>el.isConnected)) throw Error('unchanged HUD rebuilt');
+      const oldHP=g.player.hp;
+      g.player.hp=0.5*g.player.maxHp;
+      g.hudUpdate(0,camera);
+      if(q('#wpn .hp div').style.width!=='50%') throw Error('stale HP');
+      g.player.hp=oldHP;
+      g.hudUpdate(0,camera);
+      g.pending.t=10; g.fr=0; g.hudUpdate(0,camera);
+      if(!q("#gobj .warning.urgent")) throw Error("missing urgent warning");
+      g.pending.t=70; g.fr=0; g.hudUpdate(0,camera);
+      if(q("#gobj .warning.urgent")) throw Error("stale urgent warning");
       const sample = [];
       for(let i=0;i<8;i++){
         const start=performance.now();
@@ -41,8 +54,8 @@ const assert = require('node:assert/strict');
     console.log(result);
     assert.deepEqual(result.times,[[450,90],[600,120]]);
     assert.match(result.text,/整備Lv3/);
-    assert.match(result.text,/渋谷ストリーム.*封鎖まで/);
-    for(const [width,height] of [[320,480],[360,640],[390,844],[430,932],[568,320],[640,360],[740,360],[812,375],[844,390],[1024,768]]) {
+    assert.match(result.text,/渋谷ストリーム\s*封鎖まで/);
+    for(const [width,height] of [[320,460],[320,480],[360,640],[390,844],[430,932],[568,320],[640,360],[740,360],[812,375],[844,390],[1024,768]]) {
       await page.setViewportSize({width,height});
       const issues = await page.evaluate(()=>{
         document.querySelector('#area').innerHTML='<span>スクランブル交差点</span>';
@@ -99,7 +112,14 @@ const assert = require('node:assert/strict');
       const press=(id,pointerId,type='pointerdown')=>document.getElementById(id).dispatchEvent(new PointerEvent(type,{pointerId}));
       press('driveLeft',1);
       press('gas',2);
-      const both=input.held('l') && input.held('f');
+      const slide=(from,to,id)=>{
+        const r=document.getElementById(to).getBoundingClientRect();
+        document.getElementById(from).dispatchEvent(new PointerEvent('pointermove',{pointerId:id,clientX:r.x+r.width/2,clientY:r.y+r.height/2}));
+      };
+      slide('gas','brake',2);
+      const slid=input.held('b') && !input.held('f') && input.held('l');
+      slide('gas','gas',2);
+      const both=slid && input.held('l') && input.held('f');
       press('driveLeft',1,'pointercancel');
       const gasOnly=!input.held('l') && input.held('f');
       press('driveRight',3);

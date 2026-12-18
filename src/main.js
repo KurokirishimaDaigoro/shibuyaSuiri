@@ -198,9 +198,41 @@ async function main() {
     btn('#bAim', () => input.hold('aim', true), () => input.hold('aim', false));
     btn('#bCrouch', () => input.press('crouch'));
     btn('#bNext', () => input.press('weaponNext'));
-    for (const [id, key] of [['#driveLeft','l'], ['#driveRight','r'], ['#gas','f'], ['#brake','b']]) {
-      btn(id, () => input.hold(key, true), () => input.hold(key, false));
+    // 指を離さず同じ組の隣のボタンへ。別の指が押しているキーは維持する。
+    const driveKeys = new Map([[$('#driveLeft'),'l'], [$('#driveRight'),'r'], [$('#gas'),'f'], [$('#brake'),'b']]);
+    const fingers = new Map();
+    const updateDrive = (id, next) => {
+      const prev = fingers.get(id);
+      if (prev === next) return;
+      if (next) fingers.set(id, next);
+      else fingers.delete(id);
+      const pressed = new Set(fingers.values());
+      for (const [button, key] of driveKeys) {
+        const held = pressed.has(button);
+        button.classList.toggle('down', held);
+        input.hold(key, held);
+      }
+    };
+    for (const button of driveKeys.keys()) {
+      button.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        try { button.setPointerCapture(e.pointerId); } catch (_) { }
+        updateDrive(e.pointerId, button);
+        sound.start();
+      });
+      button.addEventListener('pointermove', e => {
+        if (!fingers.has(e.pointerId)) return;
+        const next = document.elementFromPoint(e.clientX, e.clientY);
+        if (driveKeys.has(next) && next.parentElement === button.parentElement) updateDrive(e.pointerId, next);
+      });
+      for (const event of ['pointerup','pointercancel','lostpointercapture']) {
+        button.addEventListener(event, e => updateDrive(e.pointerId, undefined));
+      }
     }
+    releases.push(() => {
+      fingers.clear();
+      for (const button of driveKeys.keys()) button.classList.remove('down');
+    });
     btn('#bJump', () => input.hold('jump', true), () => input.hold('jump', false));
     btn('#bView', () => { if (driver.car) fp = !fp; else dist = dist > 6 ? 3.2 : dist > 4 ? 8 : 4.6; });
     const tap = (id, f) => $(id).addEventListener('click', (e) => { e.preventDefault(); sound.start(); f(); });
@@ -357,7 +389,7 @@ async function main() {
       const s = heads[i]; if (!car) { s.intensity = 0; continue; } const hx = Math.sin(car.h), hz = Math.cos(car.h), sx = i ? 1 : -1;
       s.position.set(car.x + hx * car.len / 2 - hz * sx * .6, .8, car.z + hz * car.len / 2 + hx * sx * .6); s.target.position.set(s.position.x + hx * 20, 0, s.position.z + hz * 20); s.intensity = night ? 160 : 0;
     }
-    rim.position.set(player.x - Math.sin(yaw) * -1.2, 2.6, player.z - Math.cos(yaw) * -1.2); rim.intensity = car ? 0 : 4 * U.uNeon.value;
+    rim.position.set(player.x - Math.sin(yaw) * -1.2, 2.6, player.z - Math.cos(yaw) * -1.2); rim.intensity = car ? 0 : 12 * U.uNeon.value; /* 夜の暗い服でも主人公の形が読めるように */
     if (car) { tail.position.set(car.x - Math.sin(car.h) * (car.len / 2 + .4), .8, car.z - Math.cos(car.h) * (car.len / 2 + .4)); tail.intensity = night ? (car.brake ? 9 : 3) : 0; } else tail.intensity = 0;
     world.lampGlow.color.setScalar(.08 + Math.max(0, (U.uNeon.value - .25) / .75) * .92);
     city.beacon.color.setRGB(Math.sin(t * 2.5) > .3 ? 6 : .3, .15, .08);

@@ -528,7 +528,7 @@ export class Game {
       else { u.screenM.color.setRGB(.2, 3.5, 1.2); u.beaconM.color.setRGB(.2, 3, .8); }
       ctx.dyn.push({ x: s.x, y: 2.2, z: s.z, r: s.broken ? 6 : 1, g: s.broken ? .5 : 4, b: s.broken ? .2 : 1.5, rad: 7, cut: -2 });
     }
-    for (const b of this.boxes) { const want = P.role === 'shiro' && !P.part && this.sites.some(s => s.broken); const k = want ? 2.6 + Math.sin(this.elapsed * 4) * 1.4 : 1.2; b.mesh.userData.signM.color.setRGB(.25 * k, 1.1 * k, 1.4 * k); if (Math.hypot(b.x - P.x, b.z - P.z) < 120) ctx.dyn.push({ x: b.x, y: 2.3, z: b.z, r: .4, g: 2.4, b: 3, rad: 6, cut: -2 }); }
+    for (const b of this.boxes) { const want = P.role === 'shiro' && !P.part && this.sites.some(s => s.broken); const bd = Math.hypot(b.x - P.x, b.z - P.z); const k = (want ? 2.6 + Math.sin(this.elapsed * 4) * 1.4 : 1.2) * Math.min(1, .3 + bd / 14); /* 目の前では白飛びしないよう抑える（遠くからは目立つまま） */ b.mesh.userData.signM.color.setRGB(.25 * k, 1.1 * k, 1.4 * k); if (Math.hypot(b.x - P.x, b.z - P.z) < 120) ctx.dyn.push({ x: b.x, y: 2.3, z: b.z, r: .4, g: 2.4, b: 3, rad: 6, cut: -2 }); }
     // 緊急ボタンのランプ
     this.koban.mesh.userData.lamp.material.color.setRGB(this.koban.used ? .4 : (Math.sin(this.elapsed * 4) > 0 ? 8 : 2), .3, .2);
     this.closeUpdate(dt); if (this.ended) return;
@@ -546,7 +546,7 @@ export class Game {
       const a = this.R() * 6.28; p.x = v.x + Math.cos(a) * 1.1; p.z = v.z + Math.sin(a) * 1.1; p.taken = false; p.mesh.visible = true; p.mesh.position.set(p.x, 0, p.z); }
     v.hasTool = false; v.hasCase = false;
   }
-  placePickup(p) { const [x, z] = this.openPoint ? this.openPoint(0, 0, T.pickups.radius) : this.nav.randomPoint(this.R, 0, 0, T.pickups.radius); p.x = x; p.z = z; p.taken = false; p.drop = false; p.ammo = null; p.mesh.visible = true; p.mesh.position.set(x, 0, z); }
+  placePickup(p) { let x, z; for (let t = 0; t < T.pickups.placeTries; t++) { [x, z] = this.openPoint ? this.openPoint(0, 0, T.pickups.radius) : this.nav.randomPoint(this.R, 0, 0, T.pickups.radius); if (!this.all.some(h => !h.dead && Math.hypot(h.x - x, h.z - z) < T.pickups.clearR)) break; } /* 人の足もとには置かない（開始直後に光の柱の中に立たないように） */ p.x = x; p.z = z; p.taken = false; p.drop = false; p.ammo = null; p.mesh.visible = true; p.mesh.position.set(x, 0, z); }
   // 倒れたキャラは持っていた武器を落とす（拾われていない出現枠を借りる）
   dropWeapons(v) {
     const put = (kind, ammo) => { const p = this.pickups.find(p => p.kind === kind && p.taken) || this.pickups.find(p => p.kind === kind && !p.drop && Math.hypot(p.x - this.player.x, p.z - this.player.z) > 120); if (!p) return; const a = this.R() * 6.28; p.x = v.x + Math.cos(a) * .9; p.z = v.z + Math.sin(a) * .9; p.taken = false; p.drop = true; p.ammo = ammo; p.mesh.visible = true; p.mesh.position.set(p.x, 0, p.z); };
@@ -672,11 +672,37 @@ export class Game {
         A.bestD = dd;
       }
     }
-    if (A.stT > 2) { const moved = Math.hypot(h.x - (A.sx ?? h.x), h.z - (A.sz ?? h.z)); if (sp > .8 && moved < .6) { const a = this.R() * 6.28; this.world.collide(h.x + Math.cos(a) * .8, h.z + Math.sin(a) * .8, .35, h.col); h.x = h.col.x; h.z = h.col.z; A.stuck = (A.stuck || 0) + 1; A.detourSide = -(A.detourSide || -1); A.noclipT = this.elapsed + 2; A.ncPi = A.pi; } else A.stuck = 0; A.stT = 0; A.sx = h.x; A.sz = h.z; }
+    if (A.stT > 2) {
+      const moved = Math.hypot(h.x - (A.sx ?? h.x), h.z - (A.sz ?? h.z));
+      if (sp > .8 && moved < .6 && !A.passTarget) {
+        const a = this.R() * 6.28;
+        this.world.collide(h.x + Math.cos(a) * .8, h.z + Math.sin(a) * .8, .35, h.col);
+        h.x = h.col.x; h.z = h.col.z;
+        A.stuck = (A.stuck || 0) + 1;
+        A.detourSide = -(A.detourSide || -1);
+        if (!recovering) {
+          A.dT = 0;
+          A.bestD = A.dest ? Math.hypot(A.dest[0] - h.x, A.dest[1] - h.z) : Infinity;
+        }
+        A.noclipT = this.elapsed + 2;
+        A.ncPi = A.pi;
+      } else A.stuck = 0;
+      A.stT = 0; A.sx = h.x; A.sz = h.z;
+    }
     if (!far || this.fr % 4 === 0) h.animate(dt); else h.root.position.set(h.x, 0, h.z);
     h.root.visible = Math.hypot(h.x - this.player.x, h.z - this.player.z) < T.ai.visibleRadius;
   }
   goTo(h, x, z, st, run = false) { const A = h.ai; A.path = this.nav.path(h.x, h.z, x, z); A.pi = 0;
+    // 新しい経路の先頭も pi=0 になるため、前の経路の回避状態を破棄する。
+    // 追跡は約1.2秒ごとに再探索する。2秒間の移動量は経路とは独立に測る。
+    if (A.st !== st) {
+      A.stuck = A.stT = 0;
+      A.sx = h.x; A.sz = h.z;
+    } else if (st !== 'stalk' || A.passTarget || A.stuck >= T.ai.stuckLimit) {
+      A.stuck = 0;
+    }
+    A.noclipT = 0;
+    A.passTarget = A.ncPi = null;
     // もう通り過ぎた経由点は飛ばす（引き返して往復しないように）
     const P = A.path; while (A.pi < P.length - 1) { const a = P[A.pi], b = P[A.pi + 1]; if (Math.hypot(b[0] - h.x, b[1] - h.z) < Math.hypot(b[0] - a[0], b[1] - a[1]) + .5) A.pi++; else break; }
     A.st = st; A.run = run; A.dest = [x, z]; A.pathT = this.elapsed; A.bestD = 1e9; A.dT = 0; }
@@ -863,7 +889,7 @@ export class Game {
     const st = (h) => h.gone === 'escaped' ? '逃亡' : h.gone === 'arrested' ? '連行' : h.dead ? '死亡' : '生存';
     const rows = this.all.map(h => `<tr class="${h.role}"><td><i style="background:${cssHex(h.def.jacket)}"></i>${esc(h.name)}${h.isPlayer ? '（あなた）' : ''}</td><td>${h.role === 'kuro' ? 'クロ' : 'シロ'}</td><td>${st(h)}</td><td>${h.dead && h.killer ? esc(h.killer.s ?? '警備ロボ') : h.dead ? (h.killWeapon === 'closure' ? '封鎖' : '警備ロボ') : ''}</td></tr>`).join('');
     const el = $('#result'); el.className = mine ? 'win' : 'lose';
-    el.innerHTML = `<div class="card"><div class="rs-big">${mine ? '勝利' : '敗北'}</div><div class="rs-why">${esc(win ? (win === 'kuro' ? 'クロの勝ち' : 'シロの勝ち') : '')}　${esc(reason)}</div>
+    el.innerHTML = `<div class="card"><div class="rs-big">${mine ? '勝利' : '敗北'}</div><div class="rs-why">${esc(win ? (win === 'kuro' ? 'クロの勝ち　' : 'シロの勝ち　') : '')}${esc(reason)}</div>
       <table><tr><th>名前</th><th>正体</th><th>結果</th><th>倒した者</th></tr>${rows}</table>
       <div class="rs-btns"><button id="rsAgain">もう一度</button><button id="rsTitle">タイトルへ</button></div></div>`;
     setTimeout(() => { el.hidden = false; $('#rsAgain').onclick = () => { el.hidden = true; this.start(this.lastSel); }; $('#rsTitle').onclick = () => { el.hidden = true; this.toTitle(); }; }, P.dead ? 1800 : 900);
@@ -969,7 +995,7 @@ export class Game {
       const kAct = this.all.filter(h => h.role === 'kuro' && !h.dead && !h.gone).length;
       const html = `<div class="role ${P.role}">${P.role === 'kuro' ? 'クロ' : 'シロ'}</div><div class="who">${esc(P.name)}</div><ul>${obj}</ul>
         <div class="row"><span>${this.sudden ? '<b class="red">サドンデス</b>' : '残り ' + fmt(this.time)}</span><span>${bc.txt} <b>${fmt(bc.t)}</b></span></div>
-        ${this.pending ? `<div class="row small warning"><span class="red">⚠ ${DISTRICTS[this.pending.i].n} 封鎖まで ${Math.ceil(this.pending.t)}秒</span><span>${this.districtAt(P.x, P.z) === this.pending.i ? '<b class="red">ここ！</b>' : ''}</span></div>` : ''}
+        ${this.pending ? `<div class="row small warning${this.pending.t <= 10 ? ' urgent' : ''}"><span class="red">⚠ ${DISTRICTS[this.pending.i].n} <strong>封鎖まで ${Math.ceil(this.pending.t)}秒</strong></span><span>${this.districtAt(P.x, P.z) === this.pending.i ? '<b class="red">ここ！</b>' : ''}</span></div>` : ''}
         <div class="row small"><span>生存 ${this.all.filter(h => !h.dead && !h.gone).length}/12</span><span>クロ残り ${kAct}${this.escaped.length ? '（逃亡' + this.escaped.length + '）' : ''}</span></div>
         <div class="sites">${this.sites.map(s => `<i class="${s.broken ? 'br' : 'ok'}" title="${esc(s.name)}"></i>`).join('')}</div>`;
       if (html !== this.objectiveHTML) {
@@ -979,13 +1005,28 @@ export class Game {
     }
     // 目撃メーター・手配度
     const w = this.watch.mobs + this.watch.named * 3; const eye = $('#eye');
-    eye.className = P.blending ? 'blend' : w === 0 ? 'clear' : w < 4 ? 'some' : 'many';
-    eye.innerHTML = `<span class="ic">👁</span><b>${this.watch.mobs + this.watch.named}</b><small>${P.blending ? '群衆に紛れている' : w === 0 ? '誰も見ていない' : this.watch.named ? '名前付きキャラが見ている' : '見られている'}</small>${P.crouch > .5 ? '<em>しゃがみ</em>' : ''}`;
+    /* 警察（ドローン・警備ロボ）に捕捉されているかも出す。群衆の目とは別に、逃げ切るための一番大事な情報 */
+    const pol = this.police.target === P ? [...this.police.drones, ...this.police.robots].filter(u => u.active && !u.dead && u.sees).length : 0;
+    /* 表示が変わったときだけDOMを書き換える（Codex の軽量化） */
+    const eyeState = `${w}/${this.watch.named}/${!!P.blending}/${P.crouch > .5}/${pol > 0}`;
+    if (this.eyeState !== eyeState) {
+      this.eyeState = eyeState;
+      eye.className = pol ? 'police' : P.blending ? 'blend' : w === 0 ? 'clear' : w < 4 ? 'some' : 'many';
+      eye.innerHTML = `<span class="ic">👁</span><b>${this.watch.mobs + this.watch.named}</b><small>${P.blending ? '群衆に紛れている' : w === 0 ? (pol ? '通行人は見ていない' : '誰も見ていない') : this.watch.named ? '名前付きキャラが見ている' : '見られている'}</small>${pol ? '<em class="pol">警察に捕捉</em>' : ''}${P.crouch > .5 ? '<em>しゃがみ</em>' : ''}`;
+    }
     const hs = this.police.info(P), stars = hs ? Math.ceil(hs.stars) : 0;
-    $('#stars').innerHTML = [1, 2, 3, 4, 5].map(i => `<i class="${i <= stars ? 'on' + (hs.flash ? ' fl' : '') : ''}">★</i>`).join('');
+    const starState = stars * 2 + (hs?.flash ? 1 : 0);
+    if (this.starState !== starState) {
+      this.starState = starState;
+      $('#stars').innerHTML = [1, 2, 3, 4, 5].map(i => `<i class="${i <= stars ? 'on' + (hs.flash ? ' fl' : '') : ''}">★</i>`).join('');
+    }
     // 武器・HP
-    const W = T.weapons[P.weapon]; $('#wpn').innerHTML = `<div class="wn">${W.name}</div>${P.weapon === 'gun' ? `<div class="am"><b>${P.mag}</b> / ${Math.max(0, P.ammo - P.mag)}${P.reloadT > 0 ? ' <small>リロード中</small>' : ''}</div>` : ''}<div class="hp"><div style="width:${Math.max(0, P.hp / P.maxHp * 100)}%"></div></div>
-      <div class="wl">${['fist', 'knife', 'gun'].map((k, i) => `<span class="${P.weapon === k ? 'on' : ''} ${k === 'knife' && !P.hasKnife || k === 'gun' && !P.hasGun ? 'no' : ''}">${i + 1}</span>`).join('')}</div>`;
+    const weaponState = `${P.weapon}/${P.mag}/${P.ammo}/${P.reloadT > 0}/${P.hp}/${P.maxHp}/${P.hasGun}/${P.hasKnife}`;
+    if (this.weaponState !== weaponState) {
+      this.weaponState = weaponState;
+      const W = T.weapons[P.weapon]; $('#wpn').innerHTML = `<div class="wn">${W.name}</div>${P.weapon === 'gun' ? `<div class="am"><b>${P.mag}</b> / ${Math.max(0, P.ammo - P.mag)}${P.reloadT > 0 ? ' <small>リロード中</small>' : ''}</div>` : ''}<div class="hp"><div style="width:${Math.max(0, P.hp / P.maxHp * 100)}%"></div></div>
+        <div class="wl">${['fist', 'knife', 'gun'].map((k, i) => `<span class="${P.weapon === k ? 'on' : ''} ${k === 'knife' && !P.hasKnife || k === 'gun' && !P.hasGun ? 'no' : ''}">${i + 1}</span>`).join('')}</div>`;
+    }
     $('#dmg').style.opacity = Math.max(0, (1 - P.hp / P.maxHp) * .7 + (P.hurtT > 0 ? P.hurtT * 2 : 0));
     // 照準
     const xh = $('#xhair'); xh.hidden = P.weapon !== 'gun' || P.inCar || P.dead; xh.classList.toggle('aim', !!P.aiming);
@@ -1004,7 +1045,8 @@ export class Game {
     const v = this.v.set(x, y, z).project(camera);
     if (Math.abs(v.z) > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) { hideTag(t); return; }
     if (t.html !== html) { t.el.innerHTML = html; t.html = html; }
-    t.el.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${(-v.y * .5 + .5) * innerHeight}px)`; t.el.style.opacity = opa * Math.min(1, (maxD - Math.sqrt(d2)) / 10);
+    const sy = (-v.y * .5 + .5) * innerHeight; /* 画面の上端に近い名札は薄くする（上の「見られている」表示や★と重ならないように） */
+    t.el.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${sy}px)`; t.el.style.opacity = opa * Math.min(1, (maxD - Math.sqrt(d2)) / 10) * Math.max(0, Math.min(1, (sy - 70) / 50));
   }
   tagsUpdate(camera) {
     const P = this.player;
