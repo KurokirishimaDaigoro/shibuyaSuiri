@@ -1006,7 +1006,8 @@ export class Game {
     const v = this.v.set(x, y, z).project(camera);
     if (Math.abs(v.z) > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) { hideTag(t); return; }
     if (t.html !== html) { t.el.innerHTML = html; t.html = html; }
-    t.el.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${(-v.y * .5 + .5) * innerHeight}px)`; t.el.style.opacity = opa * Math.min(1, (maxD - Math.sqrt(d2)) / 10);
+    const sy = (-v.y * .5 + .5) * innerHeight; /* 画面の上端に近い名札は薄くする（上の「見られている」表示や★と重ならないように） */
+    t.el.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${sy}px)`; t.el.style.opacity = opa * Math.min(1, (maxD - Math.sqrt(d2)) / 10) * Math.max(0, Math.min(1, (sy - 70) / 50));
   }
   tagsUpdate(camera) {
     const P = this.player;
