@@ -6,6 +6,9 @@ export const WALK = new Set(['footway', 'pedestrian', 'steps', 'path', 'cycleway
 export function hash(n) { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n = n ^ (n >>> 4); n = Math.imul(n, 0x27d4eb2d); n = n ^ (n >>> 15); return (n >>> 0) / 4294967296; }
 export function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }; }
 
+// 最大のバスの判定半径（2.4 × .55）まで隣のセルにも建物を登録する。
+const GRID_PAD = 2.4 * .55;
+
 export class World {
   constructor(d) {
     this.R = d.R;
@@ -67,7 +70,7 @@ export class World {
   buildGrid() {
     this.GC = 16; this.GN = Math.ceil(2 * this.R / this.GC) + 2; this.grid = Array.from({ length: this.GN * this.GN }, () => []);
     for (const b of this.buildings) {
-      const i0 = this.gi(b.x0), i1 = this.gi(b.x1), j0 = this.gi(b.z0), j1 = this.gi(b.z1);
+      const i0 = this.gi(b.x0 - GRID_PAD), i1 = this.gi(b.x1 + GRID_PAD), j0 = this.gi(b.z0 - GRID_PAD), j1 = this.gi(b.z1 + GRID_PAD);
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.grid[j * this.GN + i].push(b.i);
     }
   }
@@ -84,20 +87,33 @@ export class World {
   collide(x, z, r, out) {
     out.x = x; out.z = z; out.hit = false; out.nx = 0; out.nz = 0;
     for (let it = 0; it < 2; it++) {
-      for (const id of this.near(out.x, out.z)) {
+      if (it > 0 && !out.hit) break;
+      const ids = r <= GRID_PAD ? this.near(out.x, out.z) : this.buildings.keys();
+      for (const id of ids) {
         const b = this.buildings[id]; if (b.m > 2) continue;
         if (out.x < b.x0 - r || out.x > b.x1 + r || out.z < b.z0 - r || out.z > b.z1 + r) continue;
         const p = b.p, n = p.length / 2; const ins = this.inside(b, out.x, out.z);
-        let best = 1e9, bx = 0, bz = 0;
+        let best = 1e9, bx = 0, bz = 0, edge = -1;
         for (let i = 0, j = n - 1; i < n; j = i++) {
           const ax = p[2 * j], az = p[2 * j + 1], ex = p[2 * i] - ax, ez = p[2 * i + 1] - az;
+          if (!ex && !ez) continue;
           const t = Math.max(0, Math.min(1, ((out.x - ax) * ex + (out.z - az) * ez) / (ex * ex + ez * ez || 1)));
           const qx = ax + ex * t, qz = az + ez * t, d = Math.hypot(out.x - qx, out.z - qz);
-          if (d < best) { best = d; bx = qx; bz = qz; }
+          if (d < best) { best = d; edge = j; bx = qx; bz = qz; }
         }
-        if (ins || best < r) {
+        if (edge >= 0 && (ins || best < r)) {
           let nx = out.x - bx, nz = out.z - bz; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
-          if (ins) { nx = -nx; nz = -nz; }
+          if (best === 0) {
+            // 中心が辺上にあると差分がゼロ。頂点の回り順から外向き法線を求める。
+            let area = 0;
+            for (let i = 0, j = n - 1; i < n; j = i++) {
+              area += p[2*j] * p[2*i+1] - p[2*i] * p[2*j+1];
+            }
+            const a = edge * 2, bNext = ((edge + 1) % n) * 2;
+            const dx = p[bNext] - p[a], dz = p[bNext+1] - p[a+1];
+            const scale = (area < 0 ? -1 : 1) / Math.hypot(dx, dz);
+            nx = dz * scale; nz = -dx * scale;
+          } else if (ins) { nx = -nx; nz = -nz; }
           const push = ins ? best + r : r - best;
           out.x += nx * push; out.z += nz * push; out.hit = true; out.nx = nx; out.nz = nz;
         }
