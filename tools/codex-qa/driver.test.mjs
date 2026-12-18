@@ -55,3 +55,16 @@ test('時間停止中は接触しても動かず、低FPSでも建物判定は�
   driver.update(.05, { f: true }, { cars: [] });
   assert.equal(calls, 2);
 });
+
+test('2台の中心が一致しても押し出し方向を失わず分離する',()=>{
+  for (const rh of [0,Math.PI/2,Math.PI]){
+    const driver=new Driver(world);
+    const car={...parked(),rh};
+    const other={...parked(),x:0,z:0,parked:true};
+    driver.enter(car);
+    driver.update(1/60,{}, {cars:[other]});
+    const gap=Math.hypot(car.rx-other.rx,car.rz-other.rz);
+    assert.ok(gap >= (car.len+other.len)*.28+.6-1e-8, 'gap='+gap);
+    assert.equal(driver.v,0);
+  }
+});
