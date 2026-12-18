@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { buildingMaterial, signMaterial, screenMaterial } from './shaders.js';
 import { rng, hash } from './world.js';
 import { cityStd } from './stdmat.js';
+import { T } from './tuning.js';
 
 const WALLS = [[.34, .33, .32], [.42, .4, .37], [.28, .27, .27], [.45, .43, .4], [.22, .22, .24], [.36, .3, .26], [.3, .32, .34], [.5, .48, .46], [.26, .24, .23], [.38, .36, .32]];
 export const FONT = '"Dela Gothic One","M PLUS 1p","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",Meiryo,"IPAGothic",sans-serif';
@@ -129,7 +130,7 @@ export function buildCity(world, scene, lights) {
         if (--k <= 0) break;
       }
     }
-    if (b.pil) for (const q of b.pil) roofBoxes.push([q[0], b.m / 2, q[1], .9, b.m, .9, 0]); /* アンダーパスの柱 */
+    if (b.pil) for (const q of b.pil) roofBoxes.push([q[0], b.m / 2, q[1], T.under.pillarW, b.m, T.under.pillarW, 0]); /* アンダーパスの柱 */
     if (b.h > 45) { // 航空障害灯
       for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 4))) beacons.push([p[2 * i], b.h + .6, p[2 * i + 1]]);
     }

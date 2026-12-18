@@ -1,4 +1,5 @@
 // 地図データ：道路グラフ・路面マスク・建物の当たり判定
+import { T } from './tuning.js';
 export const DRIVE = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street', 'service']);
 export const MAJOR = new Set(['trunk', 'primary', 'secondary']);
 export const WALK = new Set(['footway', 'pedestrian', 'steps', 'path', 'cycleway']);
@@ -77,7 +78,7 @@ export class World {
     }
   }
   // ---- アンダーパス：地図上で車道・歩道が建物の下を通っている所（駅ビルの通路、建物の下をくぐる道など）----
-  // 建物の1階部分を抜いて柱で支える。車道なら高さ5.5m、歩道だけなら3.5m。柱は道の上に立てない
+  // 建物の1階部分を抜いて柱で支える（高さ・柱の値は tuning.js の under）。柱は道の上に立てない
   markUnderpasses() {
     const hit = new Map();
     for (const E of this.edges) {
@@ -91,8 +92,8 @@ export class World {
     }
     this.underpasses = [];
     for (const [id, kind] of hit) {
-      const b = this.buildings[id]; const clr = kind === 'car' ? 5.5 : 3.5;
-      b.under = kind; b.m = clr; if (b.h < clr + 3) b.h = clr + 3;
+      const b = this.buildings[id]; const U = T.under, clr = kind === 'car' ? U.car : U.walk;
+      b.under = kind; b.m = clr; if (b.h < clr + U.minThick) b.h = clr + U.minThick;
       b.pil = []; this.underpasses.push(b);
     }
   }
@@ -101,13 +102,13 @@ export class World {
     for (const b of this.underpasses || []) {
       const p = b.p, n = p.length / 2;
       for (let i = 0; i < n; i++) { const x = p[2 * i] + (b.cx - p[2 * i]) * .06, z = p[2 * i + 1] + (b.cz - p[2 * i + 1]) * .06; const d = Math.hypot(x - p[2 * i], z - p[2 * i + 1]); const k = d > 1 ? 1 / d : 1; const qx = p[2 * i] + (x - p[2 * i]) * k, qz = p[2 * i + 1] + (z - p[2 * i + 1]) * k;
-        if (!this.inside(b, qx, qz) || !this.clearOfRoad(qx, qz)) continue; if (b.pil.some(q => Math.hypot(q[0] - qx, q[1] - qz) < 6)) continue; b.pil.push([qx, qz]); }
+        if (!this.inside(b, qx, qz) || !this.clearOfRoad(qx, qz)) continue; if (b.pil.some(q => Math.hypot(q[0] - qx, q[1] - qz) < T.under.pillarGap)) continue; b.pil.push([qx, qz]); }
     }
   }
-  /* 柱を立ててよいか：車道から2.5m、歩道から1.2m離れている（車や人の通り道に柱を出さない） */
+  /* 柱を立ててよいか：車道・歩道から十分に離れている（車や人の通り道に柱を出さない） */
   clearOfRoad(x, z) {
     if (this.road(x, z) > .05 || this.paved(x, z) > .2) return false;
-    for (let a = 0; a < 8; a++) { const c = Math.cos(a * Math.PI / 4), s = Math.sin(a * Math.PI / 4); if (this.road(x + c * 2.5, z + s * 2.5) > .05 || this.paved(x + c * 1.2, z + s * 1.2) > .2) return false; }
+    for (let a = 0; a < 8; a++) { const c = Math.cos(a * Math.PI / 4), s = Math.sin(a * Math.PI / 4); if (this.road(x + c * T.under.roadClear, z + s * T.under.roadClear) > .05 || this.paved(x + c * T.under.walkClear, z + s * T.under.walkClear) > .2) return false; }
     return true;
   }
   gi(v) { return Math.max(0, Math.min(this.GN - 1, Math.floor((v + this.R) / this.GC) + 1)); }
@@ -127,7 +128,7 @@ export class World {
       const ids = r <= GRID_PAD ? this.near(out.x, out.z) : this.buildings.keys();
       for (const id of ids) {
         const b = this.buildings[id];
-        if (b.m > 2) { if (b.pil) for (const q of b.pil) { const dx = out.x - q[0], dz = out.z - q[1], d = Math.hypot(dx, dz), rr = r + .45; if (d < rr && d > 1e-4) { out.x = q[0] + dx / d * rr; out.z = q[1] + dz / d * rr; out.hit = true; out.nx = dx / d; out.nz = dz / d; } } continue; } /* 宙に浮いた建物・アンダーパスは柱だけぶつかる */
+        if (b.m > 2) { if (b.pil) for (const q of b.pil) { const dx = out.x - q[0], dz = out.z - q[1], d = Math.hypot(dx, dz), rr = r + T.under.pillarW / 2; if (d < rr && d > 1e-4) { out.x = q[0] + dx / d * rr; out.z = q[1] + dz / d * rr; out.hit = true; out.nx = dx / d; out.nz = dz / d; } } continue; } /* 宙に浮いた建物・アンダーパスは柱だけぶつかる */
         if (out.x < b.x0 - r || out.x > b.x1 + r || out.z < b.z0 - r || out.z > b.z1 + r) continue;
         const p = b.p, n = p.length / 2; const ins = this.inside(b, out.x, out.z);
         let best = 1e9, bx = 0, bz = 0, edge = -1;
