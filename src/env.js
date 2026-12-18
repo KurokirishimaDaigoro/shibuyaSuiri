@@ -81,7 +81,16 @@ export class Env {
     const N = rainN; const q = new THREE.InstancedBufferGeometry(); q.index = null;
     q.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
     const a = new Float32Array(N * 4); for (let i = 0; i < N; i++) { a[i * 4] = Math.random(); a[i * 4 + 1] = Math.random(); a[i * 4 + 2] = Math.random(); a[i * 4 + 3] = Math.random(); }
-    q.setAttribute('aR', new THREE.InstancedBufferAttribute(a, 4)); q.instanceCount = N;
+    // Additive rain has no depth writes. Sort whole drops once by the shader's step threshold.
+    const order = new Uint32Array(N);
+    for (let i = 0; i < N; i++) order[i] = i;
+    order.sort((i, j) => a[i * 4 + 3] - a[j * 4 + 3]);
+    const sorted = new Float32Array(a.length);
+    for (let i = 0; i < N; i++) {
+      const src = order[i] * 4;
+      for (let j = 0; j < 4; j++) sorted[i * 4 + j] = a[src + j];
+    }
+    q.setAttribute('aR', new THREE.InstancedBufferAttribute(sorted, 4)); q.instanceCount = N;
     this.rainMat = rainMaterial(); this.rainMesh = new THREE.Mesh(q, this.rainMat); this.rainMesh.frustumCulled = false; this.rainMesh.layers.set(2); scene.add(this.rainMesh);
     this.hemi = new THREE.HemisphereLight(0x5060a0, 0x201810, .3); scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, 0); this.sun.position.set(100, 200, 50); scene.add(this.sun);
@@ -97,6 +106,17 @@ export class Env {
     const h = this.hour; const sunE = Math.sin((h - 6) / 12 * Math.PI);
     const day = THREE.MathUtils.smoothstep(sunE, -.12, .25); const dusk = Math.max(0, 1 - Math.abs(sunE) * 4) * (h > 12 ? 1 : .7);
     const rain = this.rain;
+    // Match the float uniform, including drops exactly at the threshold.
+    const limit = Math.fround(rain);
+    const geometry = this.rainMesh.geometry;
+    const drops = geometry.attributes.aR;
+    let lo = 0, hi = drops.count;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (drops.getW(mid) <= limit) lo = mid + 1;
+      else hi = mid;
+    }
+    geometry.instanceCount = lo;
     U.uDay.value = day; U.uRain.value = rain;
     U.uWet.value += (Math.min(1, rain * 1.6 + .25) - U.uWet.value) * Math.min(1, dt * .05);
     U.uNeon.value = lerp(1, .25, day);
