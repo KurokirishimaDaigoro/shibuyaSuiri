@@ -74,6 +74,7 @@ export class LightPicker {
 const lerp = (a, b, t) => a + (b - a) * t;
 export class Env {
   constructor(scene, rainN = 22000) {
+    this.mixColor = new THREE.Color(); this.targetColor = new THREE.Color();
     this.scene = scene; this.hour = 23 + 17 / 60; this.timeScale = 10; // 実1秒=10秒
     this.rain = .75; this.rainTarget = .75; this.weatherMode = 0; this.nextChange = 60;
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 32, 16), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = -1; scene.add(this.sky);
@@ -123,17 +124,18 @@ export class Env {
     // 深夜は窓明かりが減る
     const late = h < 5 ? 1 - THREE.MathUtils.smoothstep(h, 0, 4) * .5 : 1;
     U.uWinLit.value = lerp(.45 * late, .08, day);
-    const fogN = new THREE.Color(.018, .018, .03).lerp(new THREE.Color(.04, .03, .05), rain * .6);
-    const fogD = new THREE.Color(.55, .58, .62).lerp(new THREE.Color(.42, .44, .47), rain);
-    const fogDusk = new THREE.Color(.7, .42, .35);
-    const fc = fogN.clone().lerp(fogD, day).lerp(fogDusk, dusk * (1 - rain * .7) * .7);
-    U.uFogColor.value.copy(fc); this.scene.fog.color.copy(fc);
+    const mix = this.mixColor, target = this.targetColor;
+    const fc = U.uFogColor.value.setRGB(.018, .018, .03).lerp(target.setRGB(.04, .03, .05), rain * .6);
+    mix.setRGB(.55, .58, .62).lerp(target.setRGB(.42, .44, .47), rain);
+    fc.lerp(mix, day).lerp(target.setRGB(.7, .42, .35), dusk * (1 - rain * .7) * .7);
+    this.scene.fog.color.copy(fc);
     const dens = lerp(.0028, .0055, rain) * lerp(1, .6, day);
     U.uFogDensity.value = dens; this.scene.fog.density = dens;
-    U.uSkyCol.value.copy(new THREE.Color(.03, .03, .06).lerp(new THREE.Color(.35, .5, .75).lerp(new THREE.Color(.5, .52, .55), rain), day));
-    U.uAmb.value.copy(new THREE.Color(.045, .045, .065).lerp(new THREE.Color(.4, .42, .45), day));
-    const sd = new THREE.Vector3(Math.cos((h - 6) / 12 * Math.PI) * .8, Math.max(.05, sunE), .35).normalize(); U.uSunDir.value.copy(sd);
-    U.uSunCol.value.copy(new THREE.Color(1, .9, .75).multiplyScalar(day * (1 - rain * .75) * 1.6).lerp(new THREE.Color(1, .5, .3), dusk * .5));
+    mix.setRGB(.35, .5, .75).lerp(target.setRGB(.5, .52, .55), rain);
+    U.uSkyCol.value.setRGB(.03, .03, .06).lerp(mix, day);
+    U.uAmb.value.setRGB(.045, .045, .065).lerp(target.setRGB(.4, .42, .45), day);
+    const sd = U.uSunDir.value.set(Math.cos((h - 6) / 12 * Math.PI) * .8, Math.max(.05, sunE), .35).normalize();
+    U.uSunCol.value.setRGB(1, .9, .75).multiplyScalar(day * (1 - rain * .75) * 1.6).lerp(target.setRGB(1, .5, .3), dusk * .5);
     this.sun.position.copy(sd).multiplyScalar(300); this.sun.intensity = day * (1 - rain * .7) * 2.2; this.sun.color.copy(U.uSunCol.value).multiplyScalar(1 / Math.max(.01, day * 1.6));
     this.hemi.intensity = lerp(.35, 1.4, day); this.hemi.color.setRGB(lerp(.3, .7, day), lerp(.32, .75, day), lerp(.55, .85, day));
     this.rainMat.uniforms.uCam.value.copy(cam); this.rainMat.uniforms.uVel.value.copy(vel);
