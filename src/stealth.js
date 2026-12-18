@@ -14,6 +14,7 @@ export class Stealth {
     if (t.crouch > .5) v *= T.stealth.crouchSight;
     if (t.blending) v *= T.stealth.blendSight;
     if (t.skill === 'stealth') v *= .7;
+    if (this.darkAt && this.darkAt(t.x, t.z)) v *= T.events.darkSight; /* 停電中の地区は見つかりにくい */
     if (t.speed > 4) v *= 1.3; if (t.aiming || t.firing > 0) v *= 1.6;
     return v;
   }
