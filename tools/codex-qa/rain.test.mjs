@@ -23,3 +23,17 @@ test('rain submits exactly the drops accepted by GLSL step, including equal thre
     assert.deepEqual(a, initial);
   }
 });
+
+test('rain sorting preserves whole drops, stable ties and indices above 65535', async () => {
+  const { sortRain } = await import('../../src/env.js');
+  for (const n of [0, 1, 7, 65536, 65537]) {
+    const data = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) data.set([i, -i, i + 1, (i * 7) % 11], i * 4);
+    const before = data.slice();
+    const order = Array.from({length:n}, (_, i) => i).sort((a,b) => before[a*4+3] - before[b*4+3]);
+    sortRain(data);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < 4; j++) assert.equal(data[i*4+j], before[order[i]*4+j]);
+    }
+  }
+});

@@ -72,6 +72,33 @@ export class LightPicker {
 
 // ---- 時刻と天気 ----
 const lerp = (a, b, t) => a + (b - a) * t;
+// Additive rain has no depth writes. Sort once by the shader's step threshold.
+export function sortRain(data) {
+  const count = data.length / 4;
+  const order = count <= 65536 ? new Uint16Array(count) : new Uint32Array(count);
+  for (let i = 0; i < count; i++) order[i] = i;
+  order.sort((i, j) => data[i * 4 + 3] - data[j * 4 + 3]);
+
+  // Follow each permutation cycle in place. An identity entry marks a completed slot.
+  for (let start = 0; start < count; start++) {
+    if (order[start] === start) continue;
+    const offset = start * 4;
+    const x = data[offset], y = data[offset + 1], z = data[offset + 2], w = data[offset + 3];
+    let dst = start;
+    while (order[dst] !== start) {
+      const src = order[dst];
+      for (let j = 0; j < 4; j++) data[dst * 4 + j] = data[src * 4 + j];
+      order[dst] = dst;
+      dst = src;
+    }
+    order[dst] = dst;
+    data[dst * 4] = x;
+    data[dst * 4 + 1] = y;
+    data[dst * 4 + 2] = z;
+    data[dst * 4 + 3] = w;
+  }
+}
+
 export class Env {
   constructor(scene, rainN = 22000) {
     this.mixColor = new THREE.Color(); this.targetColor = new THREE.Color();
@@ -82,16 +109,8 @@ export class Env {
     const N = rainN; const q = new THREE.InstancedBufferGeometry(); q.index = null;
     q.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
     const a = new Float32Array(N * 4); for (let i = 0; i < N; i++) { a[i * 4] = Math.random(); a[i * 4 + 1] = Math.random(); a[i * 4 + 2] = Math.random(); a[i * 4 + 3] = Math.random(); }
-    // Additive rain has no depth writes. Sort whole drops once by the shader's step threshold.
-    const order = new Uint32Array(N);
-    for (let i = 0; i < N; i++) order[i] = i;
-    order.sort((i, j) => a[i * 4 + 3] - a[j * 4 + 3]);
-    const sorted = new Float32Array(a.length);
-    for (let i = 0; i < N; i++) {
-      const src = order[i] * 4;
-      for (let j = 0; j < 4; j++) sorted[i * 4 + j] = a[src + j];
-    }
-    q.setAttribute('aR', new THREE.InstancedBufferAttribute(sorted, 4)); q.instanceCount = N;
+    sortRain(a);
+    q.setAttribute('aR', new THREE.InstancedBufferAttribute(a, 4)); q.instanceCount = N;
     this.rainMat = rainMaterial(); this.rainMesh = new THREE.Mesh(q, this.rainMat); this.rainMesh.frustumCulled = false; this.rainMesh.layers.set(2); scene.add(this.rainMesh);
     this.hemi = new THREE.HemisphereLight(0x5060a0, 0x201810, .3); scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, 0); this.sun.position.set(100, 200, 50); scene.add(this.sun);
