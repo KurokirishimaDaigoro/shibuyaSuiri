@@ -20,9 +20,10 @@ const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す', 
 const WOUND = { knife: '鋭い刃物の刺し傷', gun: '銃創', fist: '殴打の跡', car: '車にはねられた跡', police: '警備ロボの銃弾', closure: '封鎖区域のゲートの電撃', unknown: '原因不明' };
 // クロの恨みの理由：[短い言葉, 役の発表で出す文（{t} に相手の名前）]
 const MOTIVES = [
-  ['借金', '{t}に貸した金を踏み倒された'], ['手柄', '{t}に仕事の手柄を横取りされた'], ['密告', '{t}の密告で店をつぶされた'],
-  ['事故', '{t}の運転する車に弟がはねられた'], ['裏切り', '{t}に組の金を持ち逃げされた'], ['秘密', '{t}に昔の秘密を握られ、ゆすられている'],
-  ['解雇', '{t}の嘘のせいで会社をクビになった'], ['詐欺', '{t}の投資話で全財産を失った'],
+  /* [短い名前, 役の発表の文, 連行されたときの告白] */
+  ['借金', '{t}に貸した金を踏み倒された', '{t}が金を返してさえいれば、こんなことには'], ['手柄', '{t}に仕事の手柄を横取りされた', 'あの手柄は、本当は自分のものだった'], ['密告', '{t}の密告で店をつぶされた', 'あの店は、親父の代からの店だった'],
+  ['事故', '{t}の運転する車に弟がはねられた', '弟は、まだ目を覚まさない'], ['裏切り', '{t}に組の金を持ち逃げされた', '裏切り者を許すわけにはいかなかった'], ['秘密', '{t}に昔の秘密を握られ、ゆすられている', 'もう、ゆすられるのはごめんだった'],
+  ['解雇', '{t}の嘘のせいで会社をクビになった', '{t}の嘘ひとつで、全部なくした'], ['詐欺', '{t}の投資話で全財産を失った', '{t}に、全部持っていかれたんだ'],
 ];
 const ago = (s) => s < 50 ? '1分以内' : s < 100 ? '約1分半' : '約' + Math.round(s / 60) + '分';
 // 車の色の呼び名（cars.js の col: RGB 0〜1）
@@ -1082,7 +1083,9 @@ export class Game {
     const M = this.meeting; this.meeting = null; $('#meet').hidden = true;
     // 遺体は片付けられる（Among Usと同じ）
     for (const b of this.bodies) { b.reported = true; if (b.v.dead) b.v.root.visible = false; b.cleared = true; }
-    if (M.out) { const h = M.out; h.gone = 'arrested'; h.root.visible = false; this.combat.remove(h); this.police.clear(h); if (h.isPlayer) { this.endGame(null, 'あなたは連行された'); return; } this.feed(`${h.s}（${h.role === 'kuro' ? 'クロ' : 'シロ'}）が連行された`, h.role === 'kuro' ? 'ok' : 'bad'); }
+    if (M.out) { const h = M.out; h.gone = 'arrested'; h.root.visible = false; this.combat.remove(h); this.police.clear(h); if (h.isPlayer) { this.endGame(null, 'あなたは連行された'); return; } const kuro = h.role === 'kuro'; const said = kuro ? (h.motive ? h.motive[2].replace('{t}', h.grudge?.s || 'あいつ') : 'ばれたか') : (h.def.inno || 'おれじゃない……');
+      this.feed(`${h.s}（${kuro ? 'クロ' : 'シロ'}）が連行された：「${said}」`, kuro ? 'ok' : 'bad');
+      this.fx.banner(kuro ? 'クロを連行' : '無実の連行', `${h.s}は${kuro ? 'クロだった' : 'シロだった'}。「${said}」`, (kuro === (this.player.role === 'shiro')) ? 'win' : 'lose'); /* 連行の瞬間に正体と最後のひと言（告白・抗議）を見せる */ }
     for (const h of this.all) { h.mem = h.mem.filter(m => !m.who?.gone); }
     this.winCheck();
   }
