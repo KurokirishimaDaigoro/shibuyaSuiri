@@ -366,6 +366,9 @@ export class Game {
       else { const alt = LOOKALIKE[a.cw]; const wrong = alt && this.R() < (w.mobs.length >= 5 ? .2 : .45); this.log.push({ t, what, x, z, zone: this.zone(x, z), cw: wrong ? alt[Math.floor(this.R() * alt.length)] : a.cw, color: a.color, actor: a, n: w.mobs.length, victim }); }
     }
     for (const n of w.named) { if (car && Math.hypot(n.x - x, n.z - z) > 12) continue; n.mem.push({ t, what: car ? 'car' : what, who: a, x, z, zone: this.zone(x, z), victim }); if (n.role === 'shiro' || (what === 'kill' && !(n.role === 'kuro' && a.role === 'kuro'))) n.hostile.add(a); if (!n.isPlayer && n.ai) n.ai.alarm = { who: a, t }; }
+    /* 名前付きキャラが暴力を見た瞬間のひと言（プレイヤーの近くだけ。同じ人は20秒に1回） */
+    if (what === 'kill' || what === 'stab' || what === 'shot') { const P = this.player; const n = w.named.find(n => !n.isPlayer && n.def?.shock && !(n.role === 'kuro' && a.role === 'kuro') && Math.hypot(n.x - P.x, n.z - P.z) < 45 && t - (n.shoutT || -99) > 20);
+      if (n) { n.shoutT = t; this.feed(`${n.s}「${n.def.shock.replace('{v}', a.def ? a.s : '誰か')}」`, 'bad'); } }
   }
   heard(x, z, what) {
     const P = this.player; const d = Math.hypot(P.x - x, P.z - z); if (d < 30) return;
