@@ -115,7 +115,7 @@ export function parseCommand(text) {
 
 // 時間の指定。省略時も、書いた値も、/ai limit hours=… の上限（とその上の変えられない上限）を超えない
 function parseHours(arg, cfg, max) {
-  const cap = Math.min(cfg.hard.hours, max || cfg.hard.hours);
+  const cap = Math.min(cfg.hard.hours, max ?? cfg.hard.hours); /* 0 も「0時間」として扱う（未設定と区別する） */
   if (!arg) return cap;
   const m = /^(\d+(?:\.\d+)?)\s*(h|時間)?$/i.exec(arg);
   if (!m) return null;
@@ -212,6 +212,7 @@ export function applyCommand(s, cfg, now, cmd, by, killed) {
   switch (cmd.name) {
     case 'start': {
       if (killed) return { reply: '⛔ 開始できません。リポジトリ変数 `AI_KILL` が `1` です。Settings → Secrets and variables → Actions → Variables で `0` にしてから、もう一度 `/ai start` としてください。' };
+      if (Number(s.limits.hours) <= 0) return { reply: '⛔ 連続稼働の上限が0時間なので開始できません。`/ai limit hours=4` のように1以上にしてから、もう一度 `/ai start` としてください。' };
       const hours = parseHours(cmd.arg, cfg, s.limits.hours);
       if (hours == null) return { reply: '⚠️ 時間の書き方が分かりません。例：`/ai start` または `/ai start 4h`（最大' + Math.min(cfg.hard.hours, s.limits.hours) + '時間）' };
       const full = COUNT_KEYS.filter((k) => s.today[k] >= s.limits[k] && k !== 'merge');
