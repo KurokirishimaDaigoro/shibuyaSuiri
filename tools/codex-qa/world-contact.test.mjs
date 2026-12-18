@@ -34,3 +34,12 @@ test('壁の線上で中心が一致しても外側に分離する', () => {
     }
   }
 });
+
+test('非接触時は同一セルを再検索しない', () => {
+  const w = fixture(0,0);
+  let calls = 0;
+  const original = w.near.bind(w);
+  w.near = (...args) => { calls++; return original(...args); };
+  assert.equal(w.collide(8,8,.35,{}).hit,false);
+  assert.equal(calls,1);
+});

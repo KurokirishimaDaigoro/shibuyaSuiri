@@ -87,6 +87,7 @@ export class World {
   collide(x, z, r, out) {
     out.x = x; out.z = z; out.hit = false; out.nx = 0; out.nz = 0;
     for (let it = 0; it < 2; it++) {
+      if (it > 0 && !out.hit) break;
       const ids = r <= GRID_PAD ? this.near(out.x, out.z) : this.buildings.keys();
       for (const id of ids) {
         const b = this.buildings[id]; if (b.m > 2) continue;
