@@ -309,7 +309,7 @@ export class Driver {
     for (const o of traffic.cars) {
       if (o === c || o.hidden) continue; const dx = o.rx - nx, dz = o.rz - nz; const d2 = dx * dx + dz * dz; if (d2 > 49) continue;
       const d = Math.sqrt(d2); const minD = (c.len + o.len) * .28 + .6;
-      if (d < minD) { const px = dx / (d || 1), pz = dz / (d || 1); const push = minD - d; nx -= px * push * .6; nz -= pz * push * .6; o.x += px * push * .4; o.z += pz * push * .4; o.rx = o.x; o.rz = o.z; if (o.ai) { o.v = 0; o.s = Math.max(0, o.s); } hit = Math.max(hit, Math.abs(this.v) * .7); }
+      if (d < minD) { const px = d ? dx / d : fz, pz = d ? dz / d : -fx; const push = minD - d; nx -= px * push * .6; nz -= pz * push * .6; o.x += px * push * .4; o.z += pz * push * .4; o.rx = o.x; o.rz = o.z; if (o.ai) { o.v = 0; o.s = Math.max(0, o.s); } hit = Math.max(hit, Math.abs(this.v) * .7); }
     }
     const R = this.W.R - 25; nx = Math.max(-R, Math.min(R, nx)); nz = Math.max(-R, Math.min(R, nz));
     if (hit > 2) { this.v *= -.25; this.vx *= .2; this.vz *= .2; onHit && onHit(hit); }
