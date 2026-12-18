@@ -41,8 +41,8 @@ const assert = require('node:assert/strict');
     console.log(result);
     assert.deepEqual(result.times,[[450,90],[600,120]]);
     assert.match(result.text,/整備Lv3/);
-    assert.match(result.text,/渋谷ストリーム.*封鎖まで/);
-    for(const [width,height] of [[320,480],[360,640],[390,844],[430,932],[568,320],[640,360],[740,360],[812,375],[844,390],[1024,768]]) {
+    assert.match(result.text,/渋谷ストリーム\s*封鎖まで/);
+    for(const [width,height] of [[320,460],[320,480],[360,640],[390,844],[430,932],[568,320],[640,360],[740,360],[812,375],[844,390],[1024,768]]) {
       await page.setViewportSize({width,height});
       const issues = await page.evaluate(()=>{
         document.querySelector('#area').innerHTML='<span>スクランブル交差点</span>';
