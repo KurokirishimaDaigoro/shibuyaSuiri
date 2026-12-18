@@ -10,32 +10,40 @@ export const KEYS = {
   w1: ['1'], w2: ['2'], w3: ['3'], view: ['v'], map: ['m'], time: ['t'], weather: ['y'], help: ['h'],
 };
 
+// 単発入力がないフレームでは空のバッファを共有する。
+const EMPTY_EDGE = Object.freeze({});
+
 export class Input {
   constructor() {
-    this.keys = {}; this.edge = {}; this.crouch = false; this.aim = false; this.touchHeld = {};
+    this.keys = {}; this.edge = EMPTY_EDGE; this.crouch = false; this.aim = false; this.touchHeld = {};
     this.map = {}; for (const a in KEYS) for (const k of KEYS[a]) this.map[k] = a;
     addEventListener('keydown', (e) => {
       if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
       const k = e.code === 'Space' ? ' ' : e.key.toLowerCase(); if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'tab'].includes(k)) e.preventDefault();
-      const a = this.map[k]; if (!a) return; if (!this.keys[k]) { this.edge[a] = true; if (a === 'crouch') this.crouch = !this.crouch; } this.keys[k] = true;
+      const a = this.map[k]; if (!a) return; if (!this.keys[k]) this.press(a); this.keys[k] = true;
     });
     addEventListener('keyup', (e) => { const k = e.code === 'Space' ? ' ' : e.key.toLowerCase(); this.keys[k] = false; });
   }
   reset() {
     for (const k in this.keys) this.keys[k] = false;
-    this.edge = {};
+    this.edge = EMPTY_EDGE;
     this.touchHeld = {};
     this.aim = false;
   }
   held(a) { if (this.touchHeld[a]) return true; for (const k of KEYS[a] || []) if (this.keys[k]) return true; return false; }
-  press(a) { this.edge[a] = true; if (a === 'crouch') this.crouch = !this.crouch; } // タッチボタンなどから
+  press(a) {
+    if (this.edge === EMPTY_EDGE) this.edge = {};
+    this.edge[a] = true;
+    if (a === 'crouch') this.crouch = !this.crouch;
+  }
   hold(a, v) { this.touchHeld[a] = v; }
   frame(stick) {
-    const e = this.edge; this.edge = {};
+    const e = this.edge; this.edge = EMPTY_EDGE;
     const w = e.w1 ? 1 : e.w2 ? 2 : e.w3 ? 3 : 0;
-    if (this.held('run')) this.crouch = false;
+    const run = this.held('run'), jump = this.held('jump');
+    if (run) this.crouch = false;
     return {
-      f: this.held('f'), b: this.held('b'), l: this.held('l'), r: this.held('r'), run: this.held('run'), jump: this.held('jump'), hb: this.held('jump'),
+      f: this.held('f'), b: this.held('b'), l: this.held('l'), r: this.held('r'), run, jump, hb: jump,
       ax: stick ? stick.x : 0, ay: stick ? stick.y : 0,
       crouch: this.crouch, aim: this.aim || !!this.touchHeld.aim,
       attack: !!e.attack || this.held('attack') && this.autoFire, weaponNext: !!e.weaponNext, weapon: w, reload: !!e.reload,
