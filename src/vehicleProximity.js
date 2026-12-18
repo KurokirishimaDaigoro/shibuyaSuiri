@@ -35,7 +35,7 @@ export function findExit(car, cars, world) {
     world.collide(x, z, .35, collision);
     if (collision.hit || world.buildingAt(x, z)) continue;
     const blocked = cars.some(other => {
-      if (other === car) return false;
+      if (other === car || other.hidden) return false;
       const dx = x - other.rx, dz = z - other.rz;
       const sin = Math.sin(other.rh), cos = Math.cos(other.rh);
       return Math.abs(dx * sin + dz * cos) < other.len / 2 + .35 &&

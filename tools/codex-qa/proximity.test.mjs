@@ -41,3 +41,10 @@ test('近い9台は従来の距離ソートと一致し、同距離の順序も�
   assert.deepEqual(select(ties, null, 0, 0), ties.slice(0,9));
   assert.deepEqual(select([{rx:110, rz:0}], null, 0, 0), []);
 });
+
+test('非表示車は降車を妨げず、同じ場所の表示車は避ける', () => {
+  const other = { rx: -1.8, rz: 0, rh: 0, wid: 2, len: 4, hidden: true };
+  assert.deepEqual(findExit(car, [car, other], world), { x: -1.8, z: 0 });
+  other.hidden = false;
+  assert.deepEqual(findExit(car, [car, other], world), { x: 1.8, z: 0 });
+});
