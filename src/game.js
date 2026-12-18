@@ -1015,10 +1015,10 @@ export class Game {
       lines.push([o.h, `そのころ${o.s.zone === kPos.zone ? kPos.zone + 'で' : 'は' + o.s.zone + 'にいて、近くで'}${killer.s}を見かけた${kPos.car ? '。車に乗ってた' : ''}`]); add(killer, 1.2); sighted = true; o.done = true;
     }
     /* ネネ（ハッキング）が防犯カメラを調べる：現場から50m以内に映っていた人。クロのネネは仲間を映像から外す（他の証言と食い違う）。停電中はカメラが止まっている */
-    const hk = alive.find(h => h.skill === 'hacker' && !h.isPlayer);
-    if (hk && this.R() < .7) {
+    const hk = alive.find(h => h.skill === 'hacker'); /* プレイヤーがネネなら、本当の映像を自分で見られる */
+    if (hk && (hk.isPlayer || this.R() < .7)) {
       if (k.dark) lines.push([hk, `防犯カメラを見たけど、${k.zone}は停電で止まってた`]);
-      else { let cam = k.snap.filter(s => s.h !== hk && !s.h.dead && !s.h.gone && Math.hypot(s.x - k.x, s.z - k.z) < 50).map(s => s.h); if (hk.role === 'kuro') cam = cam.filter(h => h.role !== 'kuro');
+      else { let cam = k.snap.filter(s => s.h !== hk && !s.h.dead && !s.h.gone && Math.hypot(s.x - k.x, s.z - k.z) < 50).map(s => s.h); if (hk.role === 'kuro' && !hk.isPlayer) cam = cam.filter(h => h.role !== 'kuro');
         cam = shuffle(cam, this.R).slice(0, 4); lines.push([hk, cam.length ? `防犯カメラのログ：事件のころ${k.zone}の現場近く（50m以内）に映っていたのは、${cam.map(h => h.s).join('、')}` : `防犯カメラのログ：事件のころ、現場の近くには誰も映っていなかった`]); for (const h of cam) add(h, .5); } }
     /* 居場所の証言：現場に近かった人から（多すぎると間延びするので最大4人） */
     const near = speak.filter(o => o.d < 160).sort((a, b) => a.d - b.d).slice(0, 4);
