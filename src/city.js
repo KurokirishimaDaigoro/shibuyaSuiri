@@ -111,13 +111,29 @@ export function buildCity(world, scene, lights) {
     // 屋上
     const flat = []; for (let i = 0; i < n; i++) flat.push(new THREE.Vector2(p[2 * i], p[2 * i + 1]));
     let tris = []; try { tris = THREE.ShapeUtils.triangulateShape(flat, []); } catch (e) { tris = []; }
+    // 屋上とアンダーパスの天井は法線が逆なので、面ごとに頂点を共有する。
+    const roof = c.pos.length / 3;
+    if (tris.length) for (const q of flat) {
+      c.pos.push(q.x, y1, q.y);
+      c.nor.push(0, 1, 0);
+      c.uv.push(q.x, q.y);
+      c.ab.push(seed, 1, y1, 0);
+      c.col.push(...col);
+    }
+    const bottom = c.pos.length / 3;
+    if (tris.length && b.m > 1) for (const q of flat) {
+      c.pos.push(q.x, y0, q.y);
+      c.nor.push(0, -1, 0);
+      c.uv.push(0, 0);
+      c.ab.push(seed, 1, y1, 0);
+      c.col.push(col[0] * .5, col[1] * .5, col[2] * .5);
+    }
     for (const t of tris) {
-      const P = t.map(k => [p[2 * k], y1, p[2 * k + 1]]);
-      // 上向きになるよう並べ替え
-      const e1 = [P[1][0] - P[0][0], P[1][2] - P[0][2]], e2 = [P[2][0] - P[0][0], P[2][2] - P[0][2]];
-      if (e1[1] * e2[0] - e1[0] * e2[1] < 0) [P[1], P[2]] = [P[2], P[1]];
-      for (const q of P) { c.indices.push(c.pos.length / 3); c.pos.push(...q); c.nor.push(0, 1, 0); c.uv.push(q[0], q[2]); c.ab.push(seed, 1, y1, 0); c.col.push(...col); }
-      if (b.m > 1) for (const q of [P[0], P[2], P[1]]) { c.indices.push(c.pos.length / 3); c.pos.push(q[0], y0, q[2]); c.nor.push(0, -1, 0); c.uv.push(0, 0); c.ab.push(seed, 1, y1, 0); c.col.push(col[0] * .5, col[1] * .5, col[2] * .5); }
+      let [i, j, k] = t;
+      const a = flat[i], b1 = flat[j], b2 = flat[k];
+      if ((b1.y-a.y)*(b2.x-a.x) - (b1.x-a.x)*(b2.y-a.y) < 0) [j,k] = [k,j];
+      c.indices.push(roof+i, roof+j, roof+k);
+      if (b.m > 1) c.indices.push(bottom+i, bottom+k, bottom+j);
     }
     // 屋上設備
     const area = (b.x1 - b.x0) * (b.z1 - b.z0);
