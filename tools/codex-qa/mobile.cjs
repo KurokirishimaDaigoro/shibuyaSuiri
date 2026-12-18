@@ -99,7 +99,14 @@ const assert = require('node:assert/strict');
       const press=(id,pointerId,type='pointerdown')=>document.getElementById(id).dispatchEvent(new PointerEvent(type,{pointerId}));
       press('driveLeft',1);
       press('gas',2);
-      const both=input.held('l') && input.held('f');
+      const slide=(from,to,id)=>{
+        const r=document.getElementById(to).getBoundingClientRect();
+        document.getElementById(from).dispatchEvent(new PointerEvent('pointermove',{pointerId:id,clientX:r.x+r.width/2,clientY:r.y+r.height/2}));
+      };
+      slide('gas','brake',2);
+      const slid=input.held('b') && !input.held('f') && input.held('l');
+      slide('gas','gas',2);
+      const both=slid && input.held('l') && input.held('f');
       press('driveLeft',1,'pointercancel');
       const gasOnly=!input.held('l') && input.held('f');
       press('driveRight',3);
