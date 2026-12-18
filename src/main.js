@@ -389,7 +389,7 @@ async function main() {
       const s = heads[i]; if (!car) { s.intensity = 0; continue; } const hx = Math.sin(car.h), hz = Math.cos(car.h), sx = i ? 1 : -1;
       s.position.set(car.x + hx * car.len / 2 - hz * sx * .6, .8, car.z + hz * car.len / 2 + hx * sx * .6); s.target.position.set(s.position.x + hx * 20, 0, s.position.z + hz * 20); s.intensity = night ? 160 : 0;
     }
-    rim.position.set(player.x - Math.sin(yaw) * -1.2, 2.6, player.z - Math.cos(yaw) * -1.2); rim.intensity = car ? 0 : 4 * U.uNeon.value;
+    rim.position.set(player.x - Math.sin(yaw) * -1.2, 2.6, player.z - Math.cos(yaw) * -1.2); rim.intensity = car ? 0 : 12 * U.uNeon.value; /* 夜の暗い服でも主人公の形が読めるように */
     if (car) { tail.position.set(car.x - Math.sin(car.h) * (car.len / 2 + .4), .8, car.z - Math.cos(car.h) * (car.len / 2 + .4)); tail.intensity = night ? (car.brake ? 9 : 3) : 0; } else tail.intensity = 0;
     world.lampGlow.color.setScalar(.08 + Math.max(0, (U.uNeon.value - .25) / .75) * .92);
     city.beacon.color.setRGB(Math.sin(t * 2.5) > .3 ? 6 : .3, .15, .08);
