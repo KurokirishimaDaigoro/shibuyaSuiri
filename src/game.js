@@ -1003,6 +1003,8 @@ export class Game {
     const k = this.kills.find(k => k.v === body.v); if (!k) return;
     lines.push([null, `検視：${body.v.s}の死因は${WOUND[k.weapon] || WOUND.unknown}。亡くなってから${ago(this.elapsed - k.t)}`]);
     const killer = k.killer && k.killer.def ? k.killer : null;
+    /* 警察・封鎖による死は事件ではない：アリバイを聞いても意味がないので、事情だけ伝える（犯人がいるように見せない） */
+    if (!killer && (k.weapon === 'police' || k.weapon === 'closure')) { lines.push([null, k.weapon === 'police' ? `${body.v.s}は手配されていて、警備ロボに撃たれた。誰かに殺されたわけではない` : `${body.v.s}は封鎖された${k.zone}に取り残された。誰かに殺されたわけではない`]); this.meetingFacts = { zone: k.zone, weapon: k.weapon, said: new Map() }; return; }
     const at = new Map(k.snap.map(s => [s.h, s]));
     const kPos = killer && at.get(killer);
     const speak = alive.filter(h => !h.isPlayer && at.has(h)).map(h => ({ h, s: at.get(h), d: Math.hypot(at.get(h).x - k.x, at.get(h).z - k.z) }));
