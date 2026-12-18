@@ -82,6 +82,13 @@ const LOOK_AHEAD = 30;
 const LANE_MARGIN = 1.7;
 const CELL = Math.ceil(Math.hypot(LOOK_AHEAD, LANE_MARGIN));
 
+// 描画前に複数回更新されても、最後の表示範囲だけを送信する。
+function uploadVisible(attribute, count) {
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
 export class Traffic {
   constructor(world, scene, count = 320) {
     this.W = world; this.R = rng(55); this.o = {};
@@ -251,8 +258,8 @@ export class Traffic {
     for (const type of this.types) {
       const m = this.meshes[type];
       if (!m.count) continue;
-      m.instanceMatrix.needsUpdate = true;
-      m.geometry.attributes.aSt.needsUpdate = true;
+      uploadVisible(m.instanceMatrix, m.count);
+      uploadVisible(m.geometry.attributes.aSt, m.count);
     }
   }
   setColor(car, c) {
