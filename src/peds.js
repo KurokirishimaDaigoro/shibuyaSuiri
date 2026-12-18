@@ -48,9 +48,13 @@ export class Crowd {
     this.mesh = new THREE.InstancedMesh(g, pedMaterial(), N); this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(this.mesh);
     this.peds = [];
+    this.owners = new Int32Array(N);
     for (let i = 0; i < N; i++) {
       const p = { i, x: 0, z: 0, h: 0, ph: this.R() * 6, hp: 40, dead: false, deadT: 0, panic: 0, free: false, sp: 1.1 + this.R() * .6, um: this.R(), scr: i >= n, wait: 0, dodge: 0, dx: 0, dz: 0 };
-      c1.set(COATS[Math.floor(this.R() * COATS.length)], i * 3); c2.set(UMB[Math.floor(this.R() * UMB.length)], i * 3);
+      p.coat = COATS[Math.floor(this.R() * COATS.length)];
+      p.umbrella = UMB[Math.floor(this.R() * UMB.length)];
+      c1.set(p.coat, i * 3); c2.set(p.umbrella, i * 3);
+      this.owners[i] = i;
       this.peds.push(p);
       if (p.scr) this.initScr(p); else this.spawn(p, 0, 0, 0, 600);
     }
@@ -88,9 +92,24 @@ export class Crowd {
     const a = this.R() * 6.28, r = Math.sqrt(this.R()) * 5.5; p.x = c[0] + Math.cos(a) * r; p.z = c[1] + Math.sin(a) * r; p.rx = p.x; p.rz = p.z;
     p.h = Math.atan2(sg.x - p.x, sg.z - p.z); p.tx = null; p.state = 'wait';
   }
+  // 描画枠のみ詰める。歩行者の番号とシミュレーション順は維持する。
+  drawSlot(p, motion, umbrella) {
+    const slot = this.mesh.count++;
+    const {aC1, aC2, aP} = this.mesh.geometry.attributes;
+    if (this.owners[slot] !== p.i) {
+      this.owners[slot] = p.i;
+      aC1.array.set(p.coat, slot * 3);
+      aC2.array.set(p.umbrella, slot * 3);
+      this.colorsChanged = true;
+    }
+    aP.setXYZW(slot, p.ph, motion, umbrella, 1);
+    return slot;
+  }
   update(dt, t, focus, rain, threats) {
     const sg = this.sg; const st = sg ? this.W.signalState(sg, t) : null;
-    const ob = this.ob; const aP = this.aP;
+    const ob = this.ob;
+    this.mesh.count = 0;
+    this.colorsChanged = false;
     for (const p of this.peds) {
       let moving = true;
       if (p.dead) {
@@ -98,8 +117,10 @@ export class Crowd {
         p.deadT += dt; const far = Math.hypot(p.x - focus.x, p.z - focus.z) > 140;
         if (p.deadT > 120 || (p.deadT > 40 && far)) { p.dead = false; p.hp = 40; p.free = false; p.panic = 0; if (p.scr) { p.scr = false; } this.spawn(p, focus.x, focus.z, 120, 220); p.rx = p.x; p.rz = p.z; }
         else {
-          const k = Math.min(1, p.deadT / .45); aP[p.i * 4 + 1] = 0; aP[p.i * 4 + 2] = 0; aP[p.i * 4 + 3] = Math.hypot(p.x - focus.x, p.z - focus.z) < 170 ? 1 : 0;
-          ob.position.set(p.x, .1 * k, p.z); ob.rotation.set(-p.fall * 1.45 * k * k, p.rh, 0, 'YXZ'); ob.scale.setScalar(1); ob.updateMatrix(); this.mesh.setMatrixAt(p.i, ob.matrix); continue;
+          if (Math.hypot(p.x - focus.x, p.z - focus.z) >= 170) continue;
+          const k = Math.min(1, p.deadT / .45);
+          const slot = this.drawSlot(p, 0, 0);
+          ob.position.set(p.x, .1 * k, p.z); ob.rotation.set(-p.fall * 1.45 * k * k, p.rh, 0, 'YXZ'); ob.scale.setScalar(1); ob.updateMatrix(); this.mesh.setMatrixAt(slot, ob.matrix); continue;
         }
       }
       if (p.panic > 0 || p.free) {
@@ -111,8 +132,9 @@ export class Crowd {
         if (p.panic <= 0 && Math.hypot(p.x - focus.x, p.z - focus.z) > 70) { p.free = false; p.scr = false; this.spawn(p, focus.x, focus.z, 90, 200); p.rx = p.x; p.rz = p.z; }
         p.rx = p.x; p.rz = p.z; let dh = p.h - (p.rh ?? p.h); dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.rh = (p.rh ?? p.h) + dh * Math.min(1, dt * 10);
         p.ph += dt * sp * (p.panic > 0 ? 2.4 : 4.2);
-        aP[p.i * 4] = p.ph; aP[p.i * 4 + 1] = p.panic > 0 ? 1 : .55; aP[p.i * 4 + 2] = p.panic > 0 ? 0 : (p.um < rain * 1.1 - .1 ? 1 : 0); aP[p.i * 4 + 3] = Math.hypot(p.rx - focus.x, p.rz - focus.z) < 170 ? 1 : 0;
-        ob.position.set(p.rx, 0, p.rz); ob.rotation.set(p.panic > 0 ? .2 : 0, p.rh, 0, 'YXZ'); const sc = .93 + (p.i % 7) * .025; ob.scale.set(sc, sc, sc); ob.updateMatrix(); this.mesh.setMatrixAt(p.i, ob.matrix); continue;
+        if (Math.hypot(p.rx - focus.x, p.rz - focus.z) >= 170) continue;
+        const slot = this.drawSlot(p, p.panic > 0 ? 1 : .55, p.panic <= 0 && p.um < rain * 1.1 - .1 ? 1 : 0);
+        ob.position.set(p.rx, 0, p.rz); ob.rotation.set(p.panic > 0 ? .2 : 0, p.rh, 0, 'YXZ'); const sc = .93 + (p.i % 7) * .025; ob.scale.set(sc, sc, sc); ob.updateMatrix(); this.mesh.setMatrixAt(slot, ob.matrix); continue;
       }
       if (p.scr && sg && sg.corners) {
         if (p.state === 'wait') {
@@ -150,11 +172,20 @@ export class Crowd {
       if (p.dodge > 0 && !p.scr) { p.rx = p.x; p.rz = p.z; }
       let dh = p.h - (p.rh ?? p.h); dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.rh = (p.rh ?? p.h) + dh * Math.min(1, dt * 8);
       if (moving) p.ph += dt * p.sp * 4.2 * (p.dodge > 0 ? 2 : 1);
-      const vis = Math.hypot(p.rx - focus.x, p.rz - focus.z) < 170 ? 1 : 0;
-      aP[p.i * 4] = p.ph; aP[p.i * 4 + 1] = moving ? .55 : 0; aP[p.i * 4 + 2] = p.um < rain * 1.1 - .1 ? 1 : 0; aP[p.i * 4 + 3] = vis;
-      ob.position.set(p.rx, 0, p.rz); ob.rotation.set(0, p.rh, 0, 'YXZ'); const sc = .93 + (p.i % 7) * .025; ob.scale.set(sc, sc, sc); ob.updateMatrix(); this.mesh.setMatrixAt(p.i, ob.matrix);
+      if (Math.hypot(p.rx - focus.x, p.rz - focus.z) >= 170) continue;
+      const slot = this.drawSlot(p, moving ? .55 : 0, p.um < rain * 1.1 - .1 ? 1 : 0);
+      ob.position.set(p.rx, 0, p.rz); ob.rotation.set(0, p.rh, 0, 'YXZ'); const sc = .93 + (p.i % 7) * .025; ob.scale.set(sc, sc, sc); ob.updateMatrix(); this.mesh.setMatrixAt(slot, ob.matrix);
     }
-    this.mesh.instanceMatrix.needsUpdate = true; this.mesh.geometry.attributes.aP.needsUpdate = true;
+    if (!this.mesh.count) return;
+    const {aP, aC1, aC2} = this.mesh.geometry.attributes;
+    const matrix = this.mesh.instanceMatrix;
+    matrix.clearUpdateRanges();
+    matrix.addUpdateRange(0, this.mesh.count * matrix.itemSize);
+    matrix.needsUpdate = true;
+    aP.clearUpdateRanges();
+    aP.addUpdateRange(0, this.mesh.count * aP.itemSize);
+    aP.needsUpdate = true;
+    if (this.colorsChanged) aC1.needsUpdate = aC2.needsUpdate = true;
   }
   // ---- 戦闘・ステルス用 ----
   kill(p, fromH) { if (p.dead) return; p.dead = true; p.deadT = 0; p.panic = 0; p.free = false; let d = fromH - p.rh; d = Math.atan2(Math.sin(d), Math.cos(d)); p.fall = Math.cos(d) > 0 ? -1 : 1; p.x = p.rx; p.z = p.rz; }

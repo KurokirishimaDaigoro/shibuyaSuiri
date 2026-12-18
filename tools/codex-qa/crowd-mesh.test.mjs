@@ -17,3 +17,30 @@ test('群衆の位置・法線・関節を維持して頂点を共有する',()=
   assert.ok(g.index);
   if(process.env.EXPECT_PED_HASH) assert.equal(digest,process.env.EXPECT_PED_HASH);
 });
+
+import {Scene} from 'three';
+import {Crowd} from '../../src/peds.js';
+test('遠方から戻った群衆の色・位置と転倒状態が描画枠に対応する',()=>{
+  const edge={len:50,cls:'footway',pts:[0,0,0,50],w:2};
+  const world={edges:[edge],buildingAt:()=>false,edgePoint(e,s,o){Object.assign(o,{x:0,z:s,dx:0,dz:1});}};
+  const c=new Crowd(world,new Scene(),3,0);
+  const {aC1,aC2,aP}=c.mesh.geometry.attributes;
+  const colors=[aC1.array.slice(),aC2.array.slice()];
+  const tick=()=>c.update(1/60,0,{x:0,z:0},1,[]);
+  for(const p of c.peds) Object.assign(p,{dead:true,fall:1,rh:0,x:170,z:0});
+  tick();
+  assert.equal(c.mesh.count,0);
+  c.peds[2].x=10;
+  tick();
+  assert.equal(c.mesh.count,1);
+  assert.equal(c.mesh.instanceMatrix.array[12],10);
+  assert.equal(aP.getY(0),0);
+  assert.equal(aP.getZ(0),0);
+  assert.deepEqual(aC1.array.slice(0,3),colors[0].slice(6));
+  assert.deepEqual(aC2.array.slice(0,3),colors[1].slice(6));
+  c.peds[0].x=1;
+  tick();
+  assert.equal(c.mesh.count,2);
+  assert.deepEqual(aC1.array.slice(0,3),colors[0].slice(0,3));
+  assert.equal(c.mesh.instanceMatrix.array[28],10);
+});
