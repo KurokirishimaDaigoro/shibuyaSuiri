@@ -74,6 +74,7 @@ export class LightPicker {
 const lerp = (a, b, t) => a + (b - a) * t;
 export class Env {
   constructor(scene, rainN = 22000) {
+    this.mixColor = new THREE.Color(); this.targetColor = new THREE.Color();
     this.scene = scene; this.hour = 23 + 17 / 60; this.timeScale = 10; // 実1秒=10秒
     this.rain = .75; this.rainTarget = .75; this.weatherMode = 0; this.nextChange = 60;
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 32, 16), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = -1; scene.add(this.sky);
@@ -81,7 +82,16 @@ export class Env {
     const N = rainN; const q = new THREE.InstancedBufferGeometry(); q.index = null;
     q.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
     const a = new Float32Array(N * 4); for (let i = 0; i < N; i++) { a[i * 4] = Math.random(); a[i * 4 + 1] = Math.random(); a[i * 4 + 2] = Math.random(); a[i * 4 + 3] = Math.random(); }
-    q.setAttribute('aR', new THREE.InstancedBufferAttribute(a, 4)); q.instanceCount = N;
+    // Additive rain has no depth writes. Sort whole drops once by the shader's step threshold.
+    const order = new Uint32Array(N);
+    for (let i = 0; i < N; i++) order[i] = i;
+    order.sort((i, j) => a[i * 4 + 3] - a[j * 4 + 3]);
+    const sorted = new Float32Array(a.length);
+    for (let i = 0; i < N; i++) {
+      const src = order[i] * 4;
+      for (let j = 0; j < 4; j++) sorted[i * 4 + j] = a[src + j];
+    }
+    q.setAttribute('aR', new THREE.InstancedBufferAttribute(sorted, 4)); q.instanceCount = N;
     this.rainMat = rainMaterial(); this.rainMesh = new THREE.Mesh(q, this.rainMat); this.rainMesh.frustumCulled = false; this.rainMesh.layers.set(2); scene.add(this.rainMesh);
     this.hemi = new THREE.HemisphereLight(0x5060a0, 0x201810, .3); scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, 0); this.sun.position.set(100, 200, 50); scene.add(this.sun);
@@ -97,23 +107,35 @@ export class Env {
     const h = this.hour; const sunE = Math.sin((h - 6) / 12 * Math.PI);
     const day = THREE.MathUtils.smoothstep(sunE, -.12, .25); const dusk = Math.max(0, 1 - Math.abs(sunE) * 4) * (h > 12 ? 1 : .7);
     const rain = this.rain;
+    // Match the float uniform, including drops exactly at the threshold.
+    const limit = Math.fround(rain);
+    const geometry = this.rainMesh.geometry;
+    const drops = geometry.attributes.aR;
+    let lo = 0, hi = drops.count;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (drops.getW(mid) <= limit) lo = mid + 1;
+      else hi = mid;
+    }
+    geometry.instanceCount = lo;
     U.uDay.value = day; U.uRain.value = rain;
     U.uWet.value += (Math.min(1, rain * 1.6 + .25) - U.uWet.value) * Math.min(1, dt * .05);
     U.uNeon.value = lerp(1, .25, day);
     // 深夜は窓明かりが減る
     const late = h < 5 ? 1 - THREE.MathUtils.smoothstep(h, 0, 4) * .5 : 1;
     U.uWinLit.value = lerp(.45 * late, .08, day);
-    const fogN = new THREE.Color(.018, .018, .03).lerp(new THREE.Color(.04, .03, .05), rain * .6);
-    const fogD = new THREE.Color(.55, .58, .62).lerp(new THREE.Color(.42, .44, .47), rain);
-    const fogDusk = new THREE.Color(.7, .42, .35);
-    const fc = fogN.clone().lerp(fogD, day).lerp(fogDusk, dusk * (1 - rain * .7) * .7);
-    U.uFogColor.value.copy(fc); this.scene.fog.color.copy(fc);
+    const mix = this.mixColor, target = this.targetColor;
+    const fc = U.uFogColor.value.setRGB(.018, .018, .03).lerp(target.setRGB(.04, .03, .05), rain * .6);
+    mix.setRGB(.55, .58, .62).lerp(target.setRGB(.42, .44, .47), rain);
+    fc.lerp(mix, day).lerp(target.setRGB(.7, .42, .35), dusk * (1 - rain * .7) * .7);
+    this.scene.fog.color.copy(fc);
     const dens = lerp(.0028, .0055, rain) * lerp(1, .6, day);
     U.uFogDensity.value = dens; this.scene.fog.density = dens;
-    U.uSkyCol.value.copy(new THREE.Color(.03, .03, .06).lerp(new THREE.Color(.35, .5, .75).lerp(new THREE.Color(.5, .52, .55), rain), day));
-    U.uAmb.value.copy(new THREE.Color(.045, .045, .065).lerp(new THREE.Color(.4, .42, .45), day));
-    const sd = new THREE.Vector3(Math.cos((h - 6) / 12 * Math.PI) * .8, Math.max(.05, sunE), .35).normalize(); U.uSunDir.value.copy(sd);
-    U.uSunCol.value.copy(new THREE.Color(1, .9, .75).multiplyScalar(day * (1 - rain * .75) * 1.6).lerp(new THREE.Color(1, .5, .3), dusk * .5));
+    mix.setRGB(.35, .5, .75).lerp(target.setRGB(.5, .52, .55), rain);
+    U.uSkyCol.value.setRGB(.03, .03, .06).lerp(mix, day);
+    U.uAmb.value.setRGB(.045, .045, .065).lerp(target.setRGB(.4, .42, .45), day);
+    const sd = U.uSunDir.value.set(Math.cos((h - 6) / 12 * Math.PI) * .8, Math.max(.05, sunE), .35).normalize();
+    U.uSunCol.value.setRGB(1, .9, .75).multiplyScalar(day * (1 - rain * .75) * 1.6).lerp(target.setRGB(1, .5, .3), dusk * .5);
     this.sun.position.copy(sd).multiplyScalar(300); this.sun.intensity = day * (1 - rain * .7) * 2.2; this.sun.color.copy(U.uSunCol.value).multiplyScalar(1 / Math.max(.01, day * 1.6));
     this.hemi.intensity = lerp(.35, 1.4, day); this.hemi.color.setRGB(lerp(.3, .7, day), lerp(.32, .75, day), lerp(.55, .85, day));
     this.rainMat.uniforms.uCam.value.copy(cam); this.rainMat.uniforms.uVel.value.copy(vel);
