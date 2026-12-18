@@ -266,6 +266,9 @@ body.title #labels,body.title #area{display:none}body.crime #help .b-rain,body:n
 #result .rs-why{text-align:center;color:#ddd;margin:10px 0 16px}
 #result table{width:100%;border-collapse:collapse;font-size:13px}#result th{text-align:left;color:#888;font-weight:500;padding:4px}#result td{padding:5px 4px;border-top:1px solid rgba(255,255,255,.06)}#result tr.kuro td:nth-child(2){color:#ff3a4a;font-weight:900}
 #result td i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+/* 低い画面（スマホ横向き）でも「もう一度」「タイトルへ」を常に見えるように：ボタンをカードの下に固定し、表だけを詰める */
+#result .rs-btns{position:sticky;bottom:-20px;background:linear-gradient(transparent,#0d0b14 30%);padding-bottom:4px}
+@media (max-height:520px){#result .card{padding:12px 18px}#result .rs-big{font-size:38px}#result .rs-why{margin:4px 0 8px;font-size:13px}#result td{padding:2px 4px}#result table{font-size:12px}#result .rs-btns button{padding:9px}#result .rs-btns{bottom:-12px;padding-bottom:12px;margin-top:8px}}
 .rs-btns{display:flex;gap:8px;margin-top:16px}.rs-btns button{flex:1;padding:12px;border-radius:9px;border:0;font:700 15px "M PLUS 1p";cursor:pointer;background:rgba(255,255,255,.1);color:#fff}.rs-btns button:first-child{background:var(--pink)}
 body.crime #help{top:auto;bottom:240px}
 body.crime #area{top:96px}
