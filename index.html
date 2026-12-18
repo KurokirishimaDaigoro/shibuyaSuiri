@@ -48,6 +48,15 @@ kbd,#prompt b{font:700 12px/1 "M PLUS 1p",sans-serif;display:inline-block;paddin
 #help.min ul{display:none}#help.min h2{margin:0}
 #help .tip{font-size:11px;color:#8d85a0;margin-top:8px}
 #help.min .tip{display:none}
+@media(min-width:701px) and (max-height:600px){
+  body:not(.touch):not(.crime) #help{top:10px;padding:8px 12px}
+  body:not(.touch):not(.crime) #help ul{row-gap:2px}
+  body:not(.touch):not(.crime) #help kbd{padding:3px 6px}
+  body:not(.touch):not(.crime) #mini{width:clamp(116px,100vh - 330px,200px);height:clamp(116px,100vh - 330px,200px)}
+}
+@media(min-width:701px) and (max-height:450px){
+  body:not(.touch):not(.crime) #help:not(.min){max-height:calc(100vh - 164px);overflow:auto;pointer-events:auto}
+}
 /* 地名 */
 #area{left:50%;top:7vh;transform:translateX(-50%);text-align:center}
 #area span{display:inline-block;font:400 clamp(26px,3.6vw,42px)/1.1 "Dela Gothic One",sans-serif;color:#fff;padding:6px 18px;opacity:0;text-shadow:0 0 16px rgba(255,45,138,.8),0 2px 0 rgba(0,0,0,.4);border-bottom:2px solid var(--pink)}
