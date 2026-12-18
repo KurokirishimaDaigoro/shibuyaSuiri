@@ -16,6 +16,9 @@ const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + 
 const shuffle = (a, r) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す', car: '車ではねる' };
+// 検視で分かる死因（凶器と一致する。証言の矛盾を見抜く手がかり）
+const WOUND = { knife: '鋭い刃物の刺し傷', gun: '銃創', fist: '殴打の跡', car: '車にはねられた跡', police: '警備ロボの銃弾', closure: '封鎖区域のゲートの電撃', unknown: '原因不明' };
+const ago = (s) => s < 50 ? '1分以内' : s < 100 ? '約1分半' : '約' + Math.round(s / 60) + '分';
 // 車の色の呼び名（cars.js の col: RGB 0〜1）
 const carWord = (c) => { if (!c) return '暗い色'; const [r, g, b] = c, mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx < .1) return '黒い'; if (mn > .7) return '白い'; if (mx - mn < .08) return mx > .4 ? '銀色の' : '灰色の'; if (r > .6 && g > .5 && b < .2) return '黄色い'; if (r > g && r > b) return g > .4 ? 'ベージュの' : '赤い'; if (g > r && g > b) return '緑の'; if (r > .6 && g > .5 && b < .2) return '黄色い'; return b > r ? '紺色の' : '暗い色の'; };
 const CAR_NAME = { sedan: '車', taxi: 'タクシー', kei: '軽自動車', truck: 'トラック', bus: 'バス' };
@@ -361,7 +364,9 @@ export class Game {
   died(v, killer, weapon) {
     if (v.deadMark) return; v.deadMark = true; v.part = 0; if (!v.isPlayer && v.inCar) this.aiExitCar(v); if (!v.isPlayer) this.dropWeapons(v); this.dropAids(v); v.killer = killer; v.killWeapon = weapon; v.deadAt = this.elapsed;
     this.bodies.push({ v, x: v.x, z: v.z, t: this.elapsed, reported: false });
-    this.kills.push({ v, killer, weapon, t: this.elapsed });
+    /* そのときの全員の居場所を残す（会議のアリバイ・目撃の材料。後から変わらない事実） */
+    const snap = this.all.filter(h => h !== v && !h.dead && !h.gone).map(h => ({ h, x: h.x, z: h.z, zone: this.zone(h.x, h.z), car: !!h.inCar }));
+    this.kills.push({ v, killer, weapon, t: this.elapsed, x: v.x, z: v.z, zone: this.zone(v.x, v.z), snap });
     for (const k of this.all) if (k.role === 'kuro' && k.grudge === v) k.grudgeDone = true;
     if (killer && killer.isPlayer && weapon === 'knife' && !this.ended) { this.fx.slowmo(.55); this.kick = .6; }
     if (killer && killer.isPlayer && v === killer.grudge) { this.fx.banner('恨みを果たした', '渋谷駅前の深夜バスで逃げろ', 'win'); this.sound.ui('done'); }
@@ -905,6 +910,9 @@ export class Game {
     // 発言を作る
     const lines = []; const score = new Map(alive.map(h => [h, 0]));
     const add = (h, n) => { if (score.has(h)) score.set(h, score.get(h) + n); };
+    /* 先に検視・アリバイを作り、そこで話す人には「何も見てない」を言わせない（同じ人の発言が食い違わないように） */
+    const alib = []; if (body) this.alibiLines(body, alive, alib, add);
+    const talks = new Set(alib.map(([h]) => h).filter(Boolean));
     for (const h of alive) {
       if (h.isPlayer) continue;
       const strong = h.mem.filter(m => m.who && m.who.def && !m.who.dead && !m.who.gone && ['kill', 'stab', 'shot', 'melee', 'sabotage', 'car'].includes(m.what)).slice(-2);
@@ -912,11 +920,16 @@ export class Game {
       if (h.role === 'kuro') {
         const m = strong.find(m => m.who.role === 'shiro');
         if (m) { lines.push([h, `${m.who.s}が${m.zone}で${VERB[m.what] || '暴れる'}のを見た`]); add(m.who, 3 * w); }
-        else if (this.R() < .45) { const t = alive.filter(o => o.role === 'shiro' && o !== h); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, `${v.s}の動きが怪しかった`]); add(v, 1 * w); } }
-        else lines.push([h, '何も見てない']);
-      } else if (strong.length) { for (const m of strong) { lines.push([h, `${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : VERB[m.what] || '暴れる'}のを見た！`]); add(m.who, 3 * w); } }
-      else if (this.R() < .3) lines.push([h, h.ai.st === 'repair' ? '修理してたから何も…' : '何も見てない']);
+        else if (talks.has(h)) { /* アリバイで話す */ }
+        else if (this.R() < .3) { const t = alive.filter(o => o.role === 'shiro' && o !== h); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (h.def.sus || '{v}の動きが怪しかった').replace('{v}', v.s)]); add(v, 1 * w); } }
+        else if (this.R() < .5) lines.push([h, h.def.none || '何も見てない']);
+      } else if (strong.length) { for (const m of strong) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : ''; lines.push([h, `${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た！`]); add(m.who, 3 * w); } }
+      else if (talks.has(h)) { /* アリバイで話す */ }
+      else if (this.R() < .2) { /* シロも根拠の薄い疑いを口にする（「怪しかった」と言うのがクロだけにならないように） */
+        const t = alive.filter(o => o !== h && !o.isPlayer); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (h.def.sus || '{v}が一人でうろうろしてた').replace('{v}', v.s)]); add(v, .5 * w); } }
+      else if (this.R() < .3) lines.push([h, h.ai.st === 'repair' ? '修理してたから何も…' : h.def.none || '何も見てない']);
     }
+    lines.push(...alib);
     // 群衆の目撃情報（服の色）
     const det = alive.some(h => h.skill === 'detect' && h.role === 'shiro');
     const recent = this.log.filter(l => this.elapsed - l.t < 150 && (['kill', 'shot', 'stab'].includes(l.what) || l.car)).slice(det ? -3 : -2);
@@ -927,6 +940,47 @@ export class Game {
     this.meeting = { t: T.match.meetingTime, lines, shown: 0, lineT: .6, votes: new Map(), score, alive, phase: 'talk', reason, my: undefined };
     this.sound.ui('alarm'); this.renderMeeting(true);
     if (by.isPlayer === false && body) this.feed(`${by.s}が遺体を通報した`, 'warn');
+  }
+  // 遺体の検視と、事件のころの居場所（アリバイ）・現場近くの目撃。クロは嘘のアリバイを言い、仲間がかばうことがある。
+  // 嘘は「現場近くで見かけた」という本当の目撃と食い違う。AIもその食い違いで疑いを強める（プレイヤーも同じ材料で推理できる）
+  alibiLines(body, alive, lines, add) {
+    const k = this.kills.find(k => k.v === body.v); if (!k) return;
+    lines.push([null, `検視：${body.v.s}の死因は${WOUND[k.weapon] || WOUND.unknown}。亡くなってから${ago(this.elapsed - k.t)}`]);
+    const killer = k.killer && k.killer.def ? k.killer : null;
+    const at = new Map(k.snap.map(s => [s.h, s]));
+    const kPos = killer && at.get(killer);
+    const speak = alive.filter(h => !h.isPlayer && at.has(h)).map(h => ({ h, s: at.get(h), d: Math.hypot(at.get(h).x - k.x, at.get(h).z - k.z) }));
+    /* 現場近くで犯人を見かけた（殺す瞬間は見ていない）。シロは正直に言う。クロは仲間をかばって黙る */
+    let sighted = false;
+    if (killer && kPos && !killer.dead && !killer.gone) for (const o of speak) {
+      if (o.h === killer || (o.h.role === 'kuro' && killer.role === 'kuro')) continue;
+      if (o.h.mem.some(m => m.who === killer && m.what === 'kill' && Math.abs(m.t - k.t) < 3)) continue; /* 殺す瞬間を見た人は別に言う */
+      if (Math.hypot(o.s.x - kPos.x, o.s.z - kPos.z) > 22) continue;
+      lines.push([o.h, `そのころ${o.s.zone === kPos.zone ? kPos.zone + 'で' : 'は' + o.s.zone + 'にいて、近くで'}${killer.s}を見かけた${kPos.car ? '。車に乗ってた' : ''}`]); add(killer, 1.5); sighted = true; o.done = true;
+    }
+    /* 居場所の証言：現場に近かった人から（多すぎると間延びするので最大4人） */
+    const near = speak.filter(o => o.d < 160).sort((a, b) => a.d - b.d).slice(0, 4);
+    if (killer && !killer.isPlayer && speak.some(o => o.h === killer) && !near.some(o => o.h === killer)) near.push(speak.find(o => o.h === killer));
+    const said = new Map();
+    for (const o of near) {
+      const h = o.h; if (o.done || said.has(h)) continue; /* 見かけた証言をした人・仲間をかばった人は重ねて言わない */
+      if (h === killer && h.role === 'kuro') {
+        /* 嘘のアリバイ：現場から遠い、誰かが実際にいた場所を言う */
+        const far = k.snap.filter(s => Math.hypot(s.x - k.x, s.z - k.z) > 200 && s.zone !== k.zone && s.zone !== '渋谷');
+        const fake = far.length ? far[Math.floor(this.R() * far.length)].zone : '駅の方';
+        said.set(h, fake); lines.push([h, `そのころは${fake}にいた。ずっと一人で`]);
+        const mate = alive.find(m => m !== h && m.role === 'kuro' && !m.isPlayer);
+        if (mate && this.R() < .5) { lines.push([mate, `${h.s}とは${fake}で一緒だったよ`]); said.set(mate, fake); add(h, -0.6); if (sighted) add(mate, 1.2); }
+        if (sighted) add(h, 1.5); /* 見かけた証言と食い違う */
+        continue;
+      }
+      const buddy = k.snap.find(s => s.h !== h && s.h !== body.v && Math.hypot(s.x - o.s.x, s.z - o.s.z) < 15);
+      said.set(h, o.s.zone);
+      lines.push([h, `そのころは${o.s.zone}にいた${buddy ? `。${buddy.h.s}と一緒` : ''}`]);
+      if (buddy && buddy.h.role === 'shiro' && h.role === 'shiro') { add(h, -0.4); add(buddy.h, -0.4); }
+      else if (!buddy && o.d < 40) add(h, 0.4); /* 現場のすぐ近くに一人でいた */
+    }
+    this.meetingFacts = { zone: k.zone, weapon: k.weapon, said };
   }
   renderMeeting(first) {
     const M = this.meeting, el = $('#meet'), P = this.player;
@@ -944,7 +998,7 @@ export class Game {
     const M = this.meeting, el = $('#meet');
     if (M.phase === 'talk') {
       M.t -= dt; M.lineT -= dt;
-      if (M.lineT <= 0 && M.shown < M.lines.length) { M.lineT = 1.3; const [h, txt] = M.lines[M.shown++]; const d = document.createElement('div'); d.className = 'ml' + (h ? '' : ' sys'); d.innerHTML = h ? `<i style="background:${cssHex(h.def.jacket)}"></i><b>${esc(h.s)}</b>「${esc(txt)}」` : esc(txt); el.querySelector('.mchat').appendChild(d); el.querySelector('.mchat').scrollTop = 1e5; }
+      if (M.lineT <= 0 && M.shown < M.lines.length) { M.lineT = Math.max(.55, Math.min(1.3, (T.match.meetingTime - 8) / M.lines.length)); /* 発言が多い会議でも投票前に全部出す */ const [h, txt] = M.lines[M.shown++]; const d = document.createElement('div'); d.className = 'ml' + (h ? '' : ' sys'); d.innerHTML = h ? `<i style="background:${cssHex(h.def.jacket)}"></i><b>${esc(h.s)}</b>「${esc(txt)}」` : esc(txt); el.querySelector('.mchat').appendChild(d); el.querySelector('.mchat').scrollTop = 1e5; }
       el.querySelector('.mtime').textContent = `投票まで ${Math.ceil(M.t)} 秒`;
       if (M.t <= 0 || (M.my !== undefined && M.shown >= M.lines.length && M.t < T.match.meetingTime - 6)) this.tally();
     } else { M.t -= dt; if (M.t <= 0) this.endMeeting(); }
