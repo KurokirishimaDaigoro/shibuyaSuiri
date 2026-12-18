@@ -29,8 +29,10 @@ export class World {
       const n = p.length / 2;
       return { i, h: b.h, m: b.m, p, x0, z0, x1, z1, cx: cx / n, cz: cz / n, cls: b.c };
     });
-    this.buildMask();
     this.buildGrid();
+    this.markUnderpasses();
+    this.buildMask();
+    this.placePillars();
     this.buildSignals();
   }
   edgePoint(E, s, out) { // 距離sの位置と向き
@@ -74,6 +76,40 @@ export class World {
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.grid[j * this.GN + i].push(b.i);
     }
   }
+  // ---- アンダーパス：地図上で車道・歩道が建物の下を通っている所（駅ビルの通路、建物の下をくぐる道など）----
+  // 建物の1階部分を抜いて柱で支える。車道なら高さ5.5m、歩道だけなら3.5m。柱は道の上に立てない
+  markUnderpasses() {
+    const hit = new Map();
+    for (const E of this.edges) {
+      if (E.elev || !(E.drive || WALK.has(E.cls))) continue; const p = E.pts;
+      for (let s = 0; s + 3 < p.length; s += 2) {
+        const ax = p[s], az = p[s + 1], bx = p[s + 2], bz = p[s + 3], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
+        const L = Math.hypot(bx - ax, bz - az) || 1, ox = -(bz - az) / L, oz = (bx - ax) / L; const half = E.drive ? Math.min(E.w / 2, 1.6) * .85 : 0; /* 車道は車の幅の分も見る（道の端が建物にかかって車が詰まる所） */
+        for (let t = 0; t <= n; t++) for (const off of half ? [0, -half, half] : [0]) { const x = ax + (bx - ax) * t / n + ox * off, z = az + (bz - az) * t / n + oz * off;
+          for (const id of this.near(x, z)) { const b = this.buildings[id]; if (b.m > 2 || !this.inside(b, x, z)) continue; if (E.drive) hit.set(id, 'car'); else if (!hit.has(id)) hit.set(id, 'walk'); } }
+      }
+    }
+    this.underpasses = [];
+    for (const [id, kind] of hit) {
+      const b = this.buildings[id]; const clr = kind === 'car' ? 5.5 : 3.5;
+      b.under = kind; b.m = clr; if (b.h < clr + 3) b.h = clr + 3;
+      b.pil = []; this.underpasses.push(b);
+    }
+  }
+  /* 柱を立てる（道・歩道の上を避け、角から少し内側）。路面マスクを作ったあとに呼ぶ */
+  placePillars() {
+    for (const b of this.underpasses || []) {
+      const p = b.p, n = p.length / 2;
+      for (let i = 0; i < n; i++) { const x = p[2 * i] + (b.cx - p[2 * i]) * .06, z = p[2 * i + 1] + (b.cz - p[2 * i + 1]) * .06; const d = Math.hypot(x - p[2 * i], z - p[2 * i + 1]); const k = d > 1 ? 1 / d : 1; const qx = p[2 * i] + (x - p[2 * i]) * k, qz = p[2 * i + 1] + (z - p[2 * i + 1]) * k;
+        if (!this.inside(b, qx, qz) || !this.clearOfRoad(qx, qz)) continue; if (b.pil.some(q => Math.hypot(q[0] - qx, q[1] - qz) < 6)) continue; b.pil.push([qx, qz]); }
+    }
+  }
+  /* 柱を立ててよいか：車道から2.5m、歩道から1.2m離れている（車や人の通り道に柱を出さない） */
+  clearOfRoad(x, z) {
+    if (this.road(x, z) > .05 || this.paved(x, z) > .2) return false;
+    for (let a = 0; a < 8; a++) { const c = Math.cos(a * Math.PI / 4), s = Math.sin(a * Math.PI / 4); if (this.road(x + c * 2.5, z + s * 2.5) > .05 || this.paved(x + c * 1.2, z + s * 1.2) > .2) return false; }
+    return true;
+  }
   gi(v) { return Math.max(0, Math.min(this.GN - 1, Math.floor((v + this.R) / this.GC) + 1)); }
   near(x, z) { return this.grid[this.gi(z) * this.GN + this.gi(x)]; }
   inside(b, x, z) {
@@ -90,7 +126,8 @@ export class World {
       if (it > 0 && !out.hit) break;
       const ids = r <= GRID_PAD ? this.near(out.x, out.z) : this.buildings.keys();
       for (const id of ids) {
-        const b = this.buildings[id]; if (b.m > 2) continue;
+        const b = this.buildings[id];
+        if (b.m > 2) { if (b.pil) for (const q of b.pil) { const dx = out.x - q[0], dz = out.z - q[1], d = Math.hypot(dx, dz), rr = r + .45; if (d < rr && d > 1e-4) { out.x = q[0] + dx / d * rr; out.z = q[1] + dz / d * rr; out.hit = true; out.nx = dx / d; out.nz = dz / d; } } continue; } /* 宙に浮いた建物・アンダーパスは柱だけぶつかる */
         if (out.x < b.x0 - r || out.x > b.x1 + r || out.z < b.z0 - r || out.z > b.z1 + r) continue;
         const p = b.p, n = p.length / 2; const ins = this.inside(b, out.x, out.z);
         let best = 1e9, bx = 0, bz = 0, edge = -1;

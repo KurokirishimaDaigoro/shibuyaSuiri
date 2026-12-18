@@ -129,6 +129,7 @@ export function buildCity(world, scene, lights) {
         if (--k <= 0) break;
       }
     }
+    if (b.pil) for (const q of b.pil) roofBoxes.push([q[0], b.m / 2, q[1], .9, b.m, .9, 0]); /* アンダーパスの柱 */
     if (b.h > 45) { // 航空障害灯
       for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 4))) beacons.push([p[2 * i], b.h + .6, p[2 * i + 1]]);
     }
