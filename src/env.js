@@ -55,11 +55,25 @@ export class LightPicker {
     this.L = lights; this.cell = 30; this.map = new Map();
     lights.forEach((l, i) => { const k = this.key(Math.floor(l.x / this.cell), Math.floor(l.z / this.cell)); let a = this.map.get(k); if (!a) this.map.set(k, a = []); a.push(i); });
     this.tmp = [];
+    this.rows = [];
   }
   key(i, j) { return (i + 1000) * 4096 + (j + 1000); }
   update(cx, cz, dyn) {
     const out = this.tmp; out.length = 0; const ci = Math.floor(cx / this.cell), cj = Math.floor(cz / this.cell);
-    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const a = this.map.get(this.key(ci + i, cj + j)); if (!a) continue; for (const k of a) { const l = this.L[k]; if (!l.i || l.nl) continue; const d = Math.hypot(l.x - cx, l.z - cz); out.push([d - l.i * 3, l, 0]); } }
+    // Keep storage separate from the sorted list so ties retain cell traversal order.
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+      const cell = this.map.get(this.key(ci + i, cj + j));
+      if (!cell) continue;
+      for (const k of cell) {
+        const l = this.L[k];
+        if (!l.i || l.nl) continue;
+        const slot = out.length;
+        const row = this.rows[slot] ??= [0, null, 0];
+        row[0] = Math.hypot(l.x - cx, l.z - cz) - l.i * 3;
+        row[1] = l;
+        out.push(row);
+      }
+    }
     out.sort((a, b) => a[0] - b[0]);
     const nStatic = Math.min(out.length, NL - Math.min(dyn.length, 18));
     const P = U.uLP.value, C = U.uLC.value, D = U.uLD.value; let n = 0;
