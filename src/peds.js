@@ -5,7 +5,16 @@ import { pedMaterial } from './shaders.js';
 import { rng, MAJOR } from './world.js';
 
 const left = (dx, dz) => [dz, -dx];
-function part(g, p, joint = 0, jy = 0) { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const n = g.attributes.position.count; const a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([p, joint, jy], i * 3); g.setAttribute('aJ', new THREE.Float32BufferAttribute(a, 3)); return g; }
+function part(g, p, joint = 0, jy = 0) {
+  g.deleteAttribute('uv');
+  const n = g.attributes.position.count;
+  const a = new Float32Array(n * 3);
+  for (let i = 0; i < a.length; i += 3) {
+    a[i] = p; a[i+1] = joint; a[i+2] = jy;
+  }
+  g.setAttribute('aJ', new THREE.BufferAttribute(a, 3));
+  return g;
+}
 export function pedGeometry() {
   const B = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
   const ps = [
