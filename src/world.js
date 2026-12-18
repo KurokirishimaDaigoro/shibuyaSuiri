@@ -127,7 +127,23 @@ export class World {
       const ids = r <= GRID_PAD ? this.near(out.x, out.z) : this.buildings.keys();
       for (const id of ids) {
         const b = this.buildings[id];
-        if (b.m > 2) { if (b.pil) for (const q of b.pil) { const dx = out.x - q[0], dz = out.z - q[1], d = Math.hypot(dx, dz), rr = r + .45; if (d < rr && d > 1e-4) { out.x = q[0] + dx / d * rr; out.z = q[1] + dz / d * rr; out.hit = true; out.nx = dx / d; out.nz = dz / d; } } continue; } /* 宙に浮いた建物・アンダーパスは柱だけぶつかる */
+        if (b.m > 2) {
+          if (!b.pil) continue;
+          const rr = r + .45;
+          for (const q of b.pil) {
+            const dx = out.x - q[0], dz = out.z - q[1];
+            const d2 = dx * dx + dz * dz;
+            if (d2 >= rr * rr) continue;
+            const d = Math.sqrt(d2);
+            // 中心が完全に一致した場合も外に戻す。
+            out.nx = d ? dx / d : 1;
+            out.nz = d ? dz / d : 0;
+            out.x = q[0] + out.nx * rr;
+            out.z = q[1] + out.nz * rr;
+            out.hit = true;
+          }
+          continue;
+        }
         if (out.x < b.x0 - r || out.x > b.x1 + r || out.z < b.z0 - r || out.z > b.z1 + r) continue;
         const p = b.p, n = p.length / 2; const ins = this.inside(b, out.x, out.z);
         let best = 1e9, bx = 0, bz = 0, edge = -1;
