@@ -15,6 +15,7 @@ const fs = require('node:fs');
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
       const raf = requestAnimationFrame.bind(window);
+      window.afterInput = () => new Promise(resolve => raf(() => raf(resolve)));
       window.requestAnimationFrame = cb => window.__G ? (window.nextFrame=cb,0) : raf(cb);
     });
     await page.goto(process.env.BASE_URL || 'http://127.0.0.1:8130/');
@@ -39,9 +40,12 @@ const fs = require('node:fs');
     };
     const left = await point('#driveLeft',1), right = await point('#driveRight',1);
     const gas = await point('#gas',2), brake = await point('#brake',2);
-    const touch = (type,...touchPoints) => session.send('Input.dispatchTouchEvent',{type,touchPoints});
+    const touch = async (type,...touchPoints) => {
+      await session.send('Input.dispatchTouchEvent',{type,touchPoints});
+      // Chromium may coalesce pointermove until the next real display frame.
+      if (type === 'touchMove') await page.evaluate(() => window.afterInput());
+    };
     const read = () => page.evaluate(() => {
-      window.nextFrame();
       return ['l','r','f','b'].filter(key=>window.__G.input.held(key));
     });
     await touch('touchStart',left);
@@ -53,6 +57,13 @@ const fs = require('node:fs');
     }
     await touch('touchMove',right,brake);
     assert.deepEqual(await read(),['r','b']);
+    // Slide off both groups without lifting, then return with the same pointers.
+    await touch('touchMove',{...right,y:120},{...brake,y:120});
+    assert.deepEqual(await read(),[], '操作エリア外で操舵と制動を解除');
+    await touch('touchMove',left,gas);
+    assert.deepEqual(await read(),['l','f']);
+    await touch('touchMove',left,{...gas,x:left.x,y:left.y});
+    assert.deepEqual(await read(),['l'], 'ペダルから操舵への乗り移りを防止');
     await touch('touchEnd');
     assert.deepEqual(await read(),[]);
     assert.deepEqual(errors,[]);
