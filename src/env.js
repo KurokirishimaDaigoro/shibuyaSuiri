@@ -55,11 +55,25 @@ export class LightPicker {
     this.L = lights; this.cell = 30; this.map = new Map();
     lights.forEach((l, i) => { const k = this.key(Math.floor(l.x / this.cell), Math.floor(l.z / this.cell)); let a = this.map.get(k); if (!a) this.map.set(k, a = []); a.push(i); });
     this.tmp = [];
+    this.rows = [];
   }
   key(i, j) { return (i + 1000) * 4096 + (j + 1000); }
   update(cx, cz, dyn) {
     const out = this.tmp; out.length = 0; const ci = Math.floor(cx / this.cell), cj = Math.floor(cz / this.cell);
-    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const a = this.map.get(this.key(ci + i, cj + j)); if (!a) continue; for (const k of a) { const l = this.L[k]; if (!l.i || l.nl) continue; const d = Math.hypot(l.x - cx, l.z - cz); out.push([d - l.i * 3, l, 0]); } }
+    // Keep storage separate from the sorted list so ties retain cell traversal order.
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+      const cell = this.map.get(this.key(ci + i, cj + j));
+      if (!cell) continue;
+      for (const k of cell) {
+        const l = this.L[k];
+        if (!l.i || l.nl) continue;
+        const slot = out.length;
+        const row = this.rows[slot] ??= [0, null, 0];
+        row[0] = Math.hypot(l.x - cx, l.z - cz) - l.i * 3;
+        row[1] = l;
+        out.push(row);
+      }
+    }
     out.sort((a, b) => a[0] - b[0]);
     const nStatic = Math.min(out.length, NL - Math.min(dyn.length, 18));
     const P = U.uLP.value, C = U.uLC.value, D = U.uLD.value; let n = 0;
@@ -72,6 +86,33 @@ export class LightPicker {
 
 // ---- 時刻と天気 ----
 const lerp = (a, b, t) => a + (b - a) * t;
+// Additive rain has no depth writes. Sort once by the shader's step threshold.
+export function sortRain(data) {
+  const count = data.length / 4;
+  const order = count <= 65536 ? new Uint16Array(count) : new Uint32Array(count);
+  for (let i = 0; i < count; i++) order[i] = i;
+  order.sort((i, j) => data[i * 4 + 3] - data[j * 4 + 3]);
+
+  // Follow each permutation cycle in place. An identity entry marks a completed slot.
+  for (let start = 0; start < count; start++) {
+    if (order[start] === start) continue;
+    const offset = start * 4;
+    const x = data[offset], y = data[offset + 1], z = data[offset + 2], w = data[offset + 3];
+    let dst = start;
+    while (order[dst] !== start) {
+      const src = order[dst];
+      for (let j = 0; j < 4; j++) data[dst * 4 + j] = data[src * 4 + j];
+      order[dst] = dst;
+      dst = src;
+    }
+    order[dst] = dst;
+    data[dst * 4] = x;
+    data[dst * 4 + 1] = y;
+    data[dst * 4 + 2] = z;
+    data[dst * 4 + 3] = w;
+  }
+}
+
 export class Env {
   constructor(scene, rainN = 22000) {
     this.mixColor = new THREE.Color(); this.targetColor = new THREE.Color();
@@ -82,16 +123,8 @@ export class Env {
     const N = rainN; const q = new THREE.InstancedBufferGeometry(); q.index = null;
     q.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
     const a = new Float32Array(N * 4); for (let i = 0; i < N; i++) { a[i * 4] = Math.random(); a[i * 4 + 1] = Math.random(); a[i * 4 + 2] = Math.random(); a[i * 4 + 3] = Math.random(); }
-    // Additive rain has no depth writes. Sort whole drops once by the shader's step threshold.
-    const order = new Uint32Array(N);
-    for (let i = 0; i < N; i++) order[i] = i;
-    order.sort((i, j) => a[i * 4 + 3] - a[j * 4 + 3]);
-    const sorted = new Float32Array(a.length);
-    for (let i = 0; i < N; i++) {
-      const src = order[i] * 4;
-      for (let j = 0; j < 4; j++) sorted[i * 4 + j] = a[src + j];
-    }
-    q.setAttribute('aR', new THREE.InstancedBufferAttribute(sorted, 4)); q.instanceCount = N;
+    sortRain(a);
+    q.setAttribute('aR', new THREE.InstancedBufferAttribute(a, 4)); q.instanceCount = N;
     this.rainMat = rainMaterial(); this.rainMesh = new THREE.Mesh(q, this.rainMat); this.rainMesh.frustumCulled = false; this.rainMesh.layers.set(2); scene.add(this.rainMesh);
     this.hemi = new THREE.HemisphereLight(0x5060a0, 0x201810, .3); scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, 0); this.sun.position.set(100, 200, 50); scene.add(this.sun);
