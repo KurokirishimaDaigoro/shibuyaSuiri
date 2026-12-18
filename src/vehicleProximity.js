@@ -35,11 +35,14 @@ export function findExit(car, cars, world) {
     world.collide(x, z, .35, collision);
     if (collision.hit || world.buildingAt(x, z)) continue;
     const blocked = cars.some(other => {
-      if (other === car) return false;
+      if (other === car || other.hidden) return false;
       const dx = x - other.rx, dz = z - other.rz;
+      // 回転した車体の角まで含む外接円で遠方車を除外。
+      const halfLen = other.len / 2 + .35, halfWid = other.wid / 2 + .35;
+      if (dx*dx + dz*dz > halfLen*halfLen + halfWid*halfWid) return false;
       const sin = Math.sin(other.rh), cos = Math.cos(other.rh);
-      return Math.abs(dx * sin + dz * cos) < other.len / 2 + .35 &&
-        Math.abs(dx * cos - dz * sin) < other.wid / 2 + .35;
+      return Math.abs(dx * sin + dz * cos) < halfLen &&
+        Math.abs(dx * cos - dz * sin) < halfWid;
     });
     if (!blocked) return { x, z };
   }
