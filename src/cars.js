@@ -76,6 +76,11 @@ export const DIMS = { sedan: [1.76, 4.7], taxi: [1.76, 4.7], kei: [1.48, 3.4], t
 const COLORS = [[.85, .85, .83], [.85, .85, .83], [.86, .86, .84], [.02, .02, .025], [.02, .02, .025], [.45, .46, .48], [.25, .26, .28], [.5, .05, .05], [.05, .12, .35], [.3, .32, .25], [.6, .55, .45]];
 const TAXI = [[.02, .03, .08], [.9, .7, .05], [.1, .35, .15], [.75, .1, .08], [.02, .02, .02]];
 
+// 前方30m・横1.7mの判定領域を、斜め向きでも周囲3×3セルに収める。
+const LOOK_AHEAD = 30;
+const LANE_MARGIN = 1.7;
+const CELL = Math.ceil(Math.hypot(LOOK_AHEAD, LANE_MARGIN));
+
 export class Traffic {
   constructor(world, scene, count = 320) {
     this.W = world; this.R = rng(55); this.o = {};
@@ -151,19 +156,19 @@ export class Traffic {
   stopDist(car) { const n = this.endNode(car); const sid = this.W.nodeSignal[n]; if (sid < 0) return 0; const sg = this.W.signals[sid]; const arm = sg.arms.find(a => a.ei === car.e.i); return arm && arm.cw ? arm.cw.sc + 3.6 : 10; }
   buildGrid() {
     this.grid.clear();
-    for (const c of this.cars) { const k = (Math.floor(c.x / 12) * 4096 + Math.floor(c.z / 12)); let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(c); }
+    for (const c of this.cars) { const k = (Math.floor(c.x / CELL) * 4096 + Math.floor(c.z / CELL)); let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(c); }
   }
   ahead(car, extra) { // 前方の障害物までの距離
-    let best = 40; const hx = Math.sin(car.h), hz = Math.cos(car.h); const gx = Math.floor(car.x / 12), gz = Math.floor(car.z / 12);
+    let best = 40; const hx = Math.sin(car.h), hz = Math.cos(car.h); const gx = Math.floor(car.x / CELL), gz = Math.floor(car.z / CELL);
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       const a = this.grid.get((gx + i) * 4096 + gz + j); if (!a) continue;
       for (const o of a) {
-        if (o === car || o.hidden) continue; const dx = o.x - car.x, dz = o.z - car.z; const f = dx * hx + dz * hz; if (f <= 0 || f > 30) continue;
-        const lat = Math.abs(-dx * hz + dz * hx); if (lat > 1.7) continue;
+        if (o === car || o.hidden) continue; const dx = o.x - car.x, dz = o.z - car.z; const f = dx * hx + dz * hz; if (f <= 0 || f > LOOK_AHEAD) continue;
+        const lat = Math.abs(-dx * hz + dz * hx); if (lat > LANE_MARGIN) continue;
         const d = f - (car.len + o.len) / 2; if (d < best) best = d;
       }
     }
-    for (const p of extra) { const dx = p.x - car.x, dz = p.z - car.z; const f = dx * hx + dz * hz; if (f <= 0 || f > 30) continue; const lat = Math.abs(-dx * hz + dz * hx); if (lat > (p.r || 1.6)) continue; best = Math.min(best, f - car.len / 2 - (p.len || 1) / 2); }
+    for (const p of extra) { const dx = p.x - car.x, dz = p.z - car.z; const f = dx * hx + dz * hz; if (f <= 0 || f > LOOK_AHEAD) continue; const lat = Math.abs(-dx * hz + dz * hx); if (lat > (p.r || 1.6)) continue; best = Math.min(best, f - car.len / 2 - (p.len || 1) / 2); }
     return best;
   }
   update(dt, t, focus, extra, night) {
