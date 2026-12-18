@@ -1,0 +1,2 @@
+Source: https://github.com/HuberyLL/ponlai (skills/writing-tools-and-checks, commit 08f1c2e)
+License: MIT (see LICENSE). Copied without changes. This project has no docs/bindings yet: the skill then finds the facts itself (see docs/skills.md).
