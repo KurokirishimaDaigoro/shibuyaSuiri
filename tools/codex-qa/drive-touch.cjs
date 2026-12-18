@@ -55,6 +55,8 @@ const fs = require('node:fs');
       fs.mkdirSync(process.env.SHOTS,{recursive:true});
       await page.screenshot({path:path.join(process.env.SHOTS,'turn.png'),timeout:120000});
     }
+    await touch('touchMove',{...left,x:(left.x+right.x)/2},{...gas,x:(gas.x+brake.x)/2});
+    assert.deepEqual(await read(),['l','f'],'組内の隙間では保持');
     await touch('touchMove',right,brake);
     assert.deepEqual(await read(),['r','b']);
     // Slide off both groups without lifting, then return with the same pointers.
@@ -66,6 +68,12 @@ const fs = require('node:fs');
     assert.deepEqual(await read(),['l'], 'ペダルから操舵への乗り移りを防止');
     await touch('touchEnd');
     assert.deepEqual(await read(),[]);
+    await touch('touchStart',right);
+    await touch('touchStart',right,gas);
+    assert.deepEqual(await read(),['r','f']);
+    await touch('touchCancel');
+    assert.deepEqual(await read(),[]);
+    assert.equal(await page.locator('#drivePad .down').count(),0);
     assert.deepEqual(errors,[]);
     console.log('乗車・左折加速・右折制動・入力解除 OK');
   } finally {
