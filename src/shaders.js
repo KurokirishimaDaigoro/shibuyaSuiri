@@ -42,9 +42,9 @@ vec3 fogIt(vec3 col, vec3 wp){
 }
 vec3 envCity(vec3 r){ // 車体などの映り込み用の疑似環境
   float y=r.y; vec3 sky=mix(uFogColor*1.4,uSkyCol,smoothstep(0.,.6,y));
-  float a=atan(r.z,r.x); float band=smoothstep(.25,0.,abs(y-.06));
+  float a=atan(r.z,r.x); float band=smoothstep(-.25,0.,-abs(y-.06));
   float cell=floor(a*9.); vec3 neon=.5+.5*cos(6.2831*(h11(cell)+vec3(0.,.33,.67)));
-  float on=step(.45,h11(cell+7.))*smoothstep(.4,.0,abs(fract(a*9.)-.5));
+  float on=step(.45,h11(cell+7.))*smoothstep(-.4,.0,-abs(fract(a*9.)-.5));
   vec3 c=sky+neon*on*band*2.*uNeon+vec3(1.,.7,.4)*band*.25*uNeon;
   return mix(c, uFogColor*.5, step(y,-.02));
 }
@@ -233,7 +233,7 @@ export function screenMaterial(tex) {
           vec2 uv=vUv;
           vec3 a=texture2D(uTex,vec2((uv.x+scene)/6.,uv.y)).rgb;
           // 映像っぽい動き：横スクロールとワイプ
-          float wipe=smoothstep(.0,.06,ft)*smoothstep(1.,.94,ft);
+          float wipe=smoothstep(.0,.06,ft)*smoothstep(-1.,-.94,-ft);
           vec3 g=.5+.5*cos(6.28*(uv.x*.5+uTime*.2+vId+vec3(0.,.33,.67)));
           c=mix(g*.4,a,wipe);
           vec2 px=fract(uv*vec2(160.,90.)); c*=.75+.25*step(.2,px.x)*step(.2,px.y); // 画素の格子
@@ -340,7 +340,7 @@ export function rainMaterial() {
         vec3 p=pos+dir*position.y*len+side*position.x*.012;
         vW=p;
         float d=length(p-cameraPosition);
-        vA=step(aR.w,uRain)*smoothstep(36.,6.,d)*smoothstep(1.8,4.,d)*(1.-abs(position.y-.5)*1.6);
+        vA=step(aR.w,uRain)*smoothstep(-36.,-6.,-d)*smoothstep(1.8,4.,d)*(1.-abs(position.y-.5)*1.6);
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
     fragmentShader: /* glsl */`

@@ -33,7 +33,8 @@ const assert = require('node:assert/strict');
           }
           const pixels = new Uint8Array(640*360*4);
           gl.readPixels(0,0,640,360,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-          return {rain, triangles:renderer.info.render.triangles, medianMs:samples.sort((a,b)=>a-b)[5],
+          const hash=pixels.reduce((h,x)=>Math.imul(h^x,16777619),2166136261)>>>0;
+          return {rain,hash, triangles:renderer.info.render.triangles, medianMs:samples.sort((a,b)=>a-b)[5],
             rgb:pixels.reduce((s,x,i)=>s+(i%4===3?0:x),0)};
         };`
     }, bundle:true, write:false });

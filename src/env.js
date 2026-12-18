@@ -120,8 +120,8 @@ export class Env {
     this.rain = .75; this.rainTarget = .75; this.weatherMode = 0; this.nextChange = 60;
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 32, 16), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = -1; scene.add(this.sky);
     // 雨
-    const N = rainN; const q = new THREE.InstancedBufferGeometry(); q.index = null;
-    q.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+    const N = rainN; const q = new THREE.InstancedBufferGeometry(); q.setIndex([0, 1, 2, 0, 2, 3]);
+    q.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
     const a = new Float32Array(N * 4); for (let i = 0; i < N; i++) { a[i * 4] = Math.random(); a[i * 4 + 1] = Math.random(); a[i * 4 + 2] = Math.random(); a[i * 4 + 3] = Math.random(); }
     sortRain(a);
     q.setAttribute('aR', new THREE.InstancedBufferAttribute(a, 4)); q.instanceCount = N;
