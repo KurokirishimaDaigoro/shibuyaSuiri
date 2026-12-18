@@ -18,6 +18,12 @@ const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す', car: '車ではねる' };
 // 検視で分かる死因（凶器と一致する。証言の矛盾を見抜く手がかり）
 const WOUND = { knife: '鋭い刃物の刺し傷', gun: '銃創', fist: '殴打の跡', car: '車にはねられた跡', police: '警備ロボの銃弾', closure: '封鎖区域のゲートの電撃', unknown: '原因不明' };
+// クロの恨みの理由：[短い言葉, 役の発表で出す文（{t} に相手の名前）]
+const MOTIVES = [
+  ['借金', '{t}に貸した金を踏み倒された'], ['手柄', '{t}に仕事の手柄を横取りされた'], ['密告', '{t}の密告で店をつぶされた'],
+  ['事故', '{t}の運転する車に弟がはねられた'], ['裏切り', '{t}に組の金を持ち逃げされた'], ['秘密', '{t}に昔の秘密を握られ、ゆすられている'],
+  ['解雇', '{t}の嘘のせいで会社をクビになった'], ['詐欺', '{t}の投資話で全財産を失った'],
+];
 const ago = (s) => s < 50 ? '1分以内' : s < 100 ? '約1分半' : '約' + Math.round(s / 60) + '分';
 // 車の色の呼び名（cars.js の col: RGB 0〜1）
 const carWord = (c) => { if (!c) return '暗い色'; const [r, g, b] = c, mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx < .1) return '黒い'; if (mn > .7) return '白い'; if (mx - mn < .08) return mx > .4 ? '銀色の' : '灰色の'; if (r > .6 && g > .5 && b < .2) return '黄色い'; if (r > g && r > b) return g > .4 ? 'ベージュの' : '赤い'; if (g > r && g > b) return '緑の'; if (r > .6 && g > .5 && b < .2) return '黄色い'; return b > r ? '紺色の' : '暗い色の'; };
@@ -293,6 +299,8 @@ export class Game {
     this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = [];
     this.police.reset(); this.combat.clearEffects(); this.repairT = 0; this.changeT = 0; this.active = true; this.watch = { mobs: 0, named: 0 }; this.wT = 0;
     $('#ghud').hidden = false; $('#feed').innerHTML = '';
+    /* 恨みの理由（世界観の味付け。役の発表と結果画面に出る。仲間どうしで重ならない） */
+    const mot = shuffle([...MOTIVES], this.R); this.all.filter(h => h.role === 'kuro').forEach((k, i) => { k.motive = mot[i % mot.length]; });
     this.reveal();
   }
   // テスト用：プレイヤーを試合から外して観戦にする（AI同士のバランス確認）
@@ -307,7 +315,7 @@ export class Game {
     const mates = this.all.filter(h => h.role === 'kuro' && !h.isPlayer).map(h => `<span style="color:${cssHex(h.def.accent)}">${esc(h.s)}</span>`).join('・');
     el.className = k ? 'kuro' : 'shiro';
     el.innerHTML = `<div class="rv-sub">あなたは</div><div class="rv-role">${k ? 'クロ' : 'シロ'}</div><div class="rv-name">${esc(P.name)}　<small>${esc(P.def.sn)}：${esc(P.def.d)}</small></div>`
-      + (k ? `<div class="rv-obj">恨みの相手 <b>${esc(P.grudge.name)}</b> を倒し、渋谷駅前の<b>深夜バス</b>で逃げろ<br>仲間のクロ：${mates}</div>` : `<div class="rv-obj">街のどこかにクロが <b>${T.match.kuro}人</b> 紛れている<br>障害<b>4か所</b>を修理するか、クロを全員排除しろ</div>`);
+      + (k ? `<div class="rv-obj">${P.motive ? `<span class="rv-why">${esc(P.motive[1].replace('{t}', P.grudge.s))}。</span><br>` : ''}恨みの相手 <b>${esc(P.grudge.name)}</b> を倒し、渋谷駅前の<b>深夜バス</b>で逃げろ<br>仲間のクロ：${mates}</div>` : `<div class="rv-obj">街のどこかにクロが <b>${T.match.kuro}人</b> 紛れている<br>障害<b>4か所</b>を修理するか、クロを全員排除しろ</div>`);
     el.hidden = false; void el.offsetWidth; el.classList.add('go'); this.sound.ui('reveal'); this.pauseUntil = performance.now() + 3200;
     setTimeout(() => { el.classList.remove('go'); el.classList.add('out'); setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 700); }, 3000);
   }
@@ -895,7 +903,7 @@ export class Game {
     /* 真相：誰が・どこで・何で。クロには恨みの相手と、果たせたか（推理の答え合わせ） */
     const WSHORT = { knife: '刃物', gun: '銃', fist: '素手', car: '車', police: '警備ロボ', closure: '封鎖', unknown: '不明' };
     const how = (h) => { const k = this.kills.find(k => k.v === h); const by = h.killer?.s || (h.killWeapon === 'closure' ? '封鎖' : h.killWeapon === 'police' ? '警備ロボ' : '不明'); return k ? `${esc(by)}<small>${esc(k.zone)}・${WSHORT[k.weapon] || '不明'}・${fmt(k.t)}</small>` : esc(by); };
-    const rows = this.all.map(h => `<tr class="${h.role}"><td><i style="background:${cssHex(h.def.jacket)}"></i>${esc(h.name)}${h.isPlayer ? '（あなた）' : ''}${h.role === 'kuro' && h.grudge ? `<small>恨み：${esc(h.grudge.s)}${h.grudgeDone ? ' ✓' : ''}</small>` : ''}</td><td>${h.role === 'kuro' ? 'クロ' : 'シロ'}</td><td>${st(h)}</td><td>${h.dead ? how(h) : ''}</td></tr>`).join('');
+    const rows = this.all.map(h => `<tr class="${h.role}"><td><i style="background:${cssHex(h.def.jacket)}"></i>${esc(h.name)}${h.isPlayer ? '（あなた）' : ''}${h.role === 'kuro' && h.grudge ? `<small>恨み：${esc(h.grudge.s)}${h.motive ? '（' + esc(h.motive[0]) + '）' : ''}${h.grudgeDone ? ' ✓' : ''}</small>` : ''}</td><td>${h.role === 'kuro' ? 'クロ' : 'シロ'}</td><td>${st(h)}</td><td>${h.dead ? how(h) : ''}</td></tr>`).join('');
     const el = $('#result'); el.className = mine ? 'win' : 'lose';
     el.innerHTML = `<div class="card"><div class="rs-big">${mine ? '勝利' : '敗北'}</div><div class="rs-why">${esc(win ? (win === 'kuro' ? 'クロの勝ち　' : 'シロの勝ち　') : '')}${esc(reason)}</div>
       <table><tr><th>名前</th><th>正体</th><th>結果</th><th>倒した者</th></tr>${rows}</table>
