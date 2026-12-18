@@ -366,6 +366,14 @@ body.touch.crime #gobj .row.small .red{color:#ffb686!important;font-weight:700}
   body.touch.crime #gobj::before{content:"詳細 ＋";float:right;font-size:11px;color:#7deeff}
   body.touch.crime #gobj.expanded::before{content:"閉じる"}
 }
+/* 幅の狭い縦画面（320px級）：目的パネルを要点だけにして、ボタンと重ならないようにする。タップで詳細を開いている間だけ、上の段のボタンを隠す */
+@media(max-width:355px) and (orientation:portrait){
+  body.touch.crime #gobj{pointer-events:auto;touch-action:manipulation}
+  body.touch.crime #gobj:not(.expanded) :is(ul li:not(.aid),.sites,.row.small:not(.warning)){display:none}
+  body.touch.crime #gobj::before{content:"詳細 ＋";float:right;font-size:11px;color:#7deeff}
+  body.touch.crime #gobj.expanded::before{content:"閉じる"}
+  body.touch.crime:has(#gobj.expanded) #actions .extra{visibility:hidden;display:none}
+}
 </style>
 </head>
 <body>
