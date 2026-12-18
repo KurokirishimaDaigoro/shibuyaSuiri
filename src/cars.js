@@ -8,7 +8,18 @@ import { rng, hash, MAJOR } from './world.js';
 
 const left = (dx, dz) => [dz, -dx];
 
-function tag(g, part) { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count; g.setAttribute('part', new THREE.Float32BufferAttribute(new Float32Array(n).fill(part), 1)); g.deleteAttribute('uv'); return g; }
+function tag(g, part) {
+  const n = g.attributes.position.count;
+  // 結合する全パーツをインデックス形式に統一。押し出し面は元の順序を維持。
+  if (!g.index) {
+    const indices = new Uint16Array(n);
+    for (let i = 0; i < n; i++) indices[i] = i;
+    g.setIndex(new THREE.BufferAttribute(indices, 1));
+  }
+  g.setAttribute('part', new THREE.BufferAttribute(new Uint8Array(n).fill(part), 1));
+  g.deleteAttribute('uv');
+  return g;
+}
 // 側面形状(z=前後, y=高さ)を幅Wで押し出す。前が+z、右が-x
 function sideExtrude(pts, W, bevel = .05) {
   const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]);

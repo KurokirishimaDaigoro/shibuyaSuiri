@@ -22,6 +22,11 @@ const assert = require('node:assert/strict');
         window.batches.push([size,count]);
         return draw.call(this,mode,first,size,count);
       };
+      const indexed=proto.drawElementsInstanced;
+      proto.drawElementsInstanced=function(mode,size,type,offset,count){
+        window.batches.push([size,count]);
+        return indexed.call(this,mode,size,type,offset,count);
+      };
       const storage=proto.renderbufferStorage;
       window.depth=[];
       proto.renderbufferStorage=function(target,format,w,h){
@@ -42,7 +47,7 @@ const assert = require('node:assert/strict');
       window.uploads.clear();
       stepFrame();
       const t=window.__G.traffic;
-      const sizes=new Set(Object.values(t.meshes).map(m=>m.geometry.attributes.position.count));
+      const sizes=new Set(Object.values(t.meshes).map(m=>m.geometry.index?.count ?? m.geometry.attributes.position.count));
       const batches=window.batches.filter(([size])=>sizes.has(size));
       const bytes=a=>window.uploads.get(a.array)||0;
       const meshes=Object.values(t.meshes);
@@ -55,6 +60,7 @@ const assert = require('node:assert/strict');
     console.log(JSON.stringify(result));
     if(process.env.SHOTS) await page.screenshot({path:process.env.SHOTS+'/drive-scene.png',timeout:120000});
     assert.deepEqual(errors,[]);
+    assert.ok(result.triangles>0);
     assert.equal(result.matrices,result.submitted*16*4);
     assert.ok(result.states<=result.submitted*4*4);
     assert.equal(result.depth.filter(([w,h])=>w===640 && h===360).length,1);
