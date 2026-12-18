@@ -93,16 +93,16 @@ export class Traffic {
     this.weights = this.driveEdges.map(e => e.len * (wcls[e.cls] || .5)); this.wsum = this.weights.reduce((a, b) => a + b, 0);
     for (const t of this.types) {
       const n = Math.ceil(count * mix[t]) + (t === 'sedan' ? 2 : 0);
-      const g = this.geo[t].clone();
+      const g = this.geo[t];
       const im = new THREE.InstancedMesh(g, this.mat, n); im.frustumCulled = false;
       const aCol = new Float32Array(n * 3), aSt = new Float32Array(n * 4);
       g.setAttribute('aCol', new THREE.InstancedBufferAttribute(aCol, 3)); g.setAttribute('aSt', new THREE.InstancedBufferAttribute(aSt, 4));
-      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.attributes.aSt.setUsage(THREE.DynamicDrawUsage);
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.attributes.aCol.setUsage(THREE.DynamicDrawUsage); g.attributes.aSt.setUsage(THREE.DynamicDrawUsage);
       scene.add(im); this.meshes[t] = im;
       for (let i = 0; i < n; i++) {
         const c = t === 'taxi' ? TAXI[Math.floor(this.R() * TAXI.length)] : t === 'bus' ? [.85, .85, .8] : t === 'truck' ? [.8, .8, .8] : COLORS[Math.floor(this.R() * COLORS.length)];
         aCol.set(c, i * 3);
-        const car = { type: t, mesh: im, idx: i, len: DIMS[t][1], wid: DIMS[t][0], x: 0, z: 0, h: 0, rx: 0, rz: 0, rh: 0, v: 0, vmax: 0, brake: 0, blink: 0, ai: true, col: c, lane: 0 };
+        const car = { type: t, mesh: im, idx: i, len: DIMS[t][1], wid: DIMS[t][0], x: 0, z: 0, h: 0, rx: 0, rz: 0, rh: 0, v: 0, vmax: 0, brake: 0, blink: 0, ai: true, col: c, drawColor: c, drawIndex: i, lane: 0 };
         this.cars.push(car); this.spawn(car, 0, 0, 0, 700);
         car.rx = car.x; car.rz = car.z; car.rh = car.h;
       }
@@ -224,19 +224,43 @@ export class Traffic {
     }
     // 表示用の平滑化と行列
     if (!this.ob) { this.ob = new THREE.Object3D(); this.ob.rotation.order = 'YXZ'; } const ob = this.ob;
-    for (const t2 of this.types) this.meshes[t2].userData.dirty = false;
+    // idx は交通AIの固定番号。描画側だけを車種ごとに前詰めする。
+    for (const type of this.types) this.meshes[type].count = 0;
     for (const car of this.cars) {
       const k = car.ai ? Math.min(1, dt * 7) : 1;
       car.rx += (car.x - car.rx) * k; car.rz += (car.z - car.rz) * k;
       let dh = car.h - car.rh; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); car.rh += dh * (car.ai ? Math.min(1, dt * 5) : 1);
-      const vis = Math.hypot(car.rx - focus.x, car.rz - focus.z) < 300 ? 1 : 0;
+      const dx = car.rx - focus.x, dz = car.rz - focus.z;
+      if (car.hidden || dx*dx + dz*dz >= 300*300) {
+        car.drawIndex = -1;
+        continue;
+      }
+      const mesh = car.mesh, slot = mesh.count++;
+      const {aCol, aSt} = mesh.geometry.attributes;
+      if (car.drawIndex !== slot) {
+        car.drawIndex = slot;
+        const color = car.drawColor ?? car.col;
+        aCol.setXYZ(slot, color[0], color[1], color[2]);
+        aCol.needsUpdate = true;
+      }
       ob.position.set(car.rx, car.bump || 0, car.rz); ob.rotation.set(car.pitch || 0, car.rh, car.roll || 0); ob.updateMatrix();
-      car.mesh.setMatrixAt(car.idx, ob.matrix);
-      const st = car.mesh.geometry.attributes.aSt; st.setXYZW(car.idx, car.brake, night ? 1 : .15, car.blinkOn || 0, car.hidden ? 0 : vis);
+      mesh.setMatrixAt(slot, ob.matrix);
+      aSt.setXYZW(slot, car.brake, night ? 1 : .15, car.blinkOn || 0, 1);
     }
-    for (const t2 of this.types) { const m = this.meshes[t2]; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.aSt.needsUpdate = true; }
+    for (const type of this.types) {
+      const m = this.meshes[type];
+      if (!m.count) continue;
+      m.instanceMatrix.needsUpdate = true;
+      m.geometry.attributes.aSt.needsUpdate = true;
+    }
   }
-  setColor(car, c) { const a = car.mesh.geometry.attributes.aCol; a.setXYZ(car.idx, c[0], c[1], c[2]); a.needsUpdate = true; }
+  setColor(car, c) {
+    car.drawColor = c;
+    if (car.drawIndex < 0) return;
+    const a = car.mesh.geometry.attributes.aCol;
+    a.setXYZ(car.drawIndex, c[0], c[1], c[2]);
+    a.needsUpdate = true;
+  }
   nearest(x, z, maxD) { let best = null, bd = maxD; for (const c of this.cars) { if (c.hidden) continue; const d = Math.hypot(c.rx - x, c.rz - z); if (d < bd) { bd = d; best = c; } } return best; }
 }
 

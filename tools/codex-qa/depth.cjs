@@ -9,6 +9,12 @@ const assert = require('node:assert/strict');
     page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(()=>{
       const proto=WebGL2RenderingContext.prototype;
+      const draw=proto.drawArraysInstanced;
+      window.batches=[];
+      proto.drawArraysInstanced=function(mode,first,size,count){
+        window.batches.push([size,count]);
+        return draw.call(this,mode,first,size,count);
+      };
       const storage=proto.renderbufferStorage;
       window.depth=[];
       proto.renderbufferStorage=function(target,format,w,h){
@@ -25,11 +31,18 @@ const assert = require('node:assert/strict');
       document.querySelector('#tgo').click();
       document.querySelector('#tFree').click();
       stepFrame();
+      window.batches.length=0;
       stepFrame();
-      return window.depth;
+      const t=window.__G.traffic;
+      const sizes=new Set(Object.values(t.meshes).map(m=>m.geometry.attributes.position.count));
+      const batches=window.batches.filter(([size])=>sizes.has(size));
+      return {depth:window.depth,batches,total:t.cars.length,
+        submitted:Object.values(t.meshes).reduce((n,m)=>n+m.count,0),
+        triangles:batches.reduce((n,[size,count])=>n+size*count/3,0)};
     });
     console.log(JSON.stringify(result));
+    if(process.env.SHOTS) await page.screenshot({path:process.env.SHOTS+'/drive-scene.png',timeout:120000});
     assert.deepEqual(errors,[]);
-    assert.equal(result.filter(([w,h])=>w===640 && h===360).length,1);
+    assert.equal(result.depth.filter(([w,h])=>w===640 && h===360).length,1);
   } finally {await browser.close();}
 })();
