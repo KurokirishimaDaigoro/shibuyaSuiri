@@ -239,17 +239,28 @@ export function buildStreets(world, scene, lights, mirror) {
   // 信号灯の更新
   const C = { g: new THREE.Color(.1, 3.2, 2.2), y: new THREE.Color(4.5, 2.6, .1), r: new THREE.Color(5, .25, .15), off: new THREE.Color(.04, .045, .05) };
   function updateSignals(t) {
+    // heads は交差点順。1回の更新内で車用と歩行者用の判定を共有する。
+    let previous, st, changed = false;
     for (const h of heads) {
-      const sg = W.signals[h.sg]; const st = W.signalState(sg, t);
+      const sg = W.signals[h.sg];
+      if (sg !== previous) {
+        st = W.signalState(sg, t);
+        previous = sg;
+      }
       if (h.type === 'car') {
         const s = st.g[h.grp];
+        if (h.displayed === s) continue;
+        h.displayed = s;
         lamp.setColorAt(h.base, s === 0 ? C.g : C.off); lamp.setColorAt(h.base + 1, s === 1 ? C.y : C.off); lamp.setColorAt(h.base + 2, s === 2 ? C.r : C.off);
       } else {
         const go = sg.scramble ? (st.ped && !(st.pedBlink && (t * 2 % 1) < .5)) : st.pedG[h.grp] === 1;
+        if (h.displayed === go) continue;
+        h.displayed = go;
         lamp.setColorAt(h.base, go ? C.off : C.r); lamp.setColorAt(h.base + 1, go ? C.g : C.off);
       }
+      changed = true;
     }
-    lamp.instanceColor.needsUpdate = true;
+    if (changed) lamp.instanceColor.needsUpdate = true;
   }
   return { ground, updateSignals, heads, maskTex };
 }
