@@ -672,11 +672,31 @@ export class Game {
         A.bestD = dd;
       }
     }
-    if (A.stT > 2) { const moved = Math.hypot(h.x - (A.sx ?? h.x), h.z - (A.sz ?? h.z)); if (sp > .8 && moved < .6) { const a = this.R() * 6.28; this.world.collide(h.x + Math.cos(a) * .8, h.z + Math.sin(a) * .8, .35, h.col); h.x = h.col.x; h.z = h.col.z; A.stuck = (A.stuck || 0) + 1; A.detourSide = -(A.detourSide || -1); A.noclipT = this.elapsed + 2; A.ncPi = A.pi; } else A.stuck = 0; A.stT = 0; A.sx = h.x; A.sz = h.z; }
+    if (A.stT > 2) {
+      const moved = Math.hypot(h.x - (A.sx ?? h.x), h.z - (A.sz ?? h.z));
+      if (sp > .8 && moved < .6 && !A.passTarget) {
+        const a = this.R() * 6.28;
+        this.world.collide(h.x + Math.cos(a) * .8, h.z + Math.sin(a) * .8, .35, h.col);
+        h.x = h.col.x; h.z = h.col.z;
+        A.stuck = (A.stuck || 0) + 1;
+        A.detourSide = -(A.detourSide || -1);
+        if (!recovering) {
+          A.dT = 0;
+          A.bestD = A.dest ? Math.hypot(A.dest[0] - h.x, A.dest[1] - h.z) : Infinity;
+        }
+        A.noclipT = this.elapsed + 2;
+        A.ncPi = A.pi;
+      } else A.stuck = 0;
+      A.stT = 0; A.sx = h.x; A.sz = h.z;
+    }
     if (!far || this.fr % 4 === 0) h.animate(dt); else h.root.position.set(h.x, 0, h.z);
     h.root.visible = Math.hypot(h.x - this.player.x, h.z - this.player.z) < T.ai.visibleRadius;
   }
   goTo(h, x, z, st, run = false) { const A = h.ai; A.path = this.nav.path(h.x, h.z, x, z); A.pi = 0;
+    // 新しい経路の先頭も pi=0 になるため、前の経路の回避状態を破棄する。
+    A.stuck = A.stT = A.noclipT = 0;
+    A.passTarget = A.ncPi = null;
+    A.sx = h.x; A.sz = h.z;
     // もう通り過ぎた経由点は飛ばす（引き返して往復しないように）
     const P = A.path; while (A.pi < P.length - 1) { const a = P[A.pi], b = P[A.pi + 1]; if (Math.hypot(b[0] - h.x, b[1] - h.z) < Math.hypot(b[0] - a[0], b[1] - a[1]) + .5) A.pi++; else break; }
     A.st = st; A.run = run; A.dest = [x, z]; A.pathT = this.elapsed; A.bestD = 1e9; A.dT = 0; }
