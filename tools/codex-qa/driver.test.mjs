@@ -68,3 +68,34 @@ test('2台の中心が一致しても押し出し方向を失わず分離する'
     assert.equal(driver.v,0);
   }
 });
+
+test('側面衝突で壁際の運転車を建物内へ押し込まない', () => {
+  for (const hz of [30, 60, 120]) {
+    const driver = new Driver({ R: 1000, collide(x,z,r,out) {
+      out.hit = x < r;
+      out.x = Math.max(x,r);
+      out.z = z;
+    }});
+    const car = { ...parked(), rx: 1 };
+    const other = { ...parked(), x: 3, rx: 3, z: 0 };
+    driver.enter(car);
+    driver.update(1/hz, {}, { cars: [other] });
+    const penetration = car.wid * .55 - car.rx;
+    assert.ok(penetration <= 1e-8, 'penetration='+penetration);
+    assert.ok(other.rx - car.rx >= 2.84 - 1e-8);
+  }
+});
+
+test('車に押された側も壁を越えず、空いている側に分離する', () => {
+  const driver = new Driver({ R: 1000, collide(x,z,r,out) {
+    out.hit = x < r;
+    out.x = Math.max(x,r);
+    out.z = z;
+  }});
+  const car = { ...parked(), rx: 3 };
+  const other = { ...parked(), x: 1, rx: 1, z: 0 };
+  driver.enter(car);
+  driver.update(1/60, {}, { cars: [other] });
+  assert.ok(other.rx >= .99 - 1e-8, 'penetration=' + (.99 - other.rx));
+  assert.ok(car.rx - other.rx >= 2.84 - 1e-8);
+});

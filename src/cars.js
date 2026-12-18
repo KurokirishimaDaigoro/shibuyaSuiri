@@ -269,6 +269,22 @@ export class Driver {
   constructor(world) { this.W = world; this.steer = 0; this.vx = 0; this.vz = 0; this.col = {}; }
   enter(car) { this.car = car; car.parked = false; car.ai = false; car.mission = false; this.v = car.v * .5; this.vx = this.vz = 0; this.steer = 0; car.x = car.rx; car.z = car.rz; car.h = car.rh; this.slip = 0; }
   exit() { const c = this.car; c.v = 0; c.brake = 0; this.car = null; c.parked = true; return c; }
+  resolveWalls(x, z, car, fx, fz) {
+    const out = this.col;
+    let hit = false;
+    for (let i = 1; i >= -1; i -= 2) {
+      const off = i * car.len * .3;
+      const px = x + fx * off, pz = z + fz * off;
+      this.W.collide(px, pz, car.wid * .55, out);
+      if (out.hit) {
+        x += out.x - px;
+        z += out.z - pz;
+        hit = true;
+      }
+    }
+    out.x = x; out.z = z; out.hit = hit;
+    return out;
+  }
   update(dt, inp, traffic, onHit) {
     const c = this.car; if (!c || !(dt > 0)) return;
     const big = c.type === 'bus' || c.type === 'truck';
@@ -300,16 +316,32 @@ export class Driver {
     }
     const fx = Math.sin(c.h), fz = Math.cos(c.h);
     // 建物との衝突（前後2円）
-    let hit = 0;
-    for (const off of [c.len * .3, -c.len * .3]) {
-      const px = nx + fx * off, pz = nz + fz * off; this.W.collide(px, pz, c.wid * .55, this.col);
-      if (this.col.hit) { nx += this.col.x - px; nz += this.col.z - pz; hit = Math.max(hit, Math.abs(this.v)); }
-    }
+    const wall = this.resolveWalls(nx, nz, c, fx, fz);
+    nx = wall.x; nz = wall.z;
+    let hit = wall.hit ? Math.abs(this.v) : 0;
     // 他の車
     for (const o of traffic.cars) {
       if (o === c || o.hidden) continue; const dx = o.rx - nx, dz = o.rz - nz; const d2 = dx * dx + dz * dz; if (d2 > 49) continue;
       const d = Math.sqrt(d2); const minD = (c.len + o.len) * .28 + .6;
-      if (d < minD) { const px = d ? dx / d : fz, pz = d ? dz / d : -fx; const push = minD - d; nx -= px * push * .6; nz -= pz * push * .6; o.x += px * push * .4; o.z += pz * push * .4; o.rx = o.x; o.rz = o.z; if (o.ai) { o.v = 0; o.s = Math.max(0, o.s); } hit = Math.max(hit, Math.abs(this.v) * .7); }
+      if (d < minD) {
+        const px = d ? dx / d : fz, pz = d ? dz / d : -fx;
+        const push = minD - d;
+        // 壁で押し戻された分だけ、相手側に分離距離を移す。
+        const pos = this.resolveWalls(nx - px * push * .6, nz - pz * push * .6, c, fx, fz);
+        const moved = (nx - pos.x) * px + (nz - pos.z) * pz;
+        nx = pos.x; nz = pos.z;
+        const rest = Math.min(push, Math.max(0, push - moved));
+        const other = this.resolveWalls(o.x + px * rest, o.z + pz * rest, o, Math.sin(o.rh), Math.cos(o.rh));
+        const blocked = rest - ((other.x - o.x) * px + (other.z - o.z) * pz);
+        o.rx = o.x = other.x; o.rz = o.z = other.z;
+        if (other.hit && blocked > 1e-8) {
+          const extra = Math.min(rest, blocked);
+          const retry = this.resolveWalls(nx - px * extra, nz - pz * extra, c, fx, fz);
+          nx = retry.x; nz = retry.z;
+        }
+        if (o.ai) { o.v = 0; o.s = Math.max(0, o.s); }
+        hit = Math.max(hit, Math.abs(this.v) * .7);
+      }
     }
     const R = this.W.R - 25; nx = Math.max(-R, Math.min(R, nx)); nz = Math.max(-R, Math.min(R, nz));
     if (hit > 2) { this.v *= -.25; this.vx *= .2; this.vz *= .2; onHit && onHit(hit); }
