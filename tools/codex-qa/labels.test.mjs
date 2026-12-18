@@ -10,7 +10,7 @@ test('repair pillars share resources and retain their height and colors', () => 
   assert.equal(tool.geometry, bag.geometry);
   assert.equal(tool.material, other.material);
   assert.deepEqual(tool.material.uniforms.c.value.toArray(), [1.7,.7,.1]);
-  assert.deepEqual(bag.material.uniforms.c.value.toArray(), [.75,1.4,.15]);
+  assert.deepEqual(bag.material.uniforms.c.value.toArray(), [.56,1.04,.11]);
   tool.geometry.computeBoundingBox();
   assert.equal(tool.geometry.boundingBox.min.y, 0);
   assert.equal(tool.geometry.boundingBox.max.y, 9);
