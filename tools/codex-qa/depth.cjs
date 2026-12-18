@@ -9,6 +9,13 @@ const assert = require('node:assert/strict');
     page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(()=>{
       const proto=WebGL2RenderingContext.prototype;
+      const upload=proto.bufferSubData;
+      window.uploads=new Map();
+      proto.bufferSubData=function(target,dst,data,start,count){
+        const bytes=(count || (data.length-(start||0)))*data.BYTES_PER_ELEMENT;
+        window.uploads.set(data,(window.uploads.get(data)||0)+bytes);
+        return upload.apply(this,arguments);
+      };
       const draw=proto.drawArraysInstanced;
       window.batches=[];
       proto.drawArraysInstanced=function(mode,first,size,count){
@@ -32,17 +39,24 @@ const assert = require('node:assert/strict');
       document.querySelector('#tFree').click();
       stepFrame();
       window.batches.length=0;
+      window.uploads.clear();
       stepFrame();
       const t=window.__G.traffic;
       const sizes=new Set(Object.values(t.meshes).map(m=>m.geometry.attributes.position.count));
       const batches=window.batches.filter(([size])=>sizes.has(size));
-      return {depth:window.depth,batches,total:t.cars.length,
+      const bytes=a=>window.uploads.get(a.array)||0;
+      const meshes=Object.values(t.meshes);
+      const matrices=meshes.reduce((n,m)=>n+bytes(m.instanceMatrix),0);
+      const states=meshes.reduce((n,m)=>n+bytes(m.geometry.attributes.aSt),0);
+      return {depth:window.depth,batches,total:t.cars.length,matrices,states,
         submitted:Object.values(t.meshes).reduce((n,m)=>n+m.count,0),
         triangles:batches.reduce((n,[size,count])=>n+size*count/3,0)};
     });
     console.log(JSON.stringify(result));
     if(process.env.SHOTS) await page.screenshot({path:process.env.SHOTS+'/drive-scene.png',timeout:120000});
     assert.deepEqual(errors,[]);
+    assert.equal(result.matrices,result.submitted*16*4);
+    assert.ok(result.states<=result.submitted*4*4);
     assert.equal(result.depth.filter(([w,h])=>w===640 && h===360).length,1);
   } finally {await browser.close();}
 })();

@@ -40,3 +40,42 @@ test('非表示中の再塗装は同じ描画枠の別車に反映されず再�
   assert.deepEqual([...colors.array.slice(0,6)],[1,0,0,0,0,1]);
   assert.equal(b.idx,1);
 });
+
+test('車両の行列・灯火は表示台数ぶんだけ更新し、未描画でも範囲を蓄積しない',()=>{
+  const t=fixture(20), [a,b]=t.cars;
+  for(const car of t.cars) car.hidden=true;
+  const tick=()=>t.update(1/60,0,{x:0,z:0},[],true);
+  for(const car of [a,b]){
+    car.z=0;
+    car.hidden=false;
+    car.brake=1;
+    tick();
+    tick();
+    const mesh=a.mesh;
+    for(const attr of [mesh.instanceMatrix,mesh.geometry.attributes.aSt]){
+      assert.deepEqual(attr.updateRanges,[{start:0,count:mesh.count*attr.itemSize}]);
+    }
+  }
+});
+
+test('灯火が変わらない車種は再送せず、昼夜・制動・点滅の変更は反映',()=>{
+  const t=fixture(20), [a]=t.cars;
+  for(const car of t.cars) car.hidden=car!==a;
+  a.z=0;
+  const tick=night=>t.update(1/60,0,{x:0,z:0},[],night);
+  const state=a.mesh.geometry.attributes.aSt;
+  tick(false);
+  const version=state.version;
+  a.z=1;
+  tick(false);
+  assert.equal(state.version,version);
+  tick(true);
+  assert.equal(state.getY(0),1);
+  a.brake=1;
+  tick(true);
+  assert.equal(state.getX(0),1);
+  a.blinkOn=-1;
+  tick(true);
+  assert.equal(state.getZ(0),-1);
+  assert.equal(state.version,version+3);
+});
