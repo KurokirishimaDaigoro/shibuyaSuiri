@@ -23,3 +23,14 @@ for (const r of [.35, 1.32, 2]) {
     assert.equal(w.collide(-r,2,r,{}).hit,false);
   });
 }
+
+test('壁の線上で中心が一致しても外側に分離する', () => {
+  for (const reverse of [false,true]) {
+    const w = fixture(0,0);
+    if (reverse) w.buildings[0].p = [0,0,0,4,4,4,4,0];
+    for (const [x,z,dx,dz] of [[0,2,-1,0],[4,2,1,0],[2,0,0,-1],[2,4,0,1]]) {
+      const p = w.collide(x,z,.35,{});
+      assert.ok(Math.abs(p.x-x-dx*.35)<1e-8 && Math.abs(p.z-z-dz*.35)<1e-8);
+    }
+  }
+});

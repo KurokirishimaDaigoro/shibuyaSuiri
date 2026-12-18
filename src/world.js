@@ -92,16 +92,27 @@ export class World {
         const b = this.buildings[id]; if (b.m > 2) continue;
         if (out.x < b.x0 - r || out.x > b.x1 + r || out.z < b.z0 - r || out.z > b.z1 + r) continue;
         const p = b.p, n = p.length / 2; const ins = this.inside(b, out.x, out.z);
-        let best = 1e9, bx = 0, bz = 0;
+        let best = 1e9, bx = 0, bz = 0, edge = -1;
         for (let i = 0, j = n - 1; i < n; j = i++) {
           const ax = p[2 * j], az = p[2 * j + 1], ex = p[2 * i] - ax, ez = p[2 * i + 1] - az;
+          if (!ex && !ez) continue;
           const t = Math.max(0, Math.min(1, ((out.x - ax) * ex + (out.z - az) * ez) / (ex * ex + ez * ez || 1)));
           const qx = ax + ex * t, qz = az + ez * t, d = Math.hypot(out.x - qx, out.z - qz);
-          if (d < best) { best = d; bx = qx; bz = qz; }
+          if (d < best) { best = d; edge = j; bx = qx; bz = qz; }
         }
-        if (ins || best < r) {
+        if (edge >= 0 && (ins || best < r)) {
           let nx = out.x - bx, nz = out.z - bz; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
-          if (ins) { nx = -nx; nz = -nz; }
+          if (best === 0) {
+            // 中心が辺上にあると差分がゼロ。頂点の回り順から外向き法線を求める。
+            let area = 0;
+            for (let i = 0, j = n - 1; i < n; j = i++) {
+              area += p[2*j] * p[2*i+1] - p[2*i] * p[2*j+1];
+            }
+            const a = edge * 2, bNext = ((edge + 1) % n) * 2;
+            const dx = p[bNext] - p[a], dz = p[bNext+1] - p[a+1];
+            const scale = (area < 0 ? -1 : 1) / Math.hypot(dx, dz);
+            nx = dz * scale; nz = -dx * scale;
+          } else if (ins) { nx = -nx; nz = -nz; }
           const push = ins ? best + r : r - best;
           out.x += nx * push; out.z += nz * push; out.hit = true; out.nx = nx; out.nz = nz;
         }
