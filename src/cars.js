@@ -76,6 +76,11 @@ export const DIMS = { sedan: [1.76, 4.7], taxi: [1.76, 4.7], kei: [1.48, 3.4], t
 const COLORS = [[.85, .85, .83], [.85, .85, .83], [.86, .86, .84], [.02, .02, .025], [.02, .02, .025], [.45, .46, .48], [.25, .26, .28], [.5, .05, .05], [.05, .12, .35], [.3, .32, .25], [.6, .55, .45]];
 const TAXI = [[.02, .03, .08], [.9, .7, .05], [.1, .35, .15], [.75, .1, .08], [.02, .02, .02]];
 
+// 前方30m・横1.7mの判定領域を、斜め向きでも周囲3×3セルに収める。
+const LOOK_AHEAD = 30;
+const LANE_MARGIN = 1.7;
+const CELL = Math.ceil(Math.hypot(LOOK_AHEAD, LANE_MARGIN));
+
 export class Traffic {
   constructor(world, scene, count = 320) {
     this.W = world; this.R = rng(55); this.o = {};
@@ -88,16 +93,16 @@ export class Traffic {
     this.weights = this.driveEdges.map(e => e.len * (wcls[e.cls] || .5)); this.wsum = this.weights.reduce((a, b) => a + b, 0);
     for (const t of this.types) {
       const n = Math.ceil(count * mix[t]) + (t === 'sedan' ? 2 : 0);
-      const g = this.geo[t].clone();
+      const g = this.geo[t];
       const im = new THREE.InstancedMesh(g, this.mat, n); im.frustumCulled = false;
       const aCol = new Float32Array(n * 3), aSt = new Float32Array(n * 4);
       g.setAttribute('aCol', new THREE.InstancedBufferAttribute(aCol, 3)); g.setAttribute('aSt', new THREE.InstancedBufferAttribute(aSt, 4));
-      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.attributes.aSt.setUsage(THREE.DynamicDrawUsage);
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.attributes.aCol.setUsage(THREE.DynamicDrawUsage); g.attributes.aSt.setUsage(THREE.DynamicDrawUsage);
       scene.add(im); this.meshes[t] = im;
       for (let i = 0; i < n; i++) {
         const c = t === 'taxi' ? TAXI[Math.floor(this.R() * TAXI.length)] : t === 'bus' ? [.85, .85, .8] : t === 'truck' ? [.8, .8, .8] : COLORS[Math.floor(this.R() * COLORS.length)];
         aCol.set(c, i * 3);
-        const car = { type: t, mesh: im, idx: i, len: DIMS[t][1], wid: DIMS[t][0], x: 0, z: 0, h: 0, rx: 0, rz: 0, rh: 0, v: 0, vmax: 0, brake: 0, blink: 0, ai: true, col: c, lane: 0 };
+        const car = { type: t, mesh: im, idx: i, len: DIMS[t][1], wid: DIMS[t][0], x: 0, z: 0, h: 0, rx: 0, rz: 0, rh: 0, v: 0, vmax: 0, brake: 0, blink: 0, ai: true, col: c, drawColor: c, drawIndex: i, lane: 0 };
         this.cars.push(car); this.spawn(car, 0, 0, 0, 700);
         car.rx = car.x; car.rz = car.z; car.rh = car.h;
       }
@@ -150,20 +155,38 @@ export class Traffic {
   }
   stopDist(car) { const n = this.endNode(car); const sid = this.W.nodeSignal[n]; if (sid < 0) return 0; const sg = this.W.signals[sid]; const arm = sg.arms.find(a => a.ei === car.e.i); return arm && arm.cw ? arm.cw.sc + 3.6 : 10; }
   buildGrid() {
+    // 前フレームの車両参照を外し、セルの配列を再利用する。
+    const pool = this.cellPool ??= [];
+    for (const bucket of this.grid.values()) {
+      bucket.length = 0;
+      pool.push(bucket);
+    }
     this.grid.clear();
-    for (const c of this.cars) { const k = (Math.floor(c.x / 12) * 4096 + Math.floor(c.z / 12)); let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(c); }
+    for (const c of this.cars) {
+      const key = Math.floor(c.x / CELL) * 4096 + Math.floor(c.z / CELL);
+      let bucket = this.grid.get(key);
+      if (!bucket) this.grid.set(key, bucket = pool.pop() || []);
+      bucket.push(c);
+    }
   }
   ahead(car, extra) { // 前方の障害物までの距離
-    let best = 40; const hx = Math.sin(car.h), hz = Math.cos(car.h); const gx = Math.floor(car.x / 12), gz = Math.floor(car.z / 12);
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-      const a = this.grid.get((gx + i) * 4096 + gz + j); if (!a) continue;
+    let best = 40;
+    const hx = Math.sin(car.h), hz = Math.cos(car.h);
+    // 前方の判定矩形を囲むセルのみを走査する。
+    const endX = car.x + hx * LOOK_AHEAD, endZ = car.z + hz * LOOK_AHEAD;
+    const minX = Math.floor((Math.min(car.x,endX) - LANE_MARGIN) / CELL);
+    const maxX = Math.floor((Math.max(car.x,endX) + LANE_MARGIN) / CELL);
+    const minZ = Math.floor((Math.min(car.z,endZ) - LANE_MARGIN) / CELL);
+    const maxZ = Math.floor((Math.max(car.z,endZ) + LANE_MARGIN) / CELL);
+    for (let i = minX; i <= maxX; i++) for (let j = minZ; j <= maxZ; j++) {
+      const a = this.grid.get(i * 4096 + j); if (!a) continue;
       for (const o of a) {
-        if (o === car || o.hidden) continue; const dx = o.x - car.x, dz = o.z - car.z; const f = dx * hx + dz * hz; if (f <= 0 || f > 30) continue;
-        const lat = Math.abs(-dx * hz + dz * hx); if (lat > 1.7) continue;
+        if (o === car || o.hidden) continue; const dx = o.x - car.x, dz = o.z - car.z; const f = dx * hx + dz * hz; if (f <= 0 || f > LOOK_AHEAD) continue;
+        const lat = Math.abs(-dx * hz + dz * hx); if (lat > LANE_MARGIN) continue;
         const d = f - (car.len + o.len) / 2; if (d < best) best = d;
       }
     }
-    for (const p of extra) { const dx = p.x - car.x, dz = p.z - car.z; const f = dx * hx + dz * hz; if (f <= 0 || f > 30) continue; const lat = Math.abs(-dx * hz + dz * hx); if (lat > (p.r || 1.6)) continue; best = Math.min(best, f - car.len / 2 - (p.len || 1) / 2); }
+    for (const p of extra) { const dx = p.x - car.x, dz = p.z - car.z; const f = dx * hx + dz * hz; if (f <= 0 || f > LOOK_AHEAD) continue; const lat = Math.abs(-dx * hz + dz * hx); if (lat > (p.r || 1.6)) continue; best = Math.min(best, f - car.len / 2 - (p.len || 1) / 2); }
     return best;
   }
   update(dt, t, focus, extra, night) {
@@ -201,19 +224,43 @@ export class Traffic {
     }
     // 表示用の平滑化と行列
     if (!this.ob) { this.ob = new THREE.Object3D(); this.ob.rotation.order = 'YXZ'; } const ob = this.ob;
-    for (const t2 of this.types) this.meshes[t2].userData.dirty = false;
+    // idx は交通AIの固定番号。描画側だけを車種ごとに前詰めする。
+    for (const type of this.types) this.meshes[type].count = 0;
     for (const car of this.cars) {
       const k = car.ai ? Math.min(1, dt * 7) : 1;
       car.rx += (car.x - car.rx) * k; car.rz += (car.z - car.rz) * k;
       let dh = car.h - car.rh; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); car.rh += dh * (car.ai ? Math.min(1, dt * 5) : 1);
-      const vis = Math.hypot(car.rx - focus.x, car.rz - focus.z) < 300 ? 1 : 0;
+      const dx = car.rx - focus.x, dz = car.rz - focus.z;
+      if (car.hidden || dx*dx + dz*dz >= 300*300) {
+        car.drawIndex = -1;
+        continue;
+      }
+      const mesh = car.mesh, slot = mesh.count++;
+      const {aCol, aSt} = mesh.geometry.attributes;
+      if (car.drawIndex !== slot) {
+        car.drawIndex = slot;
+        const color = car.drawColor ?? car.col;
+        aCol.setXYZ(slot, color[0], color[1], color[2]);
+        aCol.needsUpdate = true;
+      }
       ob.position.set(car.rx, car.bump || 0, car.rz); ob.rotation.set(car.pitch || 0, car.rh, car.roll || 0); ob.updateMatrix();
-      car.mesh.setMatrixAt(car.idx, ob.matrix);
-      const st = car.mesh.geometry.attributes.aSt; st.setXYZW(car.idx, car.brake, night ? 1 : .15, car.blinkOn || 0, car.hidden ? 0 : vis);
+      mesh.setMatrixAt(slot, ob.matrix);
+      aSt.setXYZW(slot, car.brake, night ? 1 : .15, car.blinkOn || 0, 1);
     }
-    for (const t2 of this.types) { const m = this.meshes[t2]; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.aSt.needsUpdate = true; }
+    for (const type of this.types) {
+      const m = this.meshes[type];
+      if (!m.count) continue;
+      m.instanceMatrix.needsUpdate = true;
+      m.geometry.attributes.aSt.needsUpdate = true;
+    }
   }
-  setColor(car, c) { const a = car.mesh.geometry.attributes.aCol; a.setXYZ(car.idx, c[0], c[1], c[2]); a.needsUpdate = true; }
+  setColor(car, c) {
+    car.drawColor = c;
+    if (car.drawIndex < 0) return;
+    const a = car.mesh.geometry.attributes.aCol;
+    a.setXYZ(car.drawIndex, c[0], c[1], c[2]);
+    a.needsUpdate = true;
+  }
   nearest(x, z, maxD) { let best = null, bd = maxD; for (const c of this.cars) { if (c.hidden) continue; const d = Math.hypot(c.rx - x, c.rz - z); if (d < bd) { bd = d; best = c; } } return best; }
 }
 
@@ -262,7 +309,7 @@ export class Driver {
     for (const o of traffic.cars) {
       if (o === c || o.hidden) continue; const dx = o.rx - nx, dz = o.rz - nz; const d2 = dx * dx + dz * dz; if (d2 > 49) continue;
       const d = Math.sqrt(d2); const minD = (c.len + o.len) * .28 + .6;
-      if (d < minD) { const px = dx / (d || 1), pz = dz / (d || 1); const push = minD - d; nx -= px * push * .6; nz -= pz * push * .6; o.x += px * push * .4; o.z += pz * push * .4; o.rx = o.x; o.rz = o.z; if (o.ai) { o.v = 0; o.s = Math.max(0, o.s); } hit = Math.max(hit, Math.abs(this.v) * .7); }
+      if (d < minD) { const px = d ? dx / d : fz, pz = d ? dz / d : -fx; const push = minD - d; nx -= px * push * .6; nz -= pz * push * .6; o.x += px * push * .4; o.z += pz * push * .4; o.rx = o.x; o.rz = o.z; if (o.ai) { o.v = 0; o.s = Math.max(0, o.s); } hit = Math.max(hit, Math.abs(this.v) * .7); }
     }
     const R = this.W.R - 25; nx = Math.max(-R, Math.min(R, nx)); nz = Math.max(-R, Math.min(R, nz));
     if (hit > 2) { this.v *= -.25; this.vx *= .2; this.vz *= .2; onHit && onHit(hit); }

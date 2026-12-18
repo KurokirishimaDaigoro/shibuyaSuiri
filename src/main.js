@@ -121,6 +121,9 @@ async function main() {
         gl_FragColor=vec4(c,1.); }`,
   });
   composer.addPass(grade);
+  // Scene と Bloom は readBuffer を使用。Output と grade で2回交換するため、
+  // 初期 writeBuffer は常に全画面の色変換専用で、深度を参照しない。
+  composer.writeBuffer.depthBuffer = false;
 
   // 入力
   let drag = null; let aimK = 0; let yaw = Math.PI * 0 + 0.0, pitch = .28, dist = 4.6, lastDrag = -9, fp = false, showMap = false, help = true;
