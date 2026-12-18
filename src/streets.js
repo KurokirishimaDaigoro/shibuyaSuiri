@@ -24,14 +24,17 @@ export function buildStreets(world, scene, lights, mirror) {
   const trimAt = (n) => (deg[n] >= 3 || W.nodeSignal[n] >= 0) ? nodeW[n] / 2 + (W.nodeSignal[n] >= 0 ? 7 : 2.5) : 0;
 
   // ---- 路面標示 ----
-  const pos = [], col = [];
+  const pos = [], col = [], indices = [];
   const quad = (cx, cz, dx, dz, len, wid, c) => {
     const [lx, lz] = left(dx, dz); const hx = dx * len / 2, hz = dz * len / 2, wx = lx * wid / 2, wz = lz * wid / 2; const y = .012;
     const A = [cx - hx - wx, y, cz - hz - wz], B = [cx + hx - wx, y, cz + hz - wz], C = [cx + hx + wx, y, cz + hz + wz], D = [cx - hx + wx, y, cz - hz + wz];
     // 上向き
     const up = ((B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2])) > 0;
-    if (up) pos.push(...A, ...B, ...C, ...A, ...C, ...D); else pos.push(...A, ...C, ...B, ...A, ...D, ...C);
-    for (let i = 0; i < 6; i++) col.push(...c);
+    const v = pos.length / 3;
+    pos.push(...A, ...B, ...C, ...D);
+    if (up) indices.push(v, v+1, v+2, v, v+2, v+3);
+    else indices.push(v, v+2, v+1, v, v+3, v+2);
+    for (let i = 0; i < 4; i++) col.push(...c);
   };
   const WHITE = [.85, .85, .82], YEL = [.9, .62, .12];
   const o = {}, o2 = {};
@@ -96,6 +99,7 @@ export function buildStreets(world, scene, lights, mirror) {
   }
   {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(indices);
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, groundMaterial(maskTex, mirror.rt.texture, mirror.texMat, true)); m.layers.set(1); scene.add(m);
   }
