@@ -169,7 +169,7 @@ async function main() {
   if (TOUCH) {
     const zone = $('#szone'), base = $('#stick'), knob = $('#knob'); const RAD = 56;
     const home = () => { base.style.left = (Math.max(innerWidth <= 355 ? 74 : 90, innerWidth * .13)) + 'px'; base.style.top = (innerHeight - Math.max(100, innerHeight * .24)) + 'px'; };
-    home(); addEventListener('resize', home);
+    home();
     const move = (e) => { let dx = e.clientX - stick.cx, dy = e.clientY - stick.cy; const l = Math.hypot(dx, dy); if (l > RAD) { dx *= RAD / l; dy *= RAD / l; } knob.style.transform = `translate(${dx}px,${dy}px)`; stick.x = dx / RAD; stick.y = -dy / RAD; knob.classList.toggle('run', Math.hypot(stick.x, stick.y) > .92 && !driver.car); };
     zone.addEventListener('pointerdown', (e) => { if (stick.id !== null) return; e.preventDefault(); stick.id = e.pointerId; try { zone.setPointerCapture(e.pointerId); } catch (_) { } stick.cx = e.clientX; stick.cy = e.clientY; base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; base.classList.add('on'); move(e); sound.start(); });
     zone.addEventListener('pointermove', (e) => { if (e.pointerId === stick.id) move(e); });
@@ -177,6 +177,14 @@ async function main() {
     zone.addEventListener('pointerup', up); zone.addEventListener('pointercancel', up);
     zone.addEventListener('lostpointercapture', up);
     releases.push(() => { if (stick.id !== null) up({ pointerId: stick.id }); });
+    let landscape = innerWidth > innerHeight;
+    addEventListener('resize', () => {
+      const next = innerWidth > innerHeight;
+      // 回転時に pointercancel が届かなくても、旧座標での移動を残さない。
+      if (landscape !== next && stick.id !== null) up({ pointerId: stick.id });
+      else if (stick.id === null) home();
+      landscape = next;
+    });
     const btn = (id, down, upF) => {
       const button = $(id);
       let owner = null;

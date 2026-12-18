@@ -42,6 +42,15 @@ const assert=require('node:assert/strict');
       observer.disconnect();
       return {initial,writes};
     });
+    // Reproduce browsers where rotation delivers no pointercancel.
+    const held=await page.evaluate(()=>{
+      const zone=document.querySelector('#szone');
+      for(const [type,y] of [['pointerdown',510],['pointermove',454]]){
+        zone.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:42,clientX:90,clientY:y}));
+      }
+      return window.__G.stick.y;
+    });
+    assert.equal(held,1);
     await page.setViewportSize({width:740,height:360});
     const rotated=await page.evaluate(()=>{
       const c=document.querySelector('#app canvas');
@@ -53,7 +62,12 @@ const assert=require('node:assert/strict');
       observer.disconnect();
       return {size:[c.width,c.height,window.__G.camera.aspect],writes};
     });
-    console.log({result,rotated});
+    const stick=await page.evaluate(()=>{
+      const {x,y,id}=window.__G.stick;
+      return {x,y,id};
+    });
+    console.log({result,rotated,stick});
+    assert.deepEqual(stick,{x:0,y:0,id:null});
     assert.deepEqual(rotated,{size:[740,360,740/360],writes:2});
     assert.deepEqual(errors,[]);
     assert.deepEqual(result.initial,[360,640,360/640]);
