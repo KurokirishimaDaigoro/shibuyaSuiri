@@ -546,7 +546,7 @@ export class Game {
       const a = this.R() * 6.28; p.x = v.x + Math.cos(a) * 1.1; p.z = v.z + Math.sin(a) * 1.1; p.taken = false; p.mesh.visible = true; p.mesh.position.set(p.x, 0, p.z); }
     v.hasTool = false; v.hasCase = false;
   }
-  placePickup(p) { const [x, z] = this.openPoint ? this.openPoint(0, 0, T.pickups.radius) : this.nav.randomPoint(this.R, 0, 0, T.pickups.radius); p.x = x; p.z = z; p.taken = false; p.drop = false; p.ammo = null; p.mesh.visible = true; p.mesh.position.set(x, 0, z); }
+  placePickup(p) { let x, z; for (let t = 0; t < 8; t++) { [x, z] = this.openPoint ? this.openPoint(0, 0, T.pickups.radius) : this.nav.randomPoint(this.R, 0, 0, T.pickups.radius); if (!this.all.some(h => !h.dead && Math.hypot(h.x - x, h.z - z) < 8)) break; } /* 人の足もとには置かない（開始直後に光の柱の中に立たないように） */ p.x = x; p.z = z; p.taken = false; p.drop = false; p.ammo = null; p.mesh.visible = true; p.mesh.position.set(x, 0, z); }
   // 倒れたキャラは持っていた武器を落とす（拾われていない出現枠を借りる）
   dropWeapons(v) {
     const put = (kind, ammo) => { const p = this.pickups.find(p => p.kind === kind && p.taken) || this.pickups.find(p => p.kind === kind && !p.drop && Math.hypot(p.x - this.player.x, p.z - this.player.z) > 120); if (!p) return; const a = this.R() * 6.28; p.x = v.x + Math.cos(a) * .9; p.z = v.z + Math.sin(a) * .9; p.taken = false; p.drop = true; p.ammo = ammo; p.mesh.visible = true; p.mesh.position.set(p.x, 0, p.z); };

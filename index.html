@@ -241,6 +241,7 @@ body.crime #rw,body.crime #mission{display:none!important}
 .chars button.on{border-color:var(--pink);background:rgba(255,45,138,.15);box-shadow:0 0 12px rgba(255,45,138,.3)}
 #cdesc{font-size:12px;color:#cfc6dd;min-height:2.4em;margin-bottom:12px}
 .go{display:flex;gap:8px}.go button{flex:1;padding:14px;border-radius:10px;border:0;font:400 20px "Dela Gothic One";cursor:pointer}
+body.title #labels,body.title #area{display:none}body.crime #help .b-rain,body:not(.crime) #help .b-kuro{display:none}#tFree small{display:block;font-size:11px;font-weight:400;opacity:.75;white-space:nowrap;margin-top:2px}
 #tStart{background:var(--pink);color:#fff;box-shadow:0 0 24px rgba(255,45,138,.5)}#tFree{flex:.55!important;background:rgba(255,255,255,.1);color:#ddd;font-size:14px!important;font-family:"M PLUS 1p"!important;font-weight:700!important}
 /* 会議 */
 #meet{position:fixed;inset:0;z-index:28;display:grid;place-items:center;background:rgba(20,0,6,.72);backdrop-filter:blur(5px)}
@@ -376,7 +377,7 @@ body.touch.crime #gobj .row.small .red{color:#ffb686!important;font-weight:700}
 <div id="app"></div>
 <div class="hud" id="labels"></div>
 <div class="hud" id="flash"></div>
-<div class="hud" id="help"><h2>SHIBUYA <span>RAIN</span></h2>
+<div class="hud" id="help"><h2>SHIBUYA <span class="b-rain">RAIN</span><span class="b-kuro">KURO</span></h2>
   <ul>
     <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>移動 ／ 運転</span></li>
     <li><span><kbd>Shift</kbd> <kbd>C</kbd></span><span>走る ／ しゃがむ</span></li>
@@ -426,7 +427,7 @@ body.touch.crime #gobj .row.small .red{color:#ffb686!important;font-weight:700}
   <div class="panel"><h3>陣営</h3><div class="seg" id="tSide"><button data-v="shiro">シロ</button><button data-v="kuro">クロ</button><button data-v="random" class="on">ランダム</button></div>
     <h3>試合時間</h3><div class="seg" id="tLen"><button data-v="short" class="on">短め<small>7分半・封鎖が速い</small></button><button data-v="long">長め<small>10分・封鎖がゆっくり</small></button></div>
     <h3>キャラクター</h3><div class="chars" id="tChars"></div><div id="cdesc"></div>
-    <div class="go"><button id="tStart">はじめる</button><button id="tFree">フリーロード<br><small>（追跡ミッション）</small></button></div></div>
+    <div class="go"><button id="tStart">はじめる</button><button id="tFree">フリーロード<small>追跡ミッション</small></button></div></div>
 </div></div>
 <div id="touch">
   <div id="szone"></div><div id="stick"><div id="knob"></div></div>
