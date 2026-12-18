@@ -252,7 +252,7 @@ export class Game {
     }
   }
   nearWalk(x, z) { const W = this.world; for (let r = 0; r < 30; r += 1.5) for (let a = 0; a < 6.28; a += .5) { const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (!W.buildingAt(px, pz) && W.road(px, pz) < .3 && W.paved(px, pz) > .2) return [px, pz]; } return [x, z]; }
-  zone(x, z) { return this.hud.areaAt(x, z) || '渋谷'; }
+  zone(x, z) { const a = this.hud.areaAt(x, z); return a || DISTRICTS[this.districtAt(x, z)].n; } /* 通りの名前が無い場所は地区の名前（「渋谷」だけだと推理の手がかりにならない） */
 
   // ---- 試合の開始 ----
   start(sel) {
@@ -359,7 +359,7 @@ export class Game {
   }
   heard(x, z, what) {
     const P = this.player; const d = Math.hypot(P.x - x, P.z - z); if (d < 30) return;
-    if (d < (P.skill === 'ears' ? 600 : 160)) { this.feed(`${what}：${this.zone(x, z)}の方角`, 'warn'); if (P.skill === 'ears') this.ping = { x, z, t: 6 }; }
+    if (d < (P.skill === 'ears' ? 600 : 160)) { const dir = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((Math.atan2(x - P.x, -(z - P.z)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8]; this.feed(`${what}：${dir}、${this.zone(x, z)}の方（${Math.round(d / 10) * 10}m）`, 'warn'); if (P.skill === 'ears') this.ping = { x, z, t: 6 }; }
   }
   died(v, killer, weapon) {
     if (v.deadMark) return; v.deadMark = true; v.part = 0; if (!v.isPlayer && v.inCar) this.aiExitCar(v); if (!v.isPlayer) this.dropWeapons(v); this.dropAids(v); v.killer = killer; v.killWeapon = weapon; v.deadAt = this.elapsed;
@@ -969,9 +969,9 @@ export class Game {
       const h = o.h; if (o.done || said.has(h)) continue; /* 見かけた証言をした人・仲間をかばった人は重ねて言わない */
       if (h === killer && h.role === 'kuro') {
         /* 嘘のアリバイ：現場から遠い、誰かが実際にいた場所を言う */
-        const far = k.snap.filter(s => Math.hypot(s.x - k.x, s.z - k.z) > 200 && s.zone !== k.zone && s.zone !== '渋谷');
-        const fake = far.length ? far[Math.floor(this.R() * far.length)].zone : '駅の方';
-        said.set(h, fake); lines.push([h, `そのころは${fake}にいた。ずっと一人で`]);
+        const far = k.snap.filter(s => Math.hypot(s.x - k.x, s.z - k.z) > 200 && s.zone !== k.zone);
+        const fake = far.length ? far[Math.floor(this.R() * far.length)].zone : DISTRICTS[(this.districtAt(k.x, k.z) + 4) % DISTRICTS.length].n;
+        said.set(h, fake); lines.push([h, `そのころは${fake}にいた${this.R() < .4 ? '。一人だった' : ''}`]); /* 正直な人と同じ言い回し（言い方で嘘がばれないように） */
         const mate = alive.find(m => m !== h && m.role === 'kuro' && !m.isPlayer);
         if (mate && this.R() < .5) { lines.push([mate, `${h.s}とは${fake}で一緒だったよ`]); said.set(mate, fake); add(h, -0.6); if (sighted) add(mate, 1.2); }
         if (sighted) add(h, 1.2); /* 見かけた証言と食い違う */
@@ -979,7 +979,7 @@ export class Game {
       }
       const buddy = k.snap.find(s => s.h !== h && s.h !== body.v && Math.hypot(s.x - o.s.x, s.z - o.s.z) < 15);
       said.set(h, o.s.zone);
-      lines.push([h, `そのころは${o.s.zone}にいた${buddy ? `。${buddy.h.s}と一緒` : ''}`]);
+      lines.push([h, `そのころは${o.s.zone}にいた${buddy ? `。${buddy.h.s}と一緒` : this.R() < .4 ? '。一人だった' : ''}`]);
       if (buddy && buddy.h.role === 'shiro' && h.role === 'shiro') { add(h, -0.4); add(buddy.h, -0.4); }
       else if (!buddy && o.d < 40) add(h, 0.4); /* 現場のすぐ近くに一人でいた */
     }
