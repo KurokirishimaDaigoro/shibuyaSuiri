@@ -37,3 +37,11 @@ test('rain sorting preserves whole drops, stable ties and indices above 65535', 
     }
   }
 });
+
+test('雨粒は四隅を共有し、元の2三角形の頂点順を保つ', () => {
+  const g = new Env(new Scene(), 1).rainMesh.geometry;
+  assert.equal(g.attributes.position.count, 4);
+  assert.deepEqual([...g.toNonIndexed().attributes.position.array], [
+    -1,0,0, 1,0,0, 1,1,0, -1,0,0, 1,1,0, -1,1,0
+  ]);
+});
