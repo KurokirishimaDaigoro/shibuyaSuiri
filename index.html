@@ -77,7 +77,7 @@ kbd,#prompt b{font:700 12px/1 "M PLUS 1p",sans-serif;display:inline-block;paddin
 #banner{left:0;right:0;top:34%;text-align:center;opacity:0}
 #banner .bh{font:400 clamp(48px,9vw,110px)/1 "Dela Gothic One",sans-serif;color:#fff}
 #banner .bs{font-size:clamp(15px,1.8vw,20px);margin-top:12px;color:#fff;font-weight:700;text-shadow:0 1px 3px #000}
-#banner.show{animation:ban 4s ease forwards}
+#banner.show{animation:ban 4s ease forwards}body:has(#banner.show) #area{visibility:hidden}
 #banner.start .bh{font-size:clamp(34px,5vw,60px);color:var(--yel);text-shadow:0 0 20px rgba(255,212,0,.6)}
 #banner.start.show{animation-duration:2.6s}
 #banner.win .bh{color:#fff;text-shadow:0 0 24px var(--yel),0 0 60px #ff8a1f,0 4px 0 #b36b00;animation:pop .7s cubic-bezier(.2,1.6,.4,1)}
