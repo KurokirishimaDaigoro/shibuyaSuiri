@@ -11,6 +11,25 @@ export class SceneBloom extends UnrealBloomPass {
     }
   }
 
+  render(renderer, writeBuffer, readBuffer, deltaTime, maskActive) {
+    // The first horizontal blur finishes reading the bright image before
+    // the vertical blur writes to this same-sized target. Leave the unused
+    // target unbound (no GPU storage) and preserve ownership for disposal.
+    const original = this.renderTargetBright;
+    this.renderTargetBright = this.renderTargetsVertical[0];
+    try {
+      super.render(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+    } finally {
+      this.renderTargetBright = original;
+    }
+  }
+
+  dispose() {
+    // Three r170 omits the luminosity filter from UnrealBloomPass.dispose().
+    this.materialHighPassFilter.dispose();
+    super.dispose();
+  }
+
   setSize(width, height) {
     super.setSize(Math.max(1, width * this.scale), Math.max(1, height * this.scale));
   }
