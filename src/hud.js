@@ -37,6 +37,23 @@ export class HUD {
       const el = document.createElement('div'); el.className = 'lbl' + (zn && zn.big ? ' big' : ''); el.textContent = n; box.appendChild(el);
       this.labels.push({ n, x, y, z, el });
     }
+    // 移動する地名は毎フレーム計測せず、レイアウト変更時だけ寸法を保存。
+    const panel = $('#gobj');
+    if (panel && document.body.classList.contains('touch')) {
+      const measure = () => {
+        this.panelRect = panel.getBoundingClientRect();
+        for (const L of this.labels) {
+          L.width = L.el.offsetWidth;
+          L.height = L.el.offsetHeight;
+        }
+      };
+      const sizes = new ResizeObserver(measure);
+      sizes.observe(panel);
+      for (const L of this.labels) sizes.observe(L.el);
+      // 乗降と画面回転では同じ幅のパネルが左右に移動することもある。
+      new MutationObserver(measure).observe($('#touch'), { attributes: true, attributeFilter: ['class'] });
+      window.addEventListener('resize', measure);
+    }
     this.v = new THREE.Vector3(); this.t = 0;
   }
   buildMapImage() {
@@ -90,7 +107,17 @@ export class HUD {
       v.set(L.x, L.y, L.z).project(cam);
       if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) { L.el.style.opacity = 0; continue; }
       const sx = (v.x * .5 + .5) * innerWidth, sy = (-v.y * .5 + .5) * innerHeight;
-      L.el.style.transform = `translate(-50%,-100%) translate(${sx}px,${sy}px) scale(${Math.max(.55, Math.min(1.25, 90 / d))})`;
+      const scale = Math.max(.55, Math.min(1.25, 90 / d));
+      const panel = this.panelRect;
+      if (panel?.width && document.body.classList.contains('crime')) {
+        const cy = sy - L.height / 2;
+        const w = L.width * scale / 2, h = L.height * scale / 2;
+        if (sx + w > panel.left && sx - w < panel.right && cy + h > panel.top && cy - h < panel.bottom) {
+          L.el.style.opacity = 0;
+          continue;
+        }
+      }
+      L.el.style.transform = `translate(-50%,-100%) translate(${sx}px,${sy}px) scale(${scale})`;
       // タッチ画面では上部のHUD帯（ミニマップ・ボタン）にかかるラベルを消す
       const top = document.body.classList.contains('touch') ? 150 : 0;
       L.el.style.opacity = Math.min(1, (260 - d) / 60) * Math.min(1, (d - 8) / 10) * Math.max(0, Math.min(1, (sy - top) / 40));
