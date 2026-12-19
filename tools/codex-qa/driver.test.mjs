@@ -120,3 +120,19 @@ test('両壁の間で分離しきれない場合も壁を優先し、補正回�
     assert.equal(driver.v, 0);
   }
 });
+
+for (const axis of ['x', 'z']) for (const sign of [-1, 1]) {
+  test(`走行範囲の端 ${axis} ${sign} で押し戻しが失われず1回で分離する`, () => {
+    const driver = new Driver(world);
+    const edge = (world.R - 25) * sign;
+    const car = { ...parked(), ['r' + axis]: edge };
+    const other = { ...parked(), x: 0, z: 0 };
+    other[axis] = other['r' + axis] = edge - sign * 2;
+    driver.enter(car);
+    driver.update(1/60, {}, { cars: [other] });
+    assert.equal(car[axis], edge);
+    const gap = Math.abs(car[axis] - other[axis]);
+    assert.ok(Math.abs(gap - 2.84) < 1e-8, 'gap=' + gap);
+    assert.equal(other['r' + axis], other[axis]);
+  });
+}
