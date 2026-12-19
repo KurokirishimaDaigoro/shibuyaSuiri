@@ -1,3 +1,4 @@
+import { uploadSlots, clearUploadedSlots } from './instanceUpload.js';
 import { pillarShift } from './trafficSafety.js';
 import { T } from './tuning.js';
 // 車：立体モデル（押し出しボディ＋ガラスの客室＋タイヤ＋灯火）、交通AI、プレイヤーの運転
@@ -103,16 +104,7 @@ function uploadVisible(attribute, count) {
 // 再塗装と描画枠の移動が同じ描画前に起きても、未送信の色を一つの範囲にまとめる。
 function writeColor(attribute, slot, color) {
   attribute.setXYZ(slot, color[0], color[1], color[2]);
-  const start = slot * attribute.itemSize;
-  const pending = attribute.updateRanges[0];
-  if (pending) {
-    const end = Math.max(pending.start + pending.count, start + attribute.itemSize);
-    pending.start = Math.min(pending.start, start);
-    pending.count = end - pending.start;
-  } else {
-    attribute.addUpdateRange(start, attribute.itemSize);
-  }
-  attribute.needsUpdate = true;
+  uploadSlots(attribute, slot, slot);
 }
 
 export class Traffic {
@@ -131,6 +123,8 @@ export class Traffic {
       const im = new THREE.InstancedMesh(g, this.mat, n); im.frustumCulled = false;
       const aCol = new Float32Array(n * 3), aSt = new Float32Array(n * 4);
       g.setAttribute('aCol', new THREE.InstancedBufferAttribute(aCol, 3)); g.setAttribute('aSt', new THREE.InstancedBufferAttribute(aSt, 4));
+      g.attributes.aCol.onUpload(clearUploadedSlots);
+      g.attributes.aSt.onUpload(clearUploadedSlots);
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.attributes.aCol.setUsage(THREE.DynamicDrawUsage); g.attributes.aSt.setUsage(THREE.DynamicDrawUsage);
       scene.add(im); this.meshes[t] = im;
       for (let i = 0; i < n; i++) {
@@ -285,16 +279,17 @@ export class Traffic {
       if (moved || aSt.getW(slot) !== 1 || aSt.getX(slot) !== car.brake ||
           aSt.getY(slot) !== light || aSt.getZ(slot) !== blink) {
         aSt.setXYZW(slot, car.brake, light, blink, 1);
-        mesh.lightsChanged = true;
+        if (mesh.firstLight == null) mesh.firstLight = slot;
+        mesh.lastLight = slot;
       }
     }
     for (const type of this.types) {
       const m = this.meshes[type];
       if (!m.count) continue;
       uploadVisible(m.instanceMatrix, m.count);
-      if (m.lightsChanged) {
-        uploadVisible(m.geometry.attributes.aSt, m.count);
-        m.lightsChanged = false;
+      if (m.firstLight != null) {
+        uploadSlots(m.geometry.attributes.aSt, m.firstLight, m.lastLight);
+        m.firstLight = null;
       }
     }
   }

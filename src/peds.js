@@ -1,3 +1,4 @@
+import { uploadSlots, clearUploadedSlots } from './instanceUpload.js';
 // 歩行者：インスタンス描画、歩道を歩く群衆＋スクランブル交差点を渡る人々
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -45,6 +46,8 @@ export class Crowd {
     const g = pedGeometry(); this.aP = new Float32Array(N * 4); const c1 = new Float32Array(N * 3), c2 = new Float32Array(N * 3);
     g.setAttribute('aP', new THREE.InstancedBufferAttribute(this.aP, 4).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aC1', new THREE.InstancedBufferAttribute(c1, 3)); g.setAttribute('aC2', new THREE.InstancedBufferAttribute(c2, 3));
+    g.attributes.aC1.onUpload(clearUploadedSlots);
+    g.attributes.aC2.onUpload(clearUploadedSlots);
     this.mesh = new THREE.InstancedMesh(g, pedMaterial(), N); this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(this.mesh);
     this.peds = [];
@@ -100,7 +103,9 @@ export class Crowd {
       this.owners[slot] = p.i;
       aC1.array.set(p.coat, slot * 3);
       aC2.array.set(p.umbrella, slot * 3);
-      this.colorsChanged = true;
+      // 描画枠は昇順に埋めるので、変更した両端だけを記録する。
+      if (this.firstColor < 0) this.firstColor = slot;
+      this.lastColor = slot;
     }
     aP.setXYZW(slot, p.ph, motion, umbrella, 1);
     return slot;
@@ -109,7 +114,7 @@ export class Crowd {
     const sg = this.sg; const st = sg ? this.W.signalState(sg, t) : null;
     const ob = this.ob;
     this.mesh.count = 0;
-    this.colorsChanged = false;
+    this.firstColor = -1;
     for (const p of this.peds) {
       let moving = true;
       if (p.dead) {
@@ -185,7 +190,10 @@ export class Crowd {
     aP.clearUpdateRanges();
     aP.addUpdateRange(0, this.mesh.count * aP.itemSize);
     aP.needsUpdate = true;
-    if (this.colorsChanged) aC1.needsUpdate = aC2.needsUpdate = true;
+    if (this.firstColor >= 0) {
+      uploadSlots(aC1, this.firstColor, this.lastColor);
+      uploadSlots(aC2, this.firstColor, this.lastColor);
+    }
   }
   // ---- 戦闘・ステルス用 ----
   kill(p, fromH) { if (p.dead) return; p.dead = true; p.deadT = 0; p.panic = 0; p.free = false; let d = fromH - p.rh; d = Math.atan2(Math.sin(d), Math.cos(d)); p.fall = Math.cos(d) > 0 ? -1 : 1; p.x = p.rx; p.z = p.rz; }
