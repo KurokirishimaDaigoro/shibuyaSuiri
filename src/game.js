@@ -293,7 +293,7 @@ export class Game {
     this.closed = new Set(); this.pending = null; this.nextClose = T.match.closeFirst; this.deathMsg = null; this.updateWalls();
     const placed = [];
     for (const h of shuffle([...this.all], R)) { let best = null, bd = -1; for (let t = 0; t < 24; t++) { const p = this.nav.randomPoint(R, 0, 0, h.isPlayer ? 260 : 340); const d = placed.reduce((m, q) => Math.min(m, Math.hypot(q[0] - p[0], q[1] - p[1])), 1e9); if (d > bd) { bd = d; best = p; } if (d > 30) break; } h.x = best[0]; h.z = best[1]; h.h = R() * 6.28; placed.push(best); if (!h.isPlayer) h.inCar = null; }
-    P.y = 0; P.vy = 0;
+    P.y = 0; P.vy = 0; this.clearGhost();
     for (const s of this.sites) { s.broken = true; s.prog = 0; s.parts = 0; s.need = T.repair.parts; s.worker = null; s.sab = 0; }
     for (const h of this.all) { if (!h.partMesh) { h.partMesh = partMesh(); h.root.add(h.partMesh); } h.part = 0; }
     for (const p of this.pickups) { p.drop = false; p.holder = null; p.freeAt = null; this.placePickup(p); }
@@ -306,6 +306,30 @@ export class Game {
     this.reveal();
   }
   // テスト用：プレイヤーを試合から外して観戦にする（AI同士のバランス確認）
+  /* 死んだ・連行されたあと：幽霊になって試合の結末まで見て回る（Among Us と同じ）。遺体は死んだ場所に残す */
+  toGhost(reason) {
+    const P = this.player; if (P.ghost || this.ended) return;
+    P.ghost = { reason, t: 0, corpse: null, free: !P.dead }; document.body.classList.add('ghost'); this.combat.remove(P); this.police.clear(P);
+    if (!this.ghostMesh) { const m = new THREE.Mesh(new THREE.SphereGeometry(.14, 14, 10), new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: .6, blending: THREE.AdditiveBlending, depthWrite: false })); m.add(new THREE.Mesh(new THREE.SphereGeometry(.3, 14, 10), new THREE.MeshBasicMaterial({ color: 0x6fb8ff, transparent: true, opacity: .14, blending: THREE.AdditiveBlending, depthWrite: false }))); this.scene.add(m); this.ghostMesh = m; }
+    this.ghostMesh.visible = false;
+    if (!this.gEndBound) { this.gEndBound = true; document.addEventListener('click', (e) => { if (e.target.closest?.('.gEnd') && this.player.ghost && !this.ended) this.endGame(null, this.player.ghost.reason + '（観戦を終えた）'); }); }
+    this.fx.banner(reason, '幽霊になって街を見て回れる。試合の結末を見届けよう', 'lose');
+    this.feed('👻 あなたは幽霊になった。誰にも見えず、何にも触れられない。建物もすり抜けられる', 'warn');
+  }
+  ghostUpdate(dt) {
+    const P = this.player, G = P.ghost; if (!G) return; G.t += dt;
+    if (!G.corpse && P.dead && P.deadT >= .6) { /* 倒れ終わった姿を写して遺体として残し、本人は幽霊になる */ const c = P.root.clone(true); c.visible = true; this.scene.add(c); G.corpse = c; const b = this.bodies.find(b => b.v === P); if (b) { b.corpse = c; if (b.cleared) c.visible = false; } G.free = true; }
+    if (G.free) { P.root.visible = false; this.ghostMesh.visible = true; this.ghostMesh.position.set(P.x, T.ghost.height - .25 + Math.sin(G.t * 2.2) * .1, P.z); }
+  }
+  ghostMove(dt, inp, camYaw) {
+    const P = this.player, G = P.ghost; if (!G?.free || this.meeting || this.ended) return;
+    let mx = (inp.r ? 1 : 0) - (inp.l ? 1 : 0), mz = (inp.f ? 1 : 0) - (inp.b ? 1 : 0); if (inp.ax || inp.ay) { mx = inp.ax; mz = inp.ay; }
+    if (!mx && !mz) return;
+    const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = -fz, rz = fx; let dx = fx * mz + rx * mx, dz = fz * mz + rz * mx; const l = Math.hypot(dx, dz) || 1;
+    const sp = (inp.run || Math.hypot(mx, mz) > .92 ? T.ghost.run : T.ghost.walk) * dt; const R = this.world.R - 25;
+    P.x = Math.max(-R, Math.min(R, P.x + dx / l * sp)); P.z = Math.max(-R, Math.min(R, P.z + dz / l * sp)); P.h = Math.atan2(dx, dz);
+  }
+  clearGhost() { const P = this.player; if (P.ghost?.corpse) this.scene.remove(P.ghost.corpse); P.ghost = null; document.body.classList.remove('ghost'); if (this.ghostMesh) this.ghostMesh.visible = false; }
   spectate() {
     const P = this.player; P.gone = 'spectate'; P.role = 'spectate'; this.combat.remove(P); this.police.clear(P);
     const free = this.all.filter(h => h.role === 'shiro' && !this.all.some(k => k.grudge === h));
@@ -384,7 +408,7 @@ export class Game {
     for (const k of this.all) if (k.role === 'kuro' && k.grudge === v && !k.grudgeDone) { if (killer === k) k.grudgeDone = true; else k.grudgeLost = 'dead'; /* 恨みが晴れるのは自分の手で倒したときだけ。警察・封鎖・他人の手では晴れない（最終バスのサドンデスでしか逃げられない） */ }
     if (killer && killer.isPlayer && weapon === 'knife' && !this.ended) { this.fx.slowmo(.55); this.kick = .6; }
     if (killer && killer.isPlayer && v === killer.grudge) { this.fx.banner('恨みを果たした', '渋谷駅前の深夜バスで逃げろ', 'win'); this.sound.ui('done'); }
-    if (v.isPlayer) { this.endGame(null, this.deathMsg || 'あなたは倒れた'); this.deathMsg = null; }
+    if (v.isPlayer) { this.toGhost(this.deathMsg || 'あなたは倒れた'); this.deathMsg = null; }
   }
   feed(msg, kind = '') {
     const el = document.createElement('div'); el.className = 'fi ' + kind; el.textContent = msg; const f = $('#feed'); f.prepend(el); while (f.children.length > 5) f.lastChild.remove();
@@ -394,7 +418,7 @@ export class Game {
   // ---- プレイヤーの操作 ----
   // a: { attack, aim, weaponNext, weapon(1-3), reload, interactDown, interactHeld }  aimRay: {o, d, skip}
   playerActions(dt, a, aimRay) {
-    const P = this.player; if (!this.active || P.dead || this.meeting || this.ended) return;
+    const P = this.player; if (!this.active || P.dead || P.ghost || this.meeting || this.ended) return;
     P.cd = Math.max(0, (P.cd || 0) - dt); P.firing = Math.max(0, (P.firing || 0) - dt);
     if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) { const n = Math.min(T.weapons.gun.mag - P.mag, P.ammo - P.mag); P.mag += Math.max(0, n); } }
     const list = ['fist', ...(P.hasKnife ? ['knife'] : []), ...(P.hasGun ? ['gun'] : [])];
@@ -523,6 +547,7 @@ export class Game {
     if (!this.active) return;
     if (this.meeting) { this.meetingUpdate(rawDt); return; }
     if (this.ended) return;
+    this.ghostUpdate(dt);
     this.elapsed += dt; this.meetCd -= dt;
     if (!this.sudden) { this.time -= dt; if (this.time <= 0) this.startSudden(); } else { this.suddenT -= dt; if (this.suddenT <= 0 && !this.ended) this.endGame('shiro', '最終バスは誰も乗せずに出発した'); }
     const P = this.player;
@@ -530,7 +555,7 @@ export class Game {
     for (const h of this.all) { if (h.dead || h.gone) continue; if (h.lastHit && performance.now() - h.lastHit.t < T.hp.regenDelay * 1000) continue; h.hp = Math.min(h.maxHp, h.hp + dt * (h.skill === 'healer' ? T.hp.healerRegen : T.hp.regen)); }
     for (const h of this.all) if (h.partMesh) h.partMesh.visible = !!h.part && !h.dead && !h.gone && !h.inCar;
     // 群衆に紛れているか・見られているか
-    this.wT -= dt; if (this.wT <= 0) { this.wT = .2; P.blending = this.stealth.blending(P) && !P.inCar; this.watch = P.inCar ? { mobs: 0, named: 0 } : this.stealth.watchers(P, this.all.filter(h => !h.dead && !h.gone && !h.isPlayer)); }
+    this.wT -= dt; if (this.wT <= 0) { this.wT = .2; P.blending = this.stealth.blending(P) && !P.inCar; this.watch = P.inCar || P.ghost ? { mobs: 0, named: 0 } : this.stealth.watchers(P, this.all.filter(h => !h.dead && !h.gone && !h.isPlayer)); }
     // 拾う
     for (const p of this.pickups) {
       if (p.taken) {
@@ -942,7 +967,7 @@ export class Game {
   }
   endGame(win, reason) {
     if (this.ended) return; this.ended = true; const P = this.player;
-    let mine; if (win === 'kuro-escape') { mine = true; win = 'kuro'; } else if (win == null) { mine = false; } else mine = (P.role === win) && !(P.role === 'kuro' && P.dead);
+    let mine; if (win === 'kuro-escape') { mine = true; win = 'kuro'; } else if (win == null) { mine = false; } else mine = (P.role === win) && !(P.role === 'kuro' && (P.dead || P.gone));
     if (this.sudden && win === 'kuro' && this.escaped.length) reason = '最終バスにクロが乗った';
     const st = (h) => h.gone === 'escaped' ? '逃亡' : h.gone === 'arrested' ? '連行' : h.dead ? '死亡' : '生存';
     /* 真相：誰が・どこで・何で。クロには恨みの相手と、果たせたか（推理の答え合わせ） */
@@ -1053,10 +1078,10 @@ export class Game {
       el.hidden = false;
       el.innerHTML = `<div class="mc"><div class="mh">緊急会議</div><div class="mr">${esc(M.reason)}</div><div class="mg">${this.all.map(h => {
         const dead = h.dead || h.gone; const mate = P.role === 'kuro' && h.role === 'kuro' && !h.isPlayer;
-        return `<button class="mp${dead ? ' dead' : ''}${h.isPlayer ? ' me' : ''}${mate ? ' mate' : ''}" data-i="${h.cid}" ${dead || h.isPlayer || P.dead ? 'disabled' : ''}><i style="background:${cssHex(h.def.jacket)};box-shadow:0 0 0 2px ${cssHex(h.def.accent)}"></i><b>${esc(h.s)}</b><small>${dead ? (h.gone === 'escaped' ? '逃亡' : h.gone === 'arrested' ? '連行' : '死亡') : h.isPlayer ? 'あなた' : mate ? 'クロ仲間' : ''}</small><span class="vt"></span></button>`; }).join('')}</div>
+        return `<button class="mp${dead ? ' dead' : ''}${h.isPlayer ? ' me' : ''}${mate ? ' mate' : ''}" data-i="${h.cid}" ${dead || h.isPlayer || P.dead || P.ghost ? 'disabled' : ''}><i style="background:${cssHex(h.def.jacket)};box-shadow:0 0 0 2px ${cssHex(h.def.accent)}"></i><b>${esc(h.s)}</b><small>${dead ? (h.gone === 'escaped' ? '逃亡' : h.gone === 'arrested' ? '連行' : '死亡') : h.isPlayer ? 'あなた' : mate ? 'クロ仲間' : ''}</small><span class="vt"></span></button>`; }).join('')}</div>
         <div class="mchat"></div><div class="mf"><span class="mtime"></span><button class="mskip">投票をスキップ</button></div></div>`;
       el.querySelectorAll('.mp').forEach(b => b.onclick = () => { if (M.phase !== 'talk' || M.my !== undefined) return; M.my = this.all.find(h => h.cid === +b.dataset.i); b.classList.add('pick'); el.querySelector('.mskip').disabled = true; this.sound.ui('pick'); });
-      el.querySelector('.mskip').onclick = () => { if (M.phase !== 'talk' || M.my !== undefined) return; M.my = null; el.querySelector('.mskip').classList.add('pick'); };
+      el.querySelector('.mskip').onclick = () => { if (M.phase !== 'talk' || M.my !== undefined || P.ghost) return; M.my = null; el.querySelector('.mskip').classList.add('pick'); };
     }
   }
   meetingUpdate(dt) {
@@ -1072,7 +1097,7 @@ export class Game {
     const M = this.meeting, P = this.player, el = $('#meet'); M.phase = 'result'; M.t = 4.2;
     const votes = new Map(); const cast = (who, tgt) => { if (tgt === undefined) tgt = null; const k = tgt ? tgt.cid : -1; votes.set(k, (votes.get(k) || 0) + 1); M.votes.set(who, tgt); };
     for (const h of M.alive) {
-      if (h.isPlayer) { if (!P.dead) cast(h, M.my); continue; }
+      if (h.isPlayer) { if (!P.dead && !P.ghost) cast(h, M.my); continue; }
       let best = null, bs = 0;
       for (const [c, s] of M.score) { if (c === h) continue; if (h.role === 'kuro' && c.role === 'kuro') continue; if (s > bs) { bs = s; best = c; } }
       // 自分の目で見た相手がいれば、その人
@@ -1094,10 +1119,10 @@ export class Game {
   endMeeting() {
     const M = this.meeting; this.meeting = null; $('#meet').hidden = true;
     // 遺体は片付けられる（Among Usと同じ）
-    for (const b of this.bodies) { b.reported = true; if (b.v.dead) b.v.root.visible = false; b.cleared = true; }
-    if (M.out) { const h = M.out; h.gone = 'arrested'; for (const k of this.all) if (k.role === 'kuro' && k.grudge === h && !k.grudgeDone) k.grudgeLost = 'arrested'; /* 恨みの相手が連行されても恨みは晴れない */ h.root.visible = false; this.combat.remove(h); this.police.clear(h); if (h.isPlayer) { this.endGame(null, 'あなたは連行された'); return; } const kuro = h.role === 'kuro'; const said = kuro ? (h.motive ? h.motive[2].replace('{t}', h.grudge?.s || 'あいつ') : 'ばれたか') : (h.def.inno || 'おれじゃない……');
+    for (const b of this.bodies) { b.reported = true; if (b.v.dead) b.v.root.visible = false; if (b.corpse) b.corpse.visible = false; b.cleared = true; }
+    if (M.out) { const h = M.out; h.gone = 'arrested'; for (const k of this.all) if (k.role === 'kuro' && k.grudge === h && !k.grudgeDone) k.grudgeLost = 'arrested'; /* 恨みの相手が連行されても恨みは晴れない */ h.root.visible = false; this.combat.remove(h); this.police.clear(h); if (h.isPlayer) this.toGhost('あなたは連行された'); else { const kuro = h.role === 'kuro'; const said = kuro ? (h.motive ? h.motive[2].replace('{t}', h.grudge?.s || 'あいつ') : 'ばれたか') : (h.def.inno || 'おれじゃない……');
       this.feed(`${h.s}（${kuro ? 'クロ' : 'シロ'}）が連行された：「${said}」`, kuro ? 'ok' : 'bad');
-      this.fx.banner(kuro ? 'クロを連行' : '無実の連行', `${h.s}は${kuro ? 'クロだった' : 'シロだった'}。「${said}」`, (kuro === (this.player.role === 'shiro')) ? 'win' : 'lose'); /* 連行の瞬間に正体と最後のひと言（告白・抗議）を見せる */ }
+      this.fx.banner(kuro ? 'クロを連行' : '無実の連行', `${h.s}は${kuro ? 'クロだった' : 'シロだった'}。「${said}」`, (kuro === (this.player.role === 'shiro')) ? 'win' : 'lose'); /* 連行の瞬間に正体と最後のひと言（告白・抗議）を見せる */ } }
     for (const h of this.all) { h.mem = h.mem.filter(m => !m.who?.gone); }
     this.winCheck();
   }
@@ -1110,7 +1135,8 @@ export class Game {
       const sitesOk = this.sites.filter(s => !s.broken).length;
       const bc = this.busCountdown();
       let obj = '';
-      if (P.role === 'kuro') {
+      if (P.ghost) obj = `<li>👻 幽霊：${esc(P.ghost.reason)}</li><li class="hot">試合の結末を見届ける</li><li class="small">建物もすり抜けられる。誰にも見えない　<button class="gEnd" type="button">結果を見る</button></li>`;
+      else if (P.role === 'kuro') {
         const g = P.grudge; obj = P.grudgeDone ? `<li class="done">恨みを果たした</li><li class="hot">渋谷駅前の深夜バスに乗る</li>` : P.grudgeLost ? `<li>恨みの相手（${esc(P.grudge.s)}）は${P.grudgeLost === 'arrested' ? '連行された' : '他の原因で倒れた'}。恨みは晴れていない</li><li class="hot">${this.sudden ? '最終バスに乗る（今なら乗れる）' : '最終バスのサドンデスまで生き延びる'}</li>` : `<li class="hot">恨みの相手：<b>${esc(g.name)}</b>　${g.dead ? '' : ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((Math.atan2(g.x - P.x, -(g.z - P.z)) / (Math.PI * 2)) * 8 + 8)) % 8] + ' ' + Math.round(Math.hypot(g.x - P.x, g.z - P.z)) + 'm'}</li><li>見られずに倒し、バスで逃げる</li>`;
       } else obj = `<li class="hot">障害を修理する　<b>${sitesOk} / 4</b></li><li>${sitesOk === 4 ? '修理完了' : P.part ? `<b>部品${P.part > 1 ? '×' + P.part : ''}を赤い障害へ運ぶ</b>` : 'シアンの<b>部品箱</b>で部品を受け取る'}</li><li class="aid">整備Lv${P.lv}　取り付け×${this.repairMul(P).toFixed(1)}${P.hasTool ? ' <span>🔧工具</span>' : ''}${P.hasCase ? ' <span>💼ケース</span>' : ''}</li><li>クロを見つけて排除する</li>`;
       const kAct = this.all.filter(h => h.role === 'kuro' && !h.dead && !h.gone).length;
@@ -1148,7 +1174,7 @@ export class Game {
       const W = T.weapons[P.weapon]; $('#wpn').innerHTML = `<div class="wn">${W.name}</div>${P.weapon === 'gun' ? `<div class="am"><b>${P.mag}</b> / ${Math.max(0, P.ammo - P.mag)}${P.reloadT > 0 ? ' <small>リロード中</small>' : ''}</div>` : ''}<div class="hp"><div style="width:${Math.max(0, P.hp / P.maxHp * 100)}%"></div></div>
         <div class="wl">${['fist', 'knife', 'gun'].map((k, i) => `<span class="${P.weapon === k ? 'on' : ''} ${k === 'knife' && !P.hasKnife || k === 'gun' && !P.hasGun ? 'no' : ''}">${i + 1}</span>`).join('')}</div>`;
     }
-    $('#dmg').style.opacity = Math.max(0, (1 - P.hp / P.maxHp) * .7 + (P.hurtT > 0 ? P.hurtT * 2 : 0));
+    $('#dmg').style.opacity = P.ghost ? Math.max(0, .7 - P.ghost.t * .35) /* 幽霊になったら赤みを2秒で引かせる */ : Math.max(0, (1 - P.hp / P.maxHp) * .7 + (P.hurtT > 0 ? P.hurtT * 2 : 0));
     // 照準
     const xh = $('#xhair'); xh.hidden = P.weapon !== 'gun' || P.inCar || P.dead; xh.classList.toggle('aim', !!P.aiming);
     if (this.hitMarkT > 0) { this.hitMarkT -= dt; xh.classList.add('hit'); xh.classList.toggle('kill', this.hitMark === 2); } else xh.classList.remove('hit', 'kill');
