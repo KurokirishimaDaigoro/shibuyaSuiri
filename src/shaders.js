@@ -103,11 +103,20 @@ export function groundMaterial(maskTex, reflTex, texMat, paint = false) {
         float rough=mix(.75, mix(.28,.03,puddle), wet);
         // 反射：雨の路面らしく縦ににじませる
         vec2 ruv=vRP.xy/vRP.w + N.xz*vec2(.05,.12)*(.3+rough);
-        vec3 refl=vec3(0.); float spread=.0015+rough*.014; float wsum=0.;
+        // 雨夜は既存の舗装ノイズで反射を縦に崩す。水たまりの芯は残す。
+        float sheen=wet*(1.-uDay)*uRain;
+        float grain=sheen*(1.-.75*puddle);
+        ruv.y+=(n2-.5)*grain*.095;
+        vec3 refl=vec3(0.); float spread=.0015+rough*.014+grain*.012; float wsum=0.;
         for(int k=-3;k<=3;k++){ float fk=float(k); float wk=exp(-fk*fk*.18); refl+=texture2D(uRefl,ruv+vec2(fk*spread*.05,fk*spread)).rgb*wk; wsum+=wk; }
         refl/=wsum;
         float fres=.04+.96*pow(1.-max(dot(N,V),0.),5.);
         float ra=wet*mix(.1,.9,puddle)*mix(.5,1.,fres);
+        // 路面標示のコントラストを保ち、濡れた舗装に空の青みを足す。
+        #ifndef PAINT
+          ra+=sheen*(.22-.12*puddle)*(.65+.7*n2);
+          alb+=vec3(.012,.045,.10)*sheen;
+        #endif
         alb*=mix(1.,.5,wet);
         vec3 dif=uAmb*1.6+lightMap(vW.xz)+uSunCol*max(uSunDir.y,0.)*.9; vec3 spe=vec3(0.);
         #ifdef PAINT
@@ -211,7 +220,9 @@ export function signMaterial(atlasH, atlasV) {
           vec4 t;
           if(vS.y>.5){ vec2 cell=vec2(mod(idx,16.),floor(idx/16.)); t=texture2D(uAV,(cell+uv)/vec2(16.,4.)); }
           else { vec2 cell=vec2(mod(idx,4.),floor(idx/4.)); t=texture2D(uAH,(cell+uv)/vec2(4.,16.)); }
-          c=t.rgb*t.rgb*vS.w*3.2;
+          // 彩度の高い看板だけを既存のブルームに載せ、白文字の白飛びを抑える。
+          float chroma=max(max(t.r,t.g),t.b)-min(min(t.r,t.g),t.b);
+          c=t.rgb*t.rgb*vS.w*(3.2+5.6*chroma*uRain*(1.-uDay));
         } else c=vCol*.35*vS.w+vec3(.02);
         c*=blink*fl*mix(1.,.08,uDay)*uNeon+vec3(.03)*uDay;
         gl_FragColor=vec4(fogIt(c,vW),1.);
