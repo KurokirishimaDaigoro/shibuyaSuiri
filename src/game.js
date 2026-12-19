@@ -298,7 +298,7 @@ export class Game {
     for (const h of this.all) { if (!h.partMesh) { h.partMesh = partMesh(); h.root.add(h.partMesh); } h.part = 0; }
     for (const p of this.pickups) { p.drop = false; p.holder = null; p.freeAt = null; this.placePickup(p); }
     this.koban.used = false; this.bodies = []; this.log = []; this.feedList = []; this.time = T.match.time; this.elapsed = 0; this.sudden = false; this.suddenT = 0; this.meetCd = 25; this.meeting = null; this.ended = false;
-    this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = []; this.evT = T.events.first; this.tips = []; this.dark = null; this.evN = 0;
+    this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = []; this.evT = T.events.first; this.tips = []; this.dark = null; this.evN = 0; this.lastHeard = null;
     this.police.reset(); this.combat.clearEffects(); this.repairT = 0; this.changeT = 0; this.active = true; this.watch = { mobs: 0, named: 0 }; this.wT = 0;
     $('#ghud').hidden = false; $('#feed').innerHTML = '';
     /* 恨みの理由（世界観の味付け。役の発表と結果画面に出る。仲間どうしで重ならない） */
@@ -331,7 +331,7 @@ export class Game {
       if (a.police) return;
       this.crowd.scare(e.x, e.z, 45, 7); const w = this.stealth.witnesses(e.x, e.z, a, named);
       this.police.add(a, (w.mobs.length || w.named.length) ? T.heat.shotSeen : T.heat.shotHeard, e.x, e.z, true);
-      this.witness(w, a, 'shot', e.x, e.z); if (e.victim?.isPlayer || e.victim?.def) e.victim.hostile?.add(a);
+      this.witness(w, a, 'shot', e.x, e.z, e.victim?.def ? e.victim : undefined); /* 誰を撃ったかも覚える（会議で「〇〇を撃つのを見た」） */ if (e.victim?.isPlayer || e.victim?.def) e.victim.hostile?.add(a);
       this.heard(e.x, e.z, '銃声');
     } else if (e.type === 'hurt' && e.weapon === 'car') {
       const w = this.stealth.witnesses(e.x, e.z, a, named); if (w.mobs.length || w.named.length) this.police.add(a, T.heat.melee, e.x, e.z);
@@ -339,7 +339,7 @@ export class Game {
     } else if (e.type === 'melee' && e.hit) {
       if (a.police) return; const w = this.stealth.witnesses(e.x, e.z, a, named);
       if (w.mobs.length || w.named.length) this.police.add(a, T.heat.melee, e.x, e.z);
-      this.witness(w, a, e.weapon === 'knife' ? 'stab' : 'melee', e.x, e.z); if (e.victim?.hostile) e.victim.hostile.add(a);
+      this.witness(w, a, e.weapon === 'knife' ? 'stab' : 'melee', e.x, e.z, e.victim?.def ? e.victim : undefined); if (e.victim?.hostile) e.victim.hostile.add(a);
     } else if (e.type === 'kill') {
       const v = e.victim;
       if (v && v.police) { if (!a.police) this.police.add(a, T.heat.robot, e.x, e.z); return; }
@@ -372,7 +372,8 @@ export class Game {
   }
   heard(x, z, what) {
     const P = this.player; const d = Math.hypot(P.x - x, P.z - z); if (d < 30) return;
-    if (d < (P.skill === 'ears' ? 600 : 160)) { const dir = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((Math.atan2(x - P.x, -(z - P.z)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8]; this.feed(`${what}：${dir}、${this.zone(x, z)}の方（${Math.round(d / 10) * 10}m）`, 'warn'); if (P.skill === 'ears') this.ping = { x, z, t: 6 }; }
+    if (d < (P.skill === 'ears' ? 600 : 160)) { const dir = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((Math.atan2(x - P.x, -(z - P.z)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8]; const H = this.lastHeard; if (H && H.what === what && this.elapsed - H.t < T.feed.soundMergeT && Math.hypot(H.x - x, H.z - z) < T.feed.soundMergeR) { H.t = this.elapsed; H.n++; if (P.skill === 'ears') this.ping = { x, z, t: 6 }; return; } /* 続けざまの銃声は1行にまとめる */
+      this.lastHeard = { what, x, z, t: this.elapsed, n: 1 }; this.feed(`${what}：${dir}、${this.zone(x, z)}の方（${Math.round(d / 10) * 10}m）`, 'warn'); if (P.skill === 'ears') this.ping = { x, z, t: 6 }; }
   }
   died(v, killer, weapon) {
     if (v.deadMark) return; v.deadMark = true; v.part = 0; if (!v.isPlayer && v.inCar) this.aiExitCar(v); if (!v.isPlayer) this.dropWeapons(v); this.dropAids(v); v.killer = killer; v.killWeapon = weapon; v.deadAt = this.elapsed;
@@ -970,15 +971,15 @@ export class Game {
     const talks = new Set(alib.map(([h]) => h).filter(Boolean));
     for (const h of alive) {
       if (h.isPlayer) continue;
-      const strong = h.mem.filter(m => m.who && m.who.def && !m.who.dead && !m.who.gone && ['kill', 'stab', 'shot', 'melee', 'sabotage', 'car'].includes(m.what)).slice(-2);
+      const strong = h.mem.filter(m => m.who && m.who.def && !m.who.dead && !m.who.gone && ['kill', 'stab', 'shot', 'melee', 'sabotage', 'car'].includes(m.what)).filter((m, i, a) => !a.slice(i + 1).some(o => o.who === m.who && (o.victim || null) === (m.victim || null) && (o.what === m.what || o.what === 'kill'))).slice(-2); /* 同じ相手の同じ出来事は1回だけ話す（刺す→殺すなら殺すを残す） */
       const w = h.skill === 'social' ? 2 : 1;
       if (h.role === 'kuro') {
         const m = strong.find(m => m.who.role === 'shiro');
-        if (m) { lines.push([h, `${m.who.s}が${m.zone}で${VERB[m.what] || '暴れる'}のを見た`]); add(m.who, 3 * w); }
+        if (m) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); lines.push([h, `${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た`]); add(m.who, 3 * w); }
         else if (talks.has(h)) { /* アリバイで話す */ }
         else if (this.R() < .3) { const t = alive.filter(o => o.role === 'shiro' && o !== h); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (h.def.sus || '{v}の動きが怪しかった').replace('{v}', v.s)]); add(v, 1 * w); } }
         else if (this.R() < .5) lines.push([h, h.def.none || '何も見てない']);
-      } else if (strong.length) { for (const m of strong) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : ''; lines.push([h, `${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た！`]); add(m.who, 3 * w); } }
+      } else if (strong.length) { for (const m of strong) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); lines.push([h, `${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た！`]); add(m.who, 3 * w); } }
       else if (talks.has(h)) { /* アリバイで話す */ }
       else if (this.R() < .2) { /* シロも根拠の薄い疑いを口にする（「怪しかった」と言うのがクロだけにならないように） */
         const t = alive.filter(o => o !== h && !o.isPlayer); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (h.def.sus || '{v}が一人でうろうろしてた').replace('{v}', v.s)]); add(v, .5 * w); } }
