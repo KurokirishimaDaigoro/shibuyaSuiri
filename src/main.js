@@ -334,7 +334,7 @@ async function main() {
   $('#tLen').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; sel.len = b.dataset.v; document.querySelectorAll('#tLen button').forEach(x => x.classList.toggle('on', x === b)); });
   $('#tSide').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; sel.side = b.dataset.v; document.querySelectorAll('#tSide button').forEach(x => x.classList.toggle('on', x === b)); });
   const leaveCar = () => { if (driver.car) toggleCar(true); };
-  function showTitle() { resetInput(); input.crouch = false; mode = 'title'; document.body.classList.add('title'); leaveCar(); document.body.classList.remove('crime'); $('#title').hidden = false; $('#ghud').hidden = true; player.root.visible = false; $('#mission').hidden = true; $('#help').style.display = 'none'; }
+  function showTitle() { game.clearGhost(); resetInput(); input.crouch = false; mode = 'title'; document.body.classList.add('title'); leaveCar(); document.body.classList.remove('crime'); $('#title').hidden = false; $('#ghud').hidden = true; player.root.visible = false; $('#mission').hidden = true; $('#help').style.display = 'none'; }
   game.onTitle = showTitle;
   $('#tStart').addEventListener('click', () => { sound.start(); document.body.classList.remove('title'); setTimeout(() => { if (help) { help = false; $('#help').classList.add('min'); } }, 30000); leaveCar(); mode = 'crime'; document.body.classList.add('crime'); $('#title').hidden = true; $('#help').style.display = ''; player.root.visible = true; game.lastSel = { ...sel }; game.start(game.lastSel); yaw = player.h + Math.PI; pitch = .28; dist = 4.6; });
   $('#tFree').addEventListener('click', () => { sound.start(); document.body.classList.remove('title'); mode = 'free'; document.body.classList.remove('crime'); $('#title').hidden = true; $('#help').style.display = ''; player.root.visible = true; player.dead = false; player.hp = 100; player.weapon = 'fist'; const sp = game.nearWalk(12, 40); player.x = sp[0]; player.z = sp[1]; player.h = Math.PI; yaw = player.h + Math.PI; mission.timer = 3; });
@@ -367,7 +367,7 @@ async function main() {
     if (ghost) game.ghostMove(dt, frozen ? {} : inp, yaw);
     if (mode === 'crime' && (game.player.dead || ghost)) { inp.f = inp.b = inp.l = inp.r = false; inp.ax = inp.ay = 0; }
     if (car) { driver.update(dt, inp, traffic, (v) => { shake = Math.min(1, v / 15); sound.crash(v); }); player.x = car.x; player.z = car.z; player.h = car.h; }
-    else player.update(dt, frozen ? {} : inp, yaw, world, traffic.cars);
+    else if (!(ghost && !game.player.dead)) player.update(dt, frozen ? {} : inp, yaw, world, traffic.cars); /* 連行された幽霊は倒れる動きもなく、建物や車に押されないよう更新しない */
     // 犯罪モードの操作：攻撃・武器・E（車より状況に応じた行動を優先）
     let usedE = false;
     if (mode === 'crime' && !frozen) {

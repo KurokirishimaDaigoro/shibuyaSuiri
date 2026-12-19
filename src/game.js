@@ -329,7 +329,7 @@ export class Game {
     const sp = (inp.run || Math.hypot(mx, mz) > .92 ? T.ghost.run : T.ghost.walk) * dt; const R = this.world.R - 25;
     P.x = Math.max(-R, Math.min(R, P.x + dx / l * sp)); P.z = Math.max(-R, Math.min(R, P.z + dz / l * sp)); P.h = Math.atan2(dx, dz);
   }
-  clearGhost() { const P = this.player; if (P.ghost?.corpse) this.scene.remove(P.ghost.corpse); P.ghost = null; document.body.classList.remove('ghost'); if (this.ghostMesh) this.ghostMesh.visible = false; }
+  clearGhost() { const P = this.player; if (P.ghost?.corpse) this.scene.remove(P.ghost.corpse); if (P.ghost) P.root.visible = true; P.ghost = null; document.body.classList.remove('ghost'); if (this.ghostMesh) this.ghostMesh.visible = false; }
   spectate() {
     const P = this.player; P.gone = 'spectate'; P.role = 'spectate'; this.combat.remove(P); this.police.clear(P);
     const free = this.all.filter(h => h.role === 'shiro' && !this.all.some(k => k.grudge === h));
@@ -981,7 +981,7 @@ export class Game {
     setTimeout(() => { el.hidden = false; $('#rsAgain').onclick = () => { el.hidden = true; this.start(this.lastSel); }; $('#rsTitle').onclick = () => { el.hidden = true; this.toTitle(); }; }, P.dead ? 1800 : 900);
     this.fx.banner(mine ? '勝利' : '敗北', reason, mine ? 'win' : 'lose');
   }
-  toTitle() { this.active = false; for (const w of this.walls) w.count = 0; $("#ghud").hidden = true; for (const h of this.npcs) h.root.visible = false; this.police.reset(); this.cleanup(); this.onTitle?.(); }
+  toTitle() { this.clearGhost(); this.active = false; for (const w of this.walls) w.count = 0; $("#ghud").hidden = true; for (const h of this.npcs) h.root.visible = false; this.police.reset(); this.cleanup(); this.onTitle?.(); }
 
   // ---- 緊急会議 ----
   startMeeting(by, body) {
