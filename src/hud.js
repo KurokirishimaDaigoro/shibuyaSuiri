@@ -19,6 +19,12 @@ function updateText(selector, text) {
   if (el.textContent !== text) el.textContent = text;
 }
 
+function setLabelOpacity(label, opacity) {
+  if (label.opacity === opacity) return;
+  label.el.style.opacity = opacity;
+  label.opacity = opacity;
+}
+
 export class HUD {
   constructor(world) {
     this.W = world; this.mini = $('#mini'); this.mg = this.mini.getContext('2d');
@@ -96,31 +102,34 @@ export class HUD {
     this.drawMini(st);
     // 浮かぶラベル
     const cam = st.camera; const v = this.v; const chk = (this.fr = (this.fr || 0) + 1) % 8 === 0;
+    const top = document.body.classList.contains('touch') ? 150 : 0;
+    const panel = document.body.classList.contains('crime') ? this.panelRect : null;
     for (const L of this.labels) {
       const d = Math.hypot(L.x - cam.position.x, L.z - cam.position.z);
-      if (d > 260 || d < 8) { L.el.style.opacity = 0; continue; }
+      if (d > 260 || d < 8) { setLabelOpacity(L, 0); continue; }
       if (chk) { // 建物に隠れているか（2Dで線をたどる）
         L.hid = false; const n = Math.ceil(d / 4);
         for (let i = 2; i < n - 1; i++) { const t = i / n; const x = cam.position.x + (L.x - cam.position.x) * t, z = cam.position.z + (L.z - cam.position.z) * t, y = cam.position.y + (L.y - cam.position.y) * t; if (this.W.buildingAt(x, z, y)) { L.hid = true; break; } }
       }
-      if (L.hid) { L.el.style.opacity = 0; continue; }
+      if (L.hid) { setLabelOpacity(L, 0); continue; }
       v.set(L.x, L.y, L.z).project(cam);
-      if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) { L.el.style.opacity = 0; continue; }
+      if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) { setLabelOpacity(L, 0); continue; }
       const sx = (v.x * .5 + .5) * innerWidth, sy = (-v.y * .5 + .5) * innerHeight;
       const scale = Math.max(.55, Math.min(1.25, 90 / d));
-      const panel = this.panelRect;
-      if (panel?.width && document.body.classList.contains('crime')) {
+      if (panel?.width) {
         const cy = sy - L.height / 2;
         const w = L.width * scale / 2, h = L.height * scale / 2;
         if (sx + w > panel.left && sx - w < panel.right && cy + h > panel.top && cy - h < panel.bottom) {
-          L.el.style.opacity = 0;
+          setLabelOpacity(L, 0);
           continue;
         }
       }
-      L.el.style.transform = `translate(-50%,-100%) translate(${sx}px,${sy}px) scale(${scale})`;
-      // タッチ画面では上部のHUD帯（ミニマップ・ボタン）にかかるラベルを消す
-      const top = document.body.classList.contains('touch') ? 150 : 0;
-      L.el.style.opacity = Math.min(1, (260 - d) / 60) * Math.min(1, (d - 8) / 10) * Math.max(0, Math.min(1, (sy - top) / 40));
+      // 位置が同じでも遮蔽とパネル判定は毎回反映する。
+      if (L.sx !== sx || L.sy !== sy || L.scale !== scale) {
+        L.el.style.transform = `translate(-50%,-100%) translate(${sx}px,${sy}px) scale(${scale})`;
+        L.sx = sx; L.sy = sy; L.scale = scale;
+      }
+      setLabelOpacity(L, Math.min(1, (260 - d) / 60) * Math.min(1, (d - 8) / 10) * Math.max(0, Math.min(1, (sy - top) / 40)));
     }
   }
   drawMini(st) {
