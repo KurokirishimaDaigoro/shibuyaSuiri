@@ -27,8 +27,14 @@ const assert = require('node:assert/strict');
       const group = window.build(await (await fetch('shibuya.json')).json(),roads);
       let bytes=0, vertices=0, corners=0;
       const hashes=[];
-      for (const {geometry:g} of group.children) {
+      for (const {geometry:g, material} of group.children) {
         const attrs=Object.values(g.attributes);
+        const palette = roads && material.uniforms.uPaintColors?.value;
+        if (roads && (!palette || g.attributes.aPaint?.itemSize !== 1 ||
+            !(g.attributes.aPaint.array instanceof Uint8Array) ||
+            g.attributes.aPaint.count !== g.attributes.position.count)) {
+          throw Error('Expected one byte per road marking vertex');
+        }
         if (!roads && (g.attributes.aB?.itemSize !== 2 || g.attributes.aB.count !== g.attributes.position.count)) {
           throw Error('Expected one seed and height pair per building vertex');
         }
@@ -40,11 +46,16 @@ const assert = require('node:assert/strict');
           bytes+=a.array.byteLength;
           // Reconstruct the old layout only for comparison with pre-packing hashes.
           const building = a === g.attributes.aB;
-          const flat=new Float32Array(n*(building ? 4 : a.itemSize));
+          const paint = a === g.attributes.aPaint;
+          const flat=new Float32Array(n*(building ? 4 : paint ? 3 : a.itemSize));
           for(let i=0;i<n;i++){
             const v=g.index?g.index.array[i]:i;
             if(v>=a.count) throw Error('invalid index');
-            if (building) {
+            if (paint) {
+              const code = a.getX(v);
+              if (code > 1) throw Error('Invalid road paint index');
+              for (let j=0;j<3;j++) flat[3*i+j] = palette[3*code+j];
+            } else if (building) {
               flat[4*i] = a.getX(v);
               flat[4*i+1] = Math.abs(g.attributes.normal.getY(v));
               flat[4*i+2] = a.getY(v);
