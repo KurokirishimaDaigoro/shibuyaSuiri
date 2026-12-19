@@ -134,13 +134,13 @@ export function buildingMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { ...U },
     vertexShader: /* glsl */`
-      attribute vec4 aB; attribute vec3 color; varying vec3 vW, vN, vCol; varying vec2 vUv; varying vec4 vB;
+      attribute vec2 aB; attribute vec3 color; varying vec3 vW, vN, vCol; varying vec2 vUv; varying vec2 vB;
       void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=normal; vUv=uv; vB=aB; vCol=color; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: COMMON + /* glsl */`
-      varying vec3 vW, vN, vCol; varying vec2 vUv; varying vec4 vB;
+      varying vec3 vW, vN, vCol; varying vec2 vUv; varying vec2 vB;
       void main(){
         vec3 N=normalize(vN); vec3 V=normalize(cameraPosition-vW);
-        float seed=vB.x, typ=vB.y, top=vB.z;
+        float seed=vB.x, top=vB.y;
         vec3 wall=vCol*(.85+.3*vnoise(vUv*vec2(.5,.8)+seed*30.));
         vec3 emi=vec3(0.); float rough=.85; vec3 albedo=wall; float glass=0.;
         if(N.y>.5){ // 屋上
