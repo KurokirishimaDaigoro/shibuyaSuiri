@@ -26,3 +26,21 @@ test('反射描画に失敗しても元の描画先へ戻す', () => {
   assert.throws(() => mirror.render(renderer, {}, camera), /render failed/);
   assert.equal(renderer.target, original);
 });
+
+for (const autoClear of [true, false]) {
+  test(`縦横の切替後も反射のクリアは1フレーム1回（autoClear=${autoClear}）`, () => {
+    const {camera, renderer, mirror} = fixture(autoClear);
+    const texture = mirror.rt.texture;
+    for (const [w,h] of [[380,175], [175,380], [1,1], [380,175]]) {
+      mirror.setSize(w,h);
+      camera.aspect = w/h;
+      camera.updateProjectionMatrix();
+      renderer.clears = 0;
+      mirror.render(renderer, {}, camera);
+      assert.equal(renderer.clears, 1);
+      assert.equal(mirror.rt.texture, texture);
+      assert.deepEqual([texture.image.width,texture.image.height], [w,h]);
+      assert.ok(mirror.texMat.elements.every(Number.isFinite));
+    }
+  });
+}
