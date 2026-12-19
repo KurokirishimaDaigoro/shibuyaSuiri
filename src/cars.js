@@ -185,6 +185,7 @@ export class Traffic {
         target.wid = car.wid;
         if (occupied(target, target.x, target.z, this.cars)) continue;
         Object.assign(car, target);
+        car.skip = 0; // 前の経路で保留した時間は再配置先に適用しない。
       }
       car.rx = car.x; car.rz = car.z; car.rh = car.h; return true;
     }

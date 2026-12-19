@@ -34,3 +34,17 @@ for (const fps of [20, 30, 60]) {
     });
   });
 }
+
+test('再配置した車は前の道路で保留した時間を新しい道路に持ち越さない', () => {
+  const traffic = fixture(6);
+  traffic.cars.length = 1;
+  const car = traffic.cars[0];
+  Object.assign(car, {ai:true, skip:.1, x:0, z:390});
+  traffic.update(.05, 0, {x:0,z:0}, [], true);
+  assert.ok(Math.abs(car.z) < 330);
+  assert.equal(car.skip, 0);
+  const start = car.s;
+  traffic.stopDist = () => 0;
+  traffic.update(.05, .05, {x:car.x,z:car.z}, [], true);
+  assert.ok(Math.abs(car.s - start - car.v * .05) < 1e-9);
+});
