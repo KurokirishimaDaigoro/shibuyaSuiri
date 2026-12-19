@@ -9,17 +9,17 @@ test('rain submits exactly the drops accepted by GLSL step, including equal thre
   const a = g.attributes.aR.array;
   const initial = a.slice();
   const v = new Vector3();
-  const threshold = a[403];
+  const threshold = Math.fround(g.attributes.aR.getW(100));
   for (const rain of [0, 0.35, 1, threshold, threshold - 1e-12, 0.75, 0]) {
     env.rain = rain;
     env.update(0, v, v);
     let count = 0;
     for (let i = 3; i < a.length; i += 4) {
-      const accepted = initial[i] <= Math.fround(rain);
+      const accepted = Math.fround(initial[i] / 65535) <= Math.fround(rain);
       if (accepted) count++;
     }
     assert.equal(g.instanceCount, count);
-    for (let i = 0; i < count; i++) assert.ok(a[i*4+3] <= Math.fround(rain));
+    for (let i = 0; i < count; i++) assert.ok(Math.fround(g.attributes.aR.getW(i)) <= Math.fround(rain));
     assert.deepEqual(a, initial);
   }
 });
@@ -44,4 +44,22 @@ test('雨粒は四隅を共有し、元の2三角形の頂点順を保つ', () =
   assert.deepEqual([...g.toNonIndexed().attributes.position.array], [
     -1,0,0, 1,0,0, 1,1,0, -1,0,0, 1,1,0, -1,1,0
   ]);
+});
+
+test('雨粒の属性を1粒8バイトに収め、初期位置の誤差を0.3mm以内に保つ', t => {
+  let v = .5;
+  t.mock.method(Math, 'random', () => v);
+  for (const n of [11000, 22000]) {
+    const drops = new Env(new Scene(), n).rainMesh.geometry.attributes.aR;
+    assert.equal(drops.array.byteLength, 8 * n);
+    assert.equal(drops.normalized, true);
+  }
+  for (v of [0, .123456, .5, .999999]) {
+    const env = new Env(new Scene(), 1);
+    const drops = env.rainMesh.geometry.attributes.aR;
+    for (const x of [drops.getX(0), drops.getY(0), drops.getZ(0)]) {
+      assert.ok(Math.abs(x - v) * 36 < .0003);
+    }
+    assert.ok(drops.getW(0) > 0 && Math.abs(drops.getW(0) - v) <= 1 / 65535);
+  }
 });
