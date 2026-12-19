@@ -152,14 +152,24 @@ export function buildingMaterial() {
           float ww=mix(.62,.9,curtain), wh=mix(.5,.82,curtain);
           float win=step(abs(f.x-.5),ww*.5)*step(abs(f.y-.55),wh*.5);
           win*=step(4.6,vUv.y)*step(vUv.y,top-1.2);
-          float hv=h12(id+seed*91.);
-          float lit=step(hv,uWinLit*mix(.7,1.2,h11(seed*5.)));
-          vec3 wc=hv<.15?vec3(.75,.9,1.):hv<.5?vec3(1.,.78,.5):vec3(1.,.9,.75);
-          if(h12(id*1.7+seed)>.94) wc=.5+.5*cos(6.28*(h11(seed+id.y)+vec3(0.,.33,.67)));
-          float blind=.55+.45*step(.35,fract(f.y*mix(1.,7.,step(.6,hv))));
-          vec3 glassC=mix(vec3(.02,.025,.035),uSkyCol*.4,.5);
-          albedo=mix(wall,glassC,win); glass=win;
-          emi=wc*lit*win*blind*(.35+.9*h12(id+3.)*h12(id+7.))*mix(1.,.12,uDay);
+          if(win>0.){
+            glass=1.;
+            albedo=mix(vec3(.02,.025,.035),uSkyCol*.4,.5);
+            float hv=h12(id+seed*91.);
+            if(hv<=uWinLit*mix(.7,1.2,h11(seed*5.))){
+              vec3 wc=hv<.15?vec3(.75,.9,1.):hv<.5?vec3(1.,.78,.5):vec3(1.,.9,.75);
+              if(h12(id*1.7+seed)>.94) wc=.5+.5*cos(6.28*(h11(seed+id.y)+vec3(0.,.33,.67)));
+              // 天井側の照明と窓枠。遠景では細い桟を消してちらつきを抑える。
+              vec2 pane=(f-vec2(.5,.55))/vec2(ww,wh)+.5;
+              float detail=1.-smoothstep(45.,125.,distance(cameraPosition,vW));
+              float frame=smoothstep(.01,.065,abs(pane.x-.5));
+              float interior=mix(.38,1.55,smoothstep(.12,.94,pane.y));
+              interior*=mix(1.,.16+.84*frame,detail);
+              float blind=.55+.45*step(.35,fract(f.y*mix(1.,7.,step(.6,hv))));
+              emi=wc*blind*(.35+.9*h12(id+3.)*h12(id+7.))*mix(1.,.12,uDay);
+              emi*=mix(1.,interior,detail*(1.-uDay));
+            }
+          }
           // 1階：店先（区画ごとにショーウィンドウ・看板帯・シャッター）
           if(vUv.y<4.3 && vUv.y>.25){
             float bw=mix(4.,7.,h11(seed*23.)); float bay=floor(vUv.x/bw); float sx=fract(vUv.x/bw);
@@ -192,7 +202,12 @@ export function buildingMaterial() {
         vec3 lm=lightMap(vW.xz+N.xz*3.)*exp(-vW.y/7.)*.85;
         vec3 dif=uAmb*(.6+.4*N.y)+lm+uSunCol*max(dot(N,uSunDir),0.); vec3 spe=vec3(0.);
         cityLights(vW,N,V,rough,dif,spe);
-        vec3 R=reflect(-V,N); vec3 env=envCity(R)*glass*(.04+.5*pow(1.-max(dot(N,V),0.),4.));
+        vec3 env=vec3(0.);
+        if(glass>0.){
+          vec3 R=reflect(-V,N);
+          env=envCity(R)*glass*(.04+.5*pow(1.-max(dot(N,V),0.),4.));
+          env+=uSkyCol*glass*(.17+.34*max(R.y,0.))*uRain*(1.-uDay);
+        }
         vec3 col=albedo*dif+emi+spe*(.3+glass)+env;
         gl_FragColor=vec4(fogIt(col,vW),1.);
       }`,
