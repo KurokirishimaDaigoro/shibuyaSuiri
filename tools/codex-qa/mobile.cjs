@@ -10,6 +10,10 @@ const assert = require('node:assert/strict');
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
       const raf = requestAnimationFrame.bind(window);
+      window.refreshShot = () => new Promise(resolve => raf(() => raf(() => {
+        window.stepFrame();
+        resolve();
+      })));
       window.requestAnimationFrame = cb => window.__G ? (window.stepFrame = cb, 0) : raf(cb);
     });
     await page.goto('http://127.0.0.1:8130');
@@ -76,7 +80,10 @@ const assert = require('node:assert/strict');
         return issues;
       });
       console.log(width,issues);
-      if(process.env.SHOTS && [320,568].includes(width)) await page.screenshot({path:process.env.SHOTS+'/'+width+'.png'});
+      if(process.env.SHOTS && [320,568].includes(width)) {
+        await page.evaluate(()=>window.refreshShot());
+        await page.screenshot({path:process.env.SHOTS+'/'+width+'.png'});
+      }
       errors.push(...issues);
     }
     await page.setViewportSize({width:568,height:320});
@@ -105,7 +112,10 @@ const assert = require('node:assert/strict');
       });
       errors.push(...issues);
       console.log('driving',width,issues);
-      if(process.env.SHOTS && [320,568].includes(width)) await page.screenshot({path:process.env.SHOTS+'/drive'+width+'.png'});
+      if(process.env.SHOTS && [320,568].includes(width)) {
+        await page.evaluate(()=>window.refreshShot());
+        await page.screenshot({path:process.env.SHOTS+'/drive'+width+'.png'});
+      }
     }
     const held=await page.evaluate(()=>{
       const {input,toggleCar}=window.__G;
