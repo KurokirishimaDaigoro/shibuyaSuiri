@@ -1,0 +1,47 @@
+// Run after npm run build. Exercise projected labels independently of camera motion.
+const {chromium} = require('playwright');
+const {buildSync} = require('esbuild');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+
+(async () => {
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM});
+  try {
+    const page = await browser.newPage({viewport:{width:568,height:320},hasTouch:true});
+    await page.setContent(fs.readFileSync('dist/index.html','utf8').replace(/<script[^>]*>[\s\S]*?<\/script>/gi,''));
+    const script = buildSync({entryPoints:['src/hud.js'],globalName:'mapHUD',bundle:true,write:false});
+    await page.addScriptTag({content:script.outputFiles[0].text});
+    await page.evaluate(()=>{
+      document.body.className='touch crime';
+      document.querySelector('#ghud').hidden=false;
+      document.querySelector('#gobj').style.height='190px';
+      class Labels extends mapHUD.HUD {
+        buildMapImage() {}
+        drawMini() {}
+      }
+      window.hud=new Labels({edges:[],buildingAt:()=>false});
+      hud.areaT=100;
+    });
+    for (const [width,height] of [[568,320],[640,360],[390,844]]) {
+      await page.setViewportSize({width,height});
+      const result=await page.evaluate(async()=>{
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const panel=document.querySelector('#gobj').getBoundingClientRect();
+        const label=hud.labels.find(l=>l.n==='スクランブル交差点');
+        const project=x=>{
+          hud.v.project=()=>hud.v.set(2*x/innerWidth-1,1-440/innerHeight,0);
+          hud.update(0,{camera:{position:{x:0,z:90}},clock:'23:17',weather:'雨',kmh:0});
+          return Number(label.el.style.opacity);
+        };
+        const results=[project(panel.left-60),project(panel.left/2)];
+        document.querySelector('#gobj').style.height='80px';
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        results.push(project(panel.left-60));
+        document.querySelector('#gobj').style.height='190px';
+        return results;
+      });
+      console.log(width,result);
+      assert.deepEqual(result,[0,1,1]);
+    }
+  } finally { await browser.close(); }
+})();
