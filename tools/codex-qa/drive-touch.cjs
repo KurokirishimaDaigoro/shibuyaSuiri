@@ -74,6 +74,32 @@ const fs = require('node:fs');
     await touch('touchCancel');
     assert.deepEqual(await read(),[]);
     assert.equal(await page.locator('#drivePad .down').count(),0);
+    // Two fingers on one pedal: moving one away must not release the other.
+    const secondGas = {...gas, id:3, x:gas.x+10};
+    await touch('touchStart',gas);
+    await touch('touchStart',gas,secondGas);
+    await touch('touchMove',{...gas,y:120},secondGas);
+    assert.deepEqual(await read(),['f']);
+    assert.equal(await page.locator('#gas.down').count(),1);
+    await touch('touchMove',{...gas,y:120},{...secondGas,y:120});
+    assert.deepEqual(await read(),[]);
+    assert.equal(await page.locator('#drivePad .down').count(),0);
+    await touch('touchEnd');
+    // Hybrid devices can resume keyboard repeat after losing touch capture.
+    await touch('touchStart',left);
+    await touch('touchStart',left,gas);
+    await page.keyboard.down('w');
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    assert.deepEqual(await read(),[]);
+    assert.equal(await page.locator('#drivePad .down').count(),0);
+    await page.keyboard.down('w');
+    assert.deepEqual(await read(),[], '中断後のキーリピートで再加速しない');
+    await page.keyboard.up('w');
+    await touch('touchEnd');
+    await touch('touchStart',gas);
+    assert.deepEqual(await read(),['f']);
+    await touch('touchEnd');
+    assert.deepEqual(await read(),[]);
     assert.deepEqual(errors,[]);
     console.log('乗車・左折加速・右折制動・入力解除 OK');
   } finally {

@@ -20,6 +20,8 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
       const k = e.code === 'Space' ? ' ' : e.key.toLowerCase(); if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'tab'].includes(k)) e.preventDefault();
+      // Held keys already live in this.keys. A repeat must not restart input after blur.
+      if (e.repeat) return;
       const a = this.map[k]; if (!a) return; if (!this.keys[k]) this.press(a); this.keys[k] = true;
     });
     addEventListener('keyup', (e) => { const k = e.code === 'Space' ? ' ' : e.key.toLowerCase(); this.keys[k] = false; });
