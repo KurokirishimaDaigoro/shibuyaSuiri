@@ -52,17 +52,19 @@ vec3 envCity(vec3 r){ // 車体などの映り込み用の疑似環境
 
 // ---------------- 濡れた路面 ----------------
 export function groundMaterial(maskTex, reflTex, texMat, paint = false) {
+  const uniforms = { ...U, uMask: { value: maskTex }, uRefl: { value: reflTex }, uTexMat: { value: texMat } };
+  if (paint) uniforms.uPaintColors = { value: new Float32Array([.85, .85, .82, .9, .62, .12]) };
   return new THREE.ShaderMaterial({
-    uniforms: { ...U, uMask: { value: maskTex }, uRefl: { value: reflTex }, uTexMat: { value: texMat }, uPaint: { value: paint ? 1 : 0 } },
+    uniforms,
     defines: paint ? { PAINT: 1 } : {},
     vertexShader: /* glsl */`
       uniform mat4 uTexMat; varying vec3 vW; varying vec4 vRP;
       #ifdef PAINT
-      attribute vec3 color; varying vec3 vCol;
+      attribute float aPaint; uniform vec3 uPaintColors[2]; varying vec3 vCol;
       #endif
       void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vRP=uTexMat*vec4(w.x,0.,w.z,1.);
         #ifdef PAINT
-        vCol=color;
+        vCol=aPaint < .5 ? uPaintColors[0] : uPaintColors[1];
         #endif
         gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: COMMON + /* glsl */`

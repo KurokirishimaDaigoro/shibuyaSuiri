@@ -34,9 +34,9 @@ export function buildStreets(world, scene, lights, mirror) {
     pos.push(...A, ...B, ...C, ...D);
     if (up) indices.push(v, v+1, v+2, v, v+2, v+3);
     else indices.push(v, v+2, v+1, v, v+3, v+2);
-    for (let i = 0; i < 4; i++) col.push(...c);
+    col.push(c, c, c, c);
   };
-  const WHITE = [.85, .85, .82], YEL = [.9, .62, .12];
+  const WHITE = 0, YEL = 1; // uPaintColors の順序
   const o = {}, o2 = {};
   const line = (E, s0, s1, off, wid, c, dash) => {
     const step = dash ? 8 : 3;
@@ -98,7 +98,8 @@ export function buildStreets(world, scene, lights, mirror) {
     for (const c of sg.corners) lights.push({ x: c[0], y: 4, z: c[1], r: 1, g: .85, b: .7, i: 1.4, rad: 18, nl: 1 });
   }
   {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('aPaint', new THREE.Uint8BufferAttribute(col, 1));
     g.setIndex(indices);
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, groundMaterial(maskTex, mirror.rt.texture, mirror.texMat, true)); m.layers.set(1); scene.add(m);
