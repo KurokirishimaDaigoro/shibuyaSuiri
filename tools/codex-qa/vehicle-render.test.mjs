@@ -110,3 +110,20 @@ test('車体色の部分転送は未送信の再塗装と描画枠の詰め直�
   tick();
   assert.equal(colors.version,version);
 });
+
+test('単独の制動は1台分だけ転送し、未描画の点滅更新も保持する',()=>{
+  const t=fixture(220);
+  for(const car of t.cars) car.z=0;
+  const tick=()=>t.update(1/60,0,{x:0,z:0},[],true);
+  tick();
+  const state=t.cars[0].mesh.geometry.attributes.aSt;
+  state.onUploadCallback();
+  t.cars[3].brake=1;
+  tick();
+  assert.deepEqual(state.updateRanges,[{start:12,count:4}]);
+  t.cars[1].blinkOn=-1;
+  tick();
+  assert.deepEqual(state.updateRanges,[{start:4,count:12}]);
+  assert.equal(state.getX(3),1);
+  assert.equal(state.getZ(1),-1);
+});

@@ -1,3 +1,4 @@
+import { uploadSlots, clearUploadedSlots } from './instanceUpload.js';
 // 歩行者：インスタンス描画、歩道を歩く群衆＋スクランブル交差点を渡る人々
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -35,21 +36,6 @@ export function pedGeometry() {
 const COATS = [[.05, .05, .06], [.08, .08, .1], [.25, .22, .2], [.4, .36, .3], [.12, .14, .22], [.5, .5, .5], [.6, .58, .55], [.3, .08, .1], [.1, .2, .15], [.7, .65, .55], [.02, .02, .02], [.35, .3, .45]];
 const UMB = [[.92, .94, .96], [.92, .94, .96], [.92, .94, .96], [.03, .03, .04], [.05, .07, .15], [.5, .05, .08], [.6, .5, .35], [.12, .3, .3], [.7, .3, .5]];
 
-// 描画前の複数更新で未転送の色を落とさず、転送範囲を一つに保つ。
-function uploadColors(attribute, first, last) {
-  const start = first * attribute.itemSize;
-  const end = (last + 1) * attribute.itemSize;
-  const pending = attribute.updateRanges[0];
-  if (pending) {
-    const limit = Math.max(end, pending.start + pending.count);
-    pending.start = Math.min(start, pending.start);
-    pending.count = limit - pending.start;
-  } else {
-    attribute.addUpdateRange(start, end - start);
-  }
-  attribute.needsUpdate = true;
-}
-
 export class Crowd {
   constructor(world, scene, n = 420, nScr = 130) {
     this.W = world; this.R = rng(99); this.o = {};
@@ -60,6 +46,8 @@ export class Crowd {
     const g = pedGeometry(); this.aP = new Float32Array(N * 4); const c1 = new Float32Array(N * 3), c2 = new Float32Array(N * 3);
     g.setAttribute('aP', new THREE.InstancedBufferAttribute(this.aP, 4).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aC1', new THREE.InstancedBufferAttribute(c1, 3)); g.setAttribute('aC2', new THREE.InstancedBufferAttribute(c2, 3));
+    g.attributes.aC1.onUpload(clearUploadedSlots);
+    g.attributes.aC2.onUpload(clearUploadedSlots);
     this.mesh = new THREE.InstancedMesh(g, pedMaterial(), N); this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(this.mesh);
     this.peds = [];
@@ -203,8 +191,8 @@ export class Crowd {
     aP.addUpdateRange(0, this.mesh.count * aP.itemSize);
     aP.needsUpdate = true;
     if (this.firstColor >= 0) {
-      uploadColors(aC1, this.firstColor, this.lastColor);
-      uploadColors(aC2, this.firstColor, this.lastColor);
+      uploadSlots(aC1, this.firstColor, this.lastColor);
+      uploadSlots(aC2, this.firstColor, this.lastColor);
     }
   }
   // ---- 戦闘・ステルス用 ----
