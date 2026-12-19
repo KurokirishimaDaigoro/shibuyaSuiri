@@ -283,6 +283,12 @@ export function carMaterial() {
       void main(){
         vec3 N=normalize(vN), V=normalize(cameraPosition-vW);
         int p=int(vPart+.5); vec3 alb=vCol; float rough=.25, metal=0., coat=1.; vec3 emi=vec3(0.);
+        // タクシーの行灯は拡散板。バスの行先表示（同じ部品番号）は従来どおり。
+        if(p==7 && vL.y<2.){
+          vec3 signColor=vec3(1.,.74,.26)*(.14+1.02*vSt.y)+uAmb*.22;
+          gl_FragColor=vec4(fogIt(signColor,vW),1.);
+          return;
+        }
         if(p==1){ alb=vec3(.01,.012,.016); rough=.05; coat=1.4; }
         else if(p==2){ alb=vec3(.02); rough=.8; coat=.1; }
         else if(p==3){ alb=vec3(.3); rough=.2; coat=.6; }

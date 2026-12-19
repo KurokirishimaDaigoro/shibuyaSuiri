@@ -35,14 +35,20 @@ const assert = require('node:assert/strict');
         renderer.readRenderTargetPixels(target,64,32,1,1,pixel);
         return Math.max(...pixel.slice(0,3));
       }
-      window.results=[measure(6,0),measure(6,.1),measure(6,1),measure(5,0)];
+      window.results=[measure(6,0),measure(6,.1),measure(6,1),measure(5,0),measure(7,0),measure(7,1)];
+      g.translate(0,2.85,0);
+      scene.children[0].computeBoundingSphere();
+      camera.position.y=2.85;
+      window.results.push(measure(7,0));
     `},bundle:true,write:false});
     await page.addScriptTag({content:source.outputFiles[0].text});
     const levels=await page.evaluate(()=>window.results);
     console.log(levels);
     assert.deepEqual(errors,[]);
-    const [dark,dim,bright,brake]=levels;
+    const [dark,dim,bright,brake,roof,litRoof,bus]=levels;
     assert.ok(dark>0 && dark<dim && dim<bright);
+    assert.ok(bus>1.7, "Bus sign still uses the original emission");
+    assert.ok(roof>0.5 && roof<1.5 && litRoof<1.5,'Roof sign must retain its tint without excessive bloom');
     assert.ok(bright<1 && brake>1,'Only the brake light should exceed the bloom threshold');
   } finally { await browser.close(); }
 })();
