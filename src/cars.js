@@ -100,6 +100,21 @@ function uploadVisible(attribute, count) {
   attribute.needsUpdate = true;
 }
 
+// 再塗装と描画枠の移動が同じ描画前に起きても、未送信の色を一つの範囲にまとめる。
+function writeColor(attribute, slot, color) {
+  attribute.setXYZ(slot, color[0], color[1], color[2]);
+  const start = slot * attribute.itemSize;
+  const pending = attribute.updateRanges[0];
+  if (pending) {
+    const end = Math.max(pending.start + pending.count, start + attribute.itemSize);
+    pending.start = Math.min(pending.start, start);
+    pending.count = end - pending.start;
+  } else {
+    attribute.addUpdateRange(start, attribute.itemSize);
+  }
+  attribute.needsUpdate = true;
+}
+
 export class Traffic {
   constructor(world, scene, count = 320) {
     this.W = world; this.R = rng(55); this.o = {};
@@ -261,8 +276,7 @@ export class Traffic {
       if (moved) {
         car.drawIndex = slot;
         const color = car.drawColor ?? car.col;
-        aCol.setXYZ(slot, color[0], color[1], color[2]);
-        aCol.needsUpdate = true;
+        writeColor(aCol, slot, color);
       }
       ob.position.set(car.rx, car.bump || 0, car.rz); ob.rotation.set(car.pitch || 0, car.rh, car.roll || 0); ob.updateMatrix();
       mesh.setMatrixAt(slot, ob.matrix);
@@ -288,8 +302,7 @@ export class Traffic {
     car.drawColor = c;
     if (car.drawIndex < 0) return;
     const a = car.mesh.geometry.attributes.aCol;
-    a.setXYZ(car.drawIndex, c[0], c[1], c[2]);
-    a.needsUpdate = true;
+    writeColor(a, car.drawIndex, c);
   }
   nearest(x, z, maxD) { let best = null, bd = maxD; for (const c of this.cars) { if (c.hidden) continue; const d = Math.hypot(c.rx - x, c.rz - z); if (d < bd) { bd = d; best = c; } } return best; }
 }
@@ -370,8 +383,9 @@ export class Driver {
         const moved = (nx - pos.x) * px + (nz - pos.z) * pz;
         nx = pos.x; nz = pos.z;
         const rest = Math.min(push, Math.max(0, push - moved));
-        const other = this.resolveWalls(o.x + px * rest, o.z + pz * rest, o, Math.sin(o.rh), Math.cos(o.rh));
-        const blocked = rest - ((other.x - o.x) * px + (other.z - o.z) * pz);
+        // 走行車の経路位置は描画より先行する。接触判定と同じ位置から分離する。
+        const other = this.resolveWalls(o.rx + px * rest, o.rz + pz * rest, o, Math.sin(o.rh), Math.cos(o.rh));
+        const blocked = rest - ((other.x - o.rx) * px + (other.z - o.rz) * pz);
         o.rx = o.x = other.x; o.rz = o.z = other.z;
         if (other.hit && blocked > 1e-8) {
           const extra = Math.min(rest, blocked);
