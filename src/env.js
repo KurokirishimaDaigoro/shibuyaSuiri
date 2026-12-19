@@ -21,14 +21,21 @@ export class Mirror {
     cam.far = camera.far; cam.near = camera.near; cam.updateMatrixWorld(); cam.projectionMatrix.copy(camera.projectionMatrix);
     this.texMat.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1); this.texMat.multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     // 斜めクリップ面
-    v.plane.setFromNormalAndCoplanarPoint(v.n, new THREE.Vector3(0, 0, 0)); v.plane.applyMatrix4(cam.matrixWorldInverse);
+    v.plane.set(v.n, 0); v.plane.applyMatrix4(cam.matrixWorldInverse);
     v.clip.set(v.plane.normal.x, v.plane.normal.y, v.plane.normal.z, v.plane.constant);
     const pm = cam.projectionMatrix; const q = v.q;
     q.x = (Math.sign(v.clip.x) + pm.elements[8]) / pm.elements[0]; q.y = (Math.sign(v.clip.y) + pm.elements[9]) / pm.elements[5]; q.z = -1; q.w = (1 + pm.elements[10]) / pm.elements[14];
     v.clip.multiplyScalar(2 / v.clip.dot(q));
     pm.elements[2] = v.clip.x; pm.elements[6] = v.clip.y; pm.elements[10] = v.clip.z + 1 - .003; pm.elements[14] = v.clip.w;
     cam.layers.set(0);
-    const prev = renderer.getRenderTarget(); renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(scene, cam); renderer.setRenderTarget(prev);
+    const prev = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(this.rt);
+      if (!renderer.autoClear || !renderer.autoClearColor || !renderer.autoClearDepth) renderer.clear();
+      renderer.render(scene, cam);
+    } finally {
+      renderer.setRenderTarget(prev);
+    }
   }
 }
 
