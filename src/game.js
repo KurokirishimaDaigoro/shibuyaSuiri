@@ -314,7 +314,7 @@ export class Game {
     this.ghostMesh.visible = false;
     if (!this.gEndBound) { this.gEndBound = true; document.addEventListener('click', (e) => { if (e.target.closest?.('.gEnd') && this.player.ghost && !this.ended) this.endGame(null, this.player.ghost.reason + '（観戦を終えた）'); }); }
     this.fx.banner(reason, '幽霊になって街を見て回れる。試合の結末を見届けよう', 'lose');
-    this.feed('👻 あなたは幽霊になった。誰にも見えず、何にも触れられない。建物もすり抜けられる', 'warn');
+    this.feed('👻 あなたは幽霊になった。誰にも見えず、何にも触れられない。建物もすり抜けられる', 'warn'); this.feed('👻 幽霊には、誰がクロか見える（赤い「クロ」の札）', 'warn');
   }
   ghostUpdate(dt) {
     const P = this.player, G = P.ghost; if (!G) return; G.t += dt;
@@ -1200,15 +1200,15 @@ export class Game {
     for (const h of this.all) {
       if (h.isPlayer) continue; const t = this.tag('h' + h.cid, 'name');
       if (h.gone || (h.dead && !this.bodies.find(b => b.v === h && !b.cleared))) { hideTag(t); continue; }
-      const mate = P.role === 'kuro' && h.role === 'kuro', tgt = P.role === 'kuro' && P.grudge === h;
+      const mate = (P.role === 'kuro' || !!P.ghost) && h.role === 'kuro', tgt = P.role === 'kuro' && !P.ghost && P.grudge === h; /* 幽霊には誰がクロか見える（何もできないので試合には影響しない。結末を見届ける楽しみ） */
       if (h.inCar && !mate) { hideTag(t); continue; } // 運転中は顔が見えない（仲間のクロにだけ分かる）
-      const maxD = tgt ? 90 : h.dead ? 30 : 34;
+      const maxD = tgt ? 90 : h.dead ? 30 : P.ghost ? 60 : 34;
       if ((h.x - camera.position.x) ** 2 + (h.z - camera.position.z) ** 2 >= maxD * maxD) {
         h.tagVis = undefined;
         hideTag(t);
         continue;
       }
-      const vis = h.dead || h.tagVis === undefined || this.fr % 10 === 0 ? (h.tagVis = this.stealth.los(camera.position.x, camera.position.z, camera.position.y, h.x, h.z, 1.6)) : h.tagVis;
+      const vis = P.ghost ? true : h.dead || h.tagVis === undefined || this.fr % 10 === 0 ? (h.tagVis = this.stealth.los(camera.position.x, camera.position.z, camera.position.y, h.x, h.z, 1.6)) : h.tagVis;
       const html = h.dead ? `<span class="body">遺体：${esc(h.s)}</span>` : `${tgt ? '<em class="tgt">恨み</em>' : mate ? '<em class="mate">クロ</em>' : ''}<span style="color:${cssHex(h.def.accent)}">${esc(h.s)}</span>${h.hp < h.maxHp - 1 ? `<u style="width:${h.hp / h.maxHp * 34}px"></u>` : ''}`;
       this.place(t, h.x, h.dead ? .8 : 2.15, h.z, camera, maxD, html, vis || tgt ? 1 : 0);
     }
