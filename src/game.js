@@ -298,7 +298,7 @@ export class Game {
     for (const h of this.all) { if (!h.partMesh) { h.partMesh = partMesh(); h.root.add(h.partMesh); } h.part = 0; }
     for (const p of this.pickups) { p.drop = false; p.holder = null; p.freeAt = null; this.placePickup(p); }
     this.koban.used = false; this.bodies = []; this.log = []; this.feedList = []; this.time = T.match.time; this.elapsed = 0; this.sudden = false; this.suddenT = 0; this.meetCd = 25; this.meeting = null; this.ended = false;
-    this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = []; this.evT = T.events.first; this.tips = []; this.dark = null; this.evN = 0;
+    this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = []; this.evT = T.events.first; this.tips = []; this.dark = null; this.evN = 0; this.lastHeard = null;
     this.police.reset(); this.combat.clearEffects(); this.repairT = 0; this.changeT = 0; this.active = true; this.watch = { mobs: 0, named: 0 }; this.wT = 0;
     $('#ghud').hidden = false; $('#feed').innerHTML = '';
     /* 恨みの理由（世界観の味付け。役の発表と結果画面に出る。仲間どうしで重ならない） */
@@ -372,7 +372,7 @@ export class Game {
   }
   heard(x, z, what) {
     const P = this.player; const d = Math.hypot(P.x - x, P.z - z); if (d < 30) return;
-    if (d < (P.skill === 'ears' ? 600 : 160)) { const dir = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((Math.atan2(x - P.x, -(z - P.z)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8]; const H = this.lastHeard; if (H && H.what === what && this.elapsed - H.t < 6 && Math.hypot(H.x - x, H.z - z) < 40) { H.t = this.elapsed; H.n++; if (P.skill === 'ears') this.ping = { x, z, t: 6 }; return; } /* 続けざまの銃声は1行にまとめる */
+    if (d < (P.skill === 'ears' ? 600 : 160)) { const dir = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((Math.atan2(x - P.x, -(z - P.z)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8]; const H = this.lastHeard; if (H && H.what === what && this.elapsed - H.t < T.feed.soundMergeT && Math.hypot(H.x - x, H.z - z) < T.feed.soundMergeR) { H.t = this.elapsed; H.n++; if (P.skill === 'ears') this.ping = { x, z, t: 6 }; return; } /* 続けざまの銃声は1行にまとめる */
       this.lastHeard = { what, x, z, t: this.elapsed, n: 1 }; this.feed(`${what}：${dir}、${this.zone(x, z)}の方（${Math.round(d / 10) * 10}m）`, 'warn'); if (P.skill === 'ears') this.ping = { x, z, t: 6 }; }
   }
   died(v, killer, weapon) {
