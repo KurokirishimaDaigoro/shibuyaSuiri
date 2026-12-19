@@ -79,3 +79,34 @@ test('灯火が変わらない車種は再送せず、昼夜・制動・点滅�
   assert.equal(state.getZ(0),-1);
   assert.equal(state.version,version+3);
 });
+
+test('車体色の部分転送は未送信の再塗装と描画枠の詰め直しを両方含む',()=>{
+  const t=fixture(220);
+  for(const [i,c] of t.cars.entries()){
+    c.hidden=i>=4;
+    c.z=0;
+  }
+  const tick=()=>t.update(1/60,0,{x:0,z:0},[],true);
+  tick();
+  const [a,b,c,d]=t.cars;
+  const colors=a.mesh.geometry.attributes.aCol;
+  colors.clearUpdateRanges();
+  const bytes=()=>4*(colors.updateRanges.length
+    ? colors.updateRanges.reduce((n,r)=>n+r.count,0) : colors.array.length);
+  t.setColor(d,[0,0,1]);
+  assert.equal(bytes(),12);
+  assert.deepEqual(colors.updateRanges,[{start:9,count:3}]);
+  t.setColor(b,[0,1,0]);
+  for(let i=0;i<100;i++) t.setColor(c,[1,0,0]);
+  assert.deepEqual(colors.updateRanges,[{start:3,count:9}]);
+  colors.clearUpdateRanges();
+  t.setColor(a,[0,1,0]);
+  b.hidden=true;
+  tick();
+  assert.deepEqual(colors.updateRanges,[{start:0,count:9}]);
+  assert.deepEqual([...colors.array.slice(0,9)],[0,1,0,1,0,0,0,0,1]);
+  colors.clearUpdateRanges();
+  const version=colors.version;
+  tick();
+  assert.equal(colors.version,version);
+});

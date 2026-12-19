@@ -9,7 +9,7 @@ function car(rx = 150, options = {}) {
   return {
     rx, x: rx, rz: 0, z: 0, h: 0, rh: 0, s: 0, v: 0, vmax: 12, idx: 0,
     ai: true, type: 'sedan', col: [.2, .3, .4], e: { cls: 'primary', w: 6, len: 500 },
-    mesh: { count: 0, instanceMatrix: new InstancedBufferAttribute(new Float32Array(16),16), setMatrixAt() {}, geometry: { attributes: { aCol: { setXYZ() {} }, aSt: new InstancedBufferAttribute(new Float32Array(4),4) } } },
+    mesh: { count: 0, instanceMatrix: new InstancedBufferAttribute(new Float32Array(16),16), setMatrixAt() {}, geometry: { attributes: { aCol: new InstancedBufferAttribute(new Float32Array(3),3), aSt: new InstancedBufferAttribute(new Float32Array(4),4) } } },
     ...options,
   };
 }
