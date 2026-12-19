@@ -1047,7 +1047,7 @@ export class Game {
     if (hk && (hk.isPlayer || this.R() < .7)) {
       if (k.dark) lines.push([hk, `防犯カメラを見たけど、${k.zone}は停電で止まってた`]);
       else { let cam = k.snap.filter(s => s.h !== hk && !s.h.dead && !s.h.gone && Math.hypot(s.x - k.x, s.z - k.z) < 50).map(s => s.h); if (hk.role === 'kuro' && !hk.isPlayer) cam = cam.filter(h => h.role !== 'kuro');
-        cam = shuffle(cam, this.R).slice(0, 4); lines.push([hk, cam.length ? `防犯カメラのログ：事件のころ${k.zone}の現場近く（50m以内）に映っていたのは、${cam.map(h => h.s).join('、')}` : `防犯カメラのログ：事件のころ、現場の近くには誰も映っていなかった`]); for (const h of cam) add(h, .5); } }
+        cam = shuffle(cam, this.R).slice(0, 4); lines.push([hk, cam.length ? `防犯カメラのログ：事件のころ${k.zone}の現場近く（50m以内）に映っていたのは、${cam.map(h => h.s).join('、')}` : `防犯カメラのログ：事件のころ、現場の近くには誰も映っていなかった`]); for (const h of cam) add(h, cam.length === 1 ? T.vote.camSolo : T.vote.camEach); /* 1人だけ映っていれば強い証拠。ただしそれだけでは連行に届かない重さ */ } }
     /* 居場所の証言：現場に近かった人から（多すぎると間延びするので最大4人） */
     const near = speak.filter(o => o.d < 160).sort((a, b) => a.d - b.d).slice(0, 4);
     if (killer && !killer.isPlayer && speak.some(o => o.h === killer) && !near.some(o => o.h === killer)) near.push(speak.find(o => o.h === killer));
@@ -1103,7 +1103,8 @@ export class Game {
       // 自分の目で見た相手がいれば、その人
       const seen = h.mem.filter(m => m.who?.def && !m.who.dead && !m.who.gone && m.who !== h && ['kill', 'stab', 'shot', 'car'].includes(m.what)).pop();
       if (h.role === 'shiro' && seen) best = seen.who;
-      if (h.role === 'kuro' && !best) { const t = M.alive.filter(o => o.role === 'shiro' && o !== h); best = t[Math.floor(this.R() * t.length)]; }
+      if (h.role === 'kuro' && (!best || bs < T.vote.kuroFollow)) { /* 根拠の薄い疑いには票を合わせない：スキップするか、ばらばらのシロに入れる（クロの票がまとまって無実の人が追い出されるのを防ぐ） */
+        const t = M.alive.filter(o => o.role === 'shiro' && o !== h); best = this.R() < T.vote.kuroSkip ? null : t[Math.floor(this.R() * t.length)]; }
       if (h.role === 'shiro' && !seen) { if (bs < 1) best = null; else if (bs < 3) best = this.R() < (bs < 2 ? .8 : .45) ? null : best; }
       cast(h, best);
     }
@@ -1112,7 +1113,8 @@ export class Game {
     // 票を表示
     for (const [who, tgt] of M.votes) { const b = el.querySelector(`.mp[data-i="${tgt ? tgt.cid : -1}"] .vt`); if (b) b.innerHTML += `<i style="background:${cssHex(who.def.jacket)}"></i>`; }
     const out = document.createElement('div'); out.className = 'mout';
-    if (top === -1 || top === null || tie || tv <= skip) { out.textContent = '誰も連行されなかった'; M.out = null; }
+    const short = top !== -1 && top !== null && !tie && tv > skip && tv < Math.ceil(M.votes.size * T.vote.minShare); /* 票が割れて少数の票だけで決まるのを防ぐ */
+    if (top === -1 || top === null || tie || tv <= skip || short) { out.textContent = short ? '票が足りず、誰も連行されなかった' : '誰も連行されなかった'; M.out = null; }
     else { const h = this.all.find(o => o.cid === top); M.out = h; out.innerHTML = `<b>${esc(h.name)}</b> は連行された。<br>${esc(h.s)}は <span class="${h.role}">${h.role === 'kuro' ? 'クロ' : 'シロ'}</span> だった。`; }
     el.querySelector('.mc').appendChild(out); el.querySelector('.mskip').disabled = true;
   }
