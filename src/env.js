@@ -34,18 +34,41 @@ export class Mirror {
 
 // ---- 静的ライト（街灯・看板）のライトマップ焼き込み ----
 export function bakeLightMap(lights, R, N = 1024) {
-  const k = N / (2 * R); const acc = new Float32Array(N * N * 3);
-  for (const l of lights) {
-    const rad = l.rad * (l.lamp ? 1 : .8); if (!l.i) continue;
-    const hf = Math.exp(-Math.max(0, l.y - 2) / 9); const I = l.i * hf * .2;
-    const cx = (l.x + R) * k, cz = (l.z + R) * k, rp = rad * k; const i0 = Math.max(0, Math.floor(cx - rp)), i1 = Math.min(N - 1, Math.ceil(cx + rp)), j0 = Math.max(0, Math.floor(cz - rp)), j1 = Math.min(N - 1, Math.ceil(cz + rp));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const d = Math.hypot(i + .5 - cx, j + .5 - cz) / rp; if (d >= 1) continue; const f = (1 - d) * (1 - d) * I; const o = (j * N + i) * 3;
-      acc[o] += l.r * f; acc[o + 1] += l.g * f; acc[o + 2] += l.b * f;
+  const k = N / (2 * R);
+  // Reuse one strip of float RGB sums. Keep the original light order in each pixel.
+  const rows = Math.min(64, N);
+  const acc = new Float32Array(N * rows * 3);
+  const data = new Uint16Array(N * N * 4);
+  const opaque = THREE.DataUtils.toHalfFloat(1);
+  for (let top = 0; top < N; top += rows) {
+    const end = Math.min(top + rows, N);
+    acc.fill(0);
+    for (const l of lights) {
+      if (!l.i) continue;
+      const rp = l.rad * (l.lamp ? 1 : .8) * k;
+      const cz = (l.z + R) * k;
+      if (cz + rp <= top || cz - rp >= end) continue;
+      const cx = (l.x + R) * k;
+      const intensity = l.i * Math.exp(-Math.max(0, l.y - 2) / 9) * .2;
+      const i0 = Math.max(0, Math.floor(cx - rp)), i1 = Math.min(N - 1, Math.ceil(cx + rp));
+      const j0 = Math.max(top, Math.floor(cz - rp)), j1 = Math.min(end - 1, Math.ceil(cz + rp));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const d = Math.hypot(i + .5 - cx, j + .5 - cz) / rp;
+        if (d >= 1) continue;
+        const f = (1 - d) * (1 - d) * intensity;
+        const o = ((j - top) * N + i) * 3;
+        acc[o] += l.r * f; acc[o + 1] += l.g * f; acc[o + 2] += l.b * f;
+      }
+    }
+    for (let p = 0, out = top * N * 4; p < (end - top) * N * 3; p += 3, out += 4) {
+      data[out + 3] = opaque;
+      if (!acc[p] && !acc[p + 1] && !acc[p + 2]) continue;
+      for (let c = 0; c < 3; c++) {
+        const v = acc[p + c];
+        data[out + c] = THREE.DataUtils.toHalfFloat(v / (1 + v * .6));
+      }
     }
   }
-  const data = new Uint16Array(N * N * 4);
-  for (let p = 0; p < N * N; p++) { for (let c = 0; c < 3; c++) { const v = acc[p * 3 + c]; data[p * 4 + c] = THREE.DataUtils.toHalfFloat(v / (1 + v * .6)); } data[p * 4 + 3] = THREE.DataUtils.toHalfFloat(1); }
   const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.HalfFloatType); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 
