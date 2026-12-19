@@ -99,7 +99,9 @@ export function groundMaterial(maskTex, reflTex, texMat, paint = false) {
           alb=vCol*(.75+.25*n2); puddle*=.4;
         #endif
         float wet=uWet; puddle*=wet;
-        vec2 rp=ripples(vW.xz,uTime)*uRain*(.4+.6*puddle);
+        // Weather eases toward zero. Below one 16-bit rain step no drops are visible.
+        vec2 rp=vec2(0.);
+        if(uRain>=1./65535.) rp=ripples(vW.xz,uTime)*uRain*(.4+.6*puddle);
         vec3 N=normalize(vec3(rp.x*.7+(n2-.5)*.05*(1.-puddle)*wet, 1., rp.y*.7+(vnoise(vW.zx*2.7)-.5)*.05*(1.-puddle)*wet));
         vec3 V=normalize(cameraPosition-vW);
         float rough=mix(.75, mix(.28,.03,puddle), wet);
