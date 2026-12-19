@@ -35,6 +35,21 @@ export function pedGeometry() {
 const COATS = [[.05, .05, .06], [.08, .08, .1], [.25, .22, .2], [.4, .36, .3], [.12, .14, .22], [.5, .5, .5], [.6, .58, .55], [.3, .08, .1], [.1, .2, .15], [.7, .65, .55], [.02, .02, .02], [.35, .3, .45]];
 const UMB = [[.92, .94, .96], [.92, .94, .96], [.92, .94, .96], [.03, .03, .04], [.05, .07, .15], [.5, .05, .08], [.6, .5, .35], [.12, .3, .3], [.7, .3, .5]];
 
+// 描画前の複数更新で未転送の色を落とさず、転送範囲を一つに保つ。
+function uploadColors(attribute, first, last) {
+  const start = first * attribute.itemSize;
+  const end = (last + 1) * attribute.itemSize;
+  const pending = attribute.updateRanges[0];
+  if (pending) {
+    const limit = Math.max(end, pending.start + pending.count);
+    pending.start = Math.min(start, pending.start);
+    pending.count = limit - pending.start;
+  } else {
+    attribute.addUpdateRange(start, end - start);
+  }
+  attribute.needsUpdate = true;
+}
+
 export class Crowd {
   constructor(world, scene, n = 420, nScr = 130) {
     this.W = world; this.R = rng(99); this.o = {};
@@ -100,7 +115,9 @@ export class Crowd {
       this.owners[slot] = p.i;
       aC1.array.set(p.coat, slot * 3);
       aC2.array.set(p.umbrella, slot * 3);
-      this.colorsChanged = true;
+      // 描画枠は昇順に埋めるので、変更した両端だけを記録する。
+      if (this.firstColor < 0) this.firstColor = slot;
+      this.lastColor = slot;
     }
     aP.setXYZW(slot, p.ph, motion, umbrella, 1);
     return slot;
@@ -109,7 +126,7 @@ export class Crowd {
     const sg = this.sg; const st = sg ? this.W.signalState(sg, t) : null;
     const ob = this.ob;
     this.mesh.count = 0;
-    this.colorsChanged = false;
+    this.firstColor = -1;
     for (const p of this.peds) {
       let moving = true;
       if (p.dead) {
@@ -185,7 +202,10 @@ export class Crowd {
     aP.clearUpdateRanges();
     aP.addUpdateRange(0, this.mesh.count * aP.itemSize);
     aP.needsUpdate = true;
-    if (this.colorsChanged) aC1.needsUpdate = aC2.needsUpdate = true;
+    if (this.firstColor >= 0) {
+      uploadColors(aC1, this.firstColor, this.lastColor);
+      uploadColors(aC2, this.firstColor, this.lastColor);
+    }
   }
   // ---- 戦闘・ステルス用 ----
   kill(p, fromH) { if (p.dead) return; p.dead = true; p.deadT = 0; p.panic = 0; p.free = false; let d = fromH - p.rh; d = Math.atan2(Math.sin(d), Math.cos(d)); p.fall = Math.cos(d) > 0 ? -1 : 1; p.x = p.rx; p.z = p.rz; }

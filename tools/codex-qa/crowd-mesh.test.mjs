@@ -44,3 +44,26 @@ test('遠方から戻った群衆の色・位置と転倒状態が描画枠に�
   assert.deepEqual(aC1.array.slice(0,3),colors[0].slice(0,3));
   assert.equal(c.mesh.instanceMatrix.array[28],10);
 });
+
+test('服と傘は変更枠だけ転送し、描画前に人数が減っても未送信枠を保持する',()=>{
+  const edge={len:50,cls:'footway',pts:[0,0,0,50],w:2};
+  const world={edges:[edge],buildingAt:()=>false,edgePoint(e,s,o){Object.assign(o,{x:0,z:s,dx:0,dz:1});}};
+  const c=new Crowd(world,new Scene(),280,0);
+  const {aC1,aC2}=c.mesh.geometry.attributes;
+  const tick=()=>c.update(1/60,0,{x:0,z:0},1,[]);
+  for(const p of c.peds) Object.assign(p,{dead:true,fall:1,rh:0,x:p.i<3?10:200,z:0});
+  tick();
+  c.peds[2].x=200;
+  c.peds[3].x=10;
+  tick();
+  for(const a of [aC1,aC2]) assert.deepEqual(a.updateRanges,[{start:6,count:3}]);
+  c.peds[0].x=200;
+  tick();
+  for(const a of [aC1,aC2]){
+    assert.deepEqual(a.updateRanges,[{start:0,count:9}]);
+    a.clearUpdateRanges();
+  }
+  const versions=[aC1.version,aC2.version];
+  tick();
+  assert.deepEqual([aC1.version,aC2.version],versions);
+});
