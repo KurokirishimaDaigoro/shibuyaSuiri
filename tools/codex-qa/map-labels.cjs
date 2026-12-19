@@ -43,5 +43,36 @@ const fs = require('node:fs');
       console.log(width,result);
       assert.deepEqual(result,[0,1,1]);
     }
+    const bench=await page.evaluate(()=>{
+      const label=hud.labels.find(l=>l.n==='スクランブル交差点');
+      const state={camera:{position:{x:0,z:90}},clock:'23:17',weather:'雨',kmh:0};
+      let x=-.6;
+      hud.v.project=()=>hud.v.set(x,-.1,0);
+      const run=moving=>{
+        const samples=[];
+        for(let i=0;i<9;i++){
+          const start=performance.now();
+          for(let j=0;j<2000;j++){
+            if(moving) x=j%2?-.6:-.5;
+            hud.update(0,state);
+          }
+          samples.push(performance.now()-start);
+        }
+        return samples.sort((a,b)=>a-b)[4];
+      };
+      const still=run(false), moving=run(true);
+      const start=label.el.style.transform;
+      x=-.4;
+      hud.update(0,state);
+      const moved=start!==label.el.style.transform;
+      x=2;
+      hud.update(0,state);
+      const hidden=label.el.style.opacity;
+      x=-.6;
+      hud.update(0,state);
+      return {still,moving,moved,hidden,restored:label.el.style.transform===start && label.el.style.opacity==='1'};
+    });
+    console.log(bench);
+    assert.ok(bench.moved && bench.hidden==='0' && bench.restored);
   } finally { await browser.close(); }
 })();
