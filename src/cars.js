@@ -38,16 +38,19 @@ function wheels(W, zs, r, wd) {
   }
   return out;
 }
-function lightsFR(W, zf, zr, yh, yt, wide) {
+function lightsFR(W, zf, zr, yh, yt, wide, front = zf + .03, rear = zr - .03) {
+  // 曲面の張り出しに合わせて外面を揃え、内側は元の取付位置まで延ばす。
+  const lamp = (w, h, x, y, face, base, part) =>
+    box(w, h, Math.abs(face - base), x, y, (face + base) / 2, part);
   const o = [];
   for (const sx of [1, -1]) {
-    o.push(box(.34, .12, .06, sx * (W / 2 - .3), yh, zf, 4));
-    o.push(box(wide ? .5 : .3, .14, .06, sx * (W / 2 - .28), yt, zr, 5));
-    o.push(box(.12, .07, .05, sx * (W / 2 - .08), yh - .1, zf - .01, 8));
-    o.push(box(.1, .07, .05, sx * (W / 2 - .07), yt - .14, zr + .01, 8));
+    o.push(lamp(.34, .12, sx * (W / 2 - .3), yh, front, zf - .03, 4));
+    o.push(lamp(wide ? .5 : .3, .14, sx * (W / 2 - .28), yt, rear, zr + .03, 5));
+    o.push(lamp(.12, .07, sx * (W / 2 - .08), yh - .1, front, zf - .035, 8));
+    o.push(lamp(.1, .07, sx * (W / 2 - .07), yt - .14, rear, zr + .035, 8));
     o.push(box(.08, .1, .2, sx * (W / 2 + .03), yh + .35, zf - 1.15, 0)); // ミラー
   }
-  o.push(box(.42, .12, .03, 0, yh - .2, zf + .01, 6), box(.42, .12, .03, 0, yt - .12, zr - .01, 6));
+  o.push(lamp(.42, .12, 0, yh - .2, front, zf - .005, 6), lamp(.42, .12, 0, yt - .12, rear, zr + .005, 6));
   return o;
 }
 
@@ -58,7 +61,7 @@ export function carGeometries() {
     const body = sideExtrude([[-2.3, .32], [2.3, .32], [2.36, .55], [2.25, .78], [1.0, .9], [-1.85, .95], [-2.3, .9], [-2.38, .6]], W);
     const glass = sideExtrude([[1.0, .88], [.15, 1.4], [-1.05, 1.42], [-1.85, .96]], W - .14, .03);
     const roof = box(W - .18, .05, 1.25, 0, 1.43, -.45, 0);
-    const parts = [tag(body, 0), tag(glass, 1), roof, box(.07, .5, .12, (W - .16) / 2, 1.15, -.35, 0), box(.07, .5, .12, -(W - .16) / 2, 1.15, -.35, 0), ...wheels(W, [1.42, -1.42], .33, .23), ...lightsFR(W, 2.32, -2.36, .66, .78, true), box(W - .1, .12, 4.4, 0, .26, 0, 2)];
+    const parts = [tag(body, 0), tag(glass, 1), roof, box(.07, .5, .12, (W - .16) / 2, 1.15, -.35, 0), box(.07, .5, .12, -(W - .16) / 2, 1.15, -.35, 0), ...wheels(W, [1.42, -1.42], .33, .23), ...lightsFR(W, 2.32, -2.36, .66, .78, true, 2.41, -2.43), box(W - .1, .12, 4.4, 0, .26, 0, 2)];
     G.sedan = mergeGeometries(parts.map(p => { p.deleteAttribute('uv'); return p; }));
     G.taxi = mergeGeometries([...parts, box(.4, .16, .14, 0, 1.53, -.1, 7)].map(p => { if (p.attributes.uv) p.deleteAttribute('uv'); return p; }));
   }
@@ -67,14 +70,14 @@ export function carGeometries() {
     const body = sideExtrude([[-1.7, .3], [1.7, .3], [1.72, .62], [1.55, .85], [1.2, .95], [-1.7, .98]], W);
     const glass = sideExtrude([[1.22, .93], [.85, 1.6], [-1.6, 1.62], [-1.7, .98]], W - .12, .03);
     const roof = box(W - .14, .06, 2.45, 0, 1.64, -.42, 0);
-    G.kei = mergeGeometries([tag(body, 0), tag(glass, 1), roof, box(.07, .66, .1, (W - .1) / 2, 1.28, -.25, 0), box(.07, .66, .1, -(W - .1) / 2, 1.28, -.25, 0), ...wheels(W, [1.1, -1.1], .29, .2), ...lightsFR(W, 1.72, -1.72, .7, .9, false), box(W - .1, .12, 3.2, 0, .24, 0, 2)]);
+    G.kei = mergeGeometries([tag(body, 0), tag(glass, 1), roof, box(.07, .66, .1, (W - .1) / 2, 1.28, -.25, 0), box(.07, .66, .1, -(W - .1) / 2, 1.28, -.25, 0), ...wheels(W, [1.1, -1.1], .29, .2), ...lightsFR(W, 1.72, -1.72, .7, .9, false, 1.77, -1.76), box(W - .1, .12, 3.2, 0, .24, 0, 2)]);
   }
   { // トラック
     const W = 2.0;
     const cab = sideExtrude([[1.1, .45], [3.1, .45], [3.15, 1.0], [3.05, 2.4], [2.0, 2.5], [1.1, 2.5]], W);
     const glass = sideExtrude([[3.08, 1.5], [3.0, 2.3], [2.1, 2.36], [2.1, 1.5]], W + .02, 0);
     const cargo = box(2.1, 2.3, 4.0, 0, 1.75, -1.05, 3);
-    G.truck = mergeGeometries([tag(cab, 0), tag(glass, 1), cargo, ...wheels(W, [2.3, -.4, -2.2], .45, .3), ...lightsFR(W, 3.16, -3.06, .8, .7, true), box(W - .1, .3, 6.2, 0, .45, 0, 2)]);
+    G.truck = mergeGeometries([tag(cab, 0), tag(glass, 1), cargo, ...wheels(W, [2.3, -.4, -2.2], .45, .3), ...lightsFR(W, 3.16, -3.06, .8, .7, true, 3.20, -3.11), box(W - .1, .3, 6.2, 0, .45, 0, 2)]);
   }
   { // 路線バス
     const W = 2.4;

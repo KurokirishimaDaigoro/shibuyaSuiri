@@ -32,3 +32,31 @@ test('車両の部品番号を正規化せず1バイトで保持する',()=>{
     assert.equal(part.count,g.attributes.position.count);
   }
 });
+
+import {Mesh, Raycaster, Vector3} from 'three';
+
+test('全車種で灯火とナンバープレートが車体に埋まらない',()=>{
+  const hidden=[];
+  for(const [type,g] of Object.entries(carGeometries())){
+    const mesh=new Mesh(g);
+    const {part,position}=g.attributes;
+    for(const sign of [1,-1]) for(const id of [sign===1?4:5,6,8]){
+      for(const side of id===6?[0]:[-1,1]){
+        const center=new Vector3();
+        let count=0;
+        for(let i=0;i<part.count;i++){
+          if(part.getX(i)!==id || position.getZ(i)*sign<=0 || (side && position.getX(i)*side<=0)) continue;
+          center.add(new Vector3().fromBufferAttribute(position,i));
+          count++;
+        }
+        assert.ok(count);
+        center.divideScalar(count);
+        center.z=10*sign;
+        const hit=new Raycaster(center,new Vector3(0,0,-sign)).intersectObject(mesh)[0];
+        if(!hit || part.getX(hit.face.a)!==id) hidden.push({type,sign,id,side});
+      }
+    }
+  }
+  console.log('hidden',hidden.length);
+  assert.deepEqual(hidden,[]);
+});
