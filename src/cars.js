@@ -156,6 +156,7 @@ export class Traffic {
     }
     this.R = trafficRandom;
     this.grid = new Map(); this.o = {};
+    this.farPhase = 0;
   }
   pickEdge() {
     // 従来と同じく、抽選値以上の累積重みを持つ最初の道路を選ぶ。
@@ -184,6 +185,7 @@ export class Traffic {
         target.wid = car.wid;
         if (occupied(target, target.x, target.z, this.cars)) continue;
         Object.assign(car, target);
+        car.skip = 0; // 前の経路で保留した時間は再配置先に適用しない。
       }
       car.rx = car.x; car.rz = car.z; car.rh = car.h; return true;
     }
@@ -258,11 +260,14 @@ export class Traffic {
   }
   update(dt, t, focus, extra, night) {
     this.buildGrid();
+    // At 20 fps, a time-based 60 Hz counter advances by three and skips two groups.
+    const phase = this.farPhase;
+    this.farPhase = (phase + 1) % 3;
     for (const car of this.cars) {
       if (!car.ai) continue;
       const dF = Math.hypot(car.x - focus.x, car.z - focus.z);
       if (dF > 380 && !car.mission) { this.spawn(car, focus.x, focus.z, 140, 330, true); continue; }
-      if (dF > 220 && ((t * 60 + car.idx) % 3 | 0) !== 0 && !car.mission) { car.skip = (car.skip || 0) + dt; continue; }
+      if (dF > 220 && (phase + car.idx) % 3 !== 0 && !car.mission) { car.skip = (car.skip || 0) + dt; continue; }
       const ddt = dt + (car.skip || 0); car.skip = 0;
       // 目標速度
       // 成功演出の実時間タイマーとは独立して、ゲーム内の停止指示を消化する。
