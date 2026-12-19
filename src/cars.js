@@ -119,7 +119,8 @@ export class Traffic {
     this.driveEdges = world.edges.filter(e => e.drive && e.len > 8);
     // 交通量の重み：幹線ほど多い
     const wcls = { trunk: 6, primary: 6, secondary: 4, tertiary: 2.5, residential: .6, unclassified: .6, service: .2, living_street: .3 };
-    this.weights = this.driveEdges.map(e => e.len * (wcls[e.cls] || .5)); this.wsum = this.weights.reduce((a, b) => a + b, 0);
+    this.wsum = 0;
+    this.cumulativeWeights = this.driveEdges.map(e => (this.wsum += e.len * (wcls[e.cls] || .5)));
     for (const t of this.types) {
       const n = Math.ceil(count * mix[t]) + (t === 'sedan' ? 2 : 0);
       const g = this.geo[t];
@@ -156,7 +157,17 @@ export class Traffic {
     this.R = trafficRandom;
     this.grid = new Map(); this.o = {};
   }
-  pickEdge() { let r = this.R() * this.wsum; for (let i = 0; i < this.weights.length; i++) { r -= this.weights[i]; if (r <= 0) return this.driveEdges[i]; } return this.driveEdges[0]; }
+  pickEdge() {
+    // 従来と同じく、抽選値以上の累積重みを持つ最初の道路を選ぶ。
+    const r = this.R() * this.wsum;
+    let lo = 0, hi = this.cumulativeWeights.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (this.cumulativeWeights[mid] < r) lo = mid + 1;
+      else hi = mid;
+    }
+    return this.driveEdges[lo];
+  }
   spawn(car, px, pz, rmin, rmax, avoidCars = false) {
     // 再配置が失敗しても走行中の座標や経路を上書きしない。
     const target = avoidCars ? (this.spawnCandidate ??= {}) : car;
