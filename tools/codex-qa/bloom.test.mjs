@@ -37,3 +37,32 @@ test('発光処理の終了時に明部抽出マテリアルも解放する', ()
   pass.dispose();
   assert.equal(released, 1);
 });
+
+test('明部抽出の出力を最初の縦ぼかしで再利用し、読み書きを分離する', () => {
+  for (const touch of [true, false]) {
+    const pass = new SceneBloom(new Vector2(844, 390), touch);
+    const original = pass.renderTargetBright;
+    const targets = new Set();
+    let output;
+    const renderer = {
+      getClearColor() {}, getClearAlpha() {}, setClearColor() {}, clear() {},
+      setRenderTarget(target) { output = target; targets.add(target); },
+      render(mesh) {
+        for (const uniform of Object.values(mesh.material.uniforms)) {
+          assert.notEqual(uniform.value, output.texture);
+        }
+      },
+    };
+    const input = { texture: {} };
+    for (const [w,h] of [[844,390], [390,844], [1920,1080]]) {
+      pass.setSize(w,h);
+      targets.clear();
+      pass.render(renderer, null, input, 0, false);
+      targets.delete(input);
+      assert.equal(targets.size, 10);
+      assert.ok(!targets.has(original));
+      assert.equal(pass.renderTargetBright, original);
+    }
+    pass.dispose();
+  }
+});
