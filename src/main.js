@@ -334,7 +334,7 @@ async function main() {
   $('#tLen').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; sel.len = b.dataset.v; document.querySelectorAll('#tLen button').forEach(x => x.classList.toggle('on', x === b)); });
   $('#tSide').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; sel.side = b.dataset.v; document.querySelectorAll('#tSide button').forEach(x => x.classList.toggle('on', x === b)); });
   const leaveCar = () => { if (driver.car) toggleCar(true); };
-  function showTitle() { resetInput(); input.crouch = false; mode = 'title'; document.body.classList.add('title'); leaveCar(); document.body.classList.remove('crime'); $('#title').hidden = false; $('#ghud').hidden = true; player.root.visible = false; $('#mission').hidden = true; $('#help').style.display = 'none'; }
+  function showTitle() { game.clearGhost(); resetInput(); input.crouch = false; mode = 'title'; document.body.classList.add('title'); leaveCar(); document.body.classList.remove('crime'); $('#title').hidden = false; $('#ghud').hidden = true; player.root.visible = false; $('#mission').hidden = true; $('#help').style.display = 'none'; }
   game.onTitle = showTitle;
   $('#tStart').addEventListener('click', () => { sound.start(); document.body.classList.remove('title'); setTimeout(() => { if (help) { help = false; $('#help').classList.add('min'); } }, 30000); leaveCar(); mode = 'crime'; document.body.classList.add('crime'); $('#title').hidden = true; $('#help').style.display = ''; player.root.visible = true; game.lastSel = { ...sel }; game.start(game.lastSel); yaw = player.h + Math.PI; pitch = .28; dist = 4.6; });
   $('#tFree').addEventListener('click', () => { sound.start(); document.body.classList.remove('title'); mode = 'free'; document.body.classList.remove('crime'); $('#title').hidden = true; $('#help').style.display = ''; player.root.visible = true; player.dead = false; player.hp = 100; player.weapon = 'fist'; const sp = game.nearWalk(12, 40); player.x = sp[0]; player.z = sp[1]; player.h = Math.PI; yaw = player.h + Math.PI; mission.timer = 3; });
@@ -361,9 +361,13 @@ async function main() {
     if (inp.help) { help = !help; $('#help').classList.toggle('min', !help); }
     if (mode === 'title') { for (const k in inp) if (typeof inp[k] === 'boolean') inp[k] = false; inp.ax = inp.ay = 0; }
     let car = driver.car;
-    if (mode === 'crime' && game.player.dead) { inp.f = inp.b = inp.l = inp.r = false; inp.ax = inp.ay = 0; }
+    /* 死後の幽霊観戦：車から降ろし、建物をすり抜けて動く（移動は game.ghostMove） */
+    const ghost = mode === 'crime' ? game.player.ghost : null;
+    if (ghost && car) { toggleCar(true); car = driver.car; }
+    if (ghost) game.ghostMove(dt, frozen ? {} : inp, yaw);
+    if (mode === 'crime' && (game.player.dead || ghost)) { inp.f = inp.b = inp.l = inp.r = false; inp.ax = inp.ay = 0; }
     if (car) { driver.update(dt, inp, traffic, (v) => { shake = Math.min(1, v / 15); sound.crash(v); }); player.x = car.x; player.z = car.z; player.h = car.h; }
-    else player.update(dt, frozen ? {} : inp, yaw, world, traffic.cars);
+    else if (!(ghost && !game.player.dead)) player.update(dt, frozen ? {} : inp, yaw, world, traffic.cars); /* 連行された幽霊は倒れる動きもなく、建物や車に押されないよう更新しない */
     // 犯罪モードの操作：攻撃・武器・E（車より状況に応じた行動を優先）
     let usedE = false;
     if (mode === 'crime' && !frozen) {
@@ -372,11 +376,11 @@ async function main() {
       usedE = !!game.ctxAct && !car;
       if (car && Math.abs(driver.v) > T.car.minSpeed) runOver(car);
     }
-    if (inp.interactDown && !usedE && !frozen && !(mode === 'crime' && game.player.dead)) toggleCar();
+    if (inp.interactDown && !usedE && !frozen && !(mode === 'crime' && (game.player.dead || ghost))) toggleCar();
     car = driver.car;
     const fxp = car ? car.x : player.x, fzp = car ? car.z : player.z, heading = car ? car.h : player.h;
     const night = U.uDay.value < .55;
-    traffic.update(dt, sigT, { x: fxp, z: fzp }, car ? [] : [{ x: player.x, z: player.z, r: 1.2, len: 1 }], night);
+    traffic.update(dt, sigT, { x: fxp, z: fzp }, car || ghost ? [] : [{ x: player.x, z: player.z, r: 1.2, len: 1 }], night);
     crowd.update(dt, sigT, { x: fxp, z: fzp }, env.rain, car ? [{ x: car.x + Math.sin(car.h) * 3, z: car.z + Math.cos(car.h) * 3, r: 5.5, v: car.v }] : []);
     sigT += dt; if ((sigT * 4 | 0) !== ((sigT - dt) * 4 | 0)) streets.updateSignals(sigT);
     const target = mode === 'free' ? mission.update(dt, fxp, fzp, !!car) : null;
@@ -384,11 +388,14 @@ async function main() {
     if (car && !fp) {
       if (clock.elapsedTime - lastDrag > 1.4) { let d = car.h + Math.PI - yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw += d * Math.min(1, dt * 2.5); pitch += (.2 - pitch) * Math.min(1, dt * 1.5); }
       camT.set(car.x, 1.6, car.z);
-    } else if (!car) camT.set(player.x, 1.55 + player.y - player.crouch * .45, player.z);
+    } else if (ghost?.free) camT.set(player.x, T.ghost.height, player.z);
+    else if (!car) camT.set(player.x, 1.55 + player.y - player.crouch * .45, player.z);
     aimK += ((inp.aim && !car && mode === 'crime' ? 1 : 0) - aimK) * Math.min(1, rawDt * 10);
     let cd = car ? dist + Math.min(4, car.v * .08) : dist + (2.5 - dist) * aimK;
     if (mode === 'title') { yaw += rawDt * .04; pitch = .32; camT.set(0, 6, 0); cd = 38; }
-    if (mode === 'crime' && game.player.dead) { yaw += rawDt * .15; pitch += (.7 - pitch) * rawDt; cd = 7; }
+    if (mode === 'crime' && game.player.dead && !ghost?.free) { yaw += rawDt * .15; pitch += (.7 - pitch) * rawDt; cd = 7; }
+    else if (ghost?.free) cd = Math.max(cd, 6); /* 幽霊は少し引いた目線で見渡す */
+    else if (ghost?.free) cd = Math.max(cd, 6); /* 幽霊は少し引いた目線で見渡す */
     { const f = 62 - 14 * aimK; if (Math.abs(camera.fov - f) > .05) { camera.fov = f; camera.updateProjectionMatrix(); } }
     // 構え：肩越し（カメラを右へずらす）
     const shx = Math.cos(yaw) * .8 * aimK, shz = -Math.sin(yaw) * .8 * aimK; camT.x += shx; camT.z += shz; camT.y += .15 * aimK;
@@ -404,7 +411,7 @@ async function main() {
       cockpit.visible = false;
       // 建物にめり込まないよう距離を詰める
       const dx = Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
-      let lim = cd; for (let s = .5; s < cd; s += .4) { const b = world.buildingAt(camT.x + dx * s, camT.z + dz * s, camT.y + dy * s); if (b) { lim = Math.max(1.2, s - .5); break; } }
+      let lim = cd; if (!ghost?.free) for (let s = .5; s < cd; s += .4) { const b = world.buildingAt(camT.x + dx * s, camT.z + dz * s, camT.y + dy * s); if (b) { lim = Math.max(1.2, s - .5); break; } }
       const cy = Math.max(.35, camT.y + dy * lim);
       camera.position.set(camT.x + dx * lim, cy, camT.z + dz * lim);
       camera.lookAt(camT.x, camT.y + (car ? .2 : .15), camT.z);

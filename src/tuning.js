@@ -26,6 +26,7 @@ export const T = {
   /* フィード：続けざまの同じ音（銃声など）は、この秒数・距離のうちなら1行にまとめる */
   feed: { soundMergeT: 6, soundMergeR: 40 },
   /* アンダーパス（道が建物の下を通る所）：抜く高さ（車道／歩道だけ）、浮いた建物の最低の厚み、柱の間隔・道からの距離・太さ */
+  ghost: { walk: 6, run: 16, height: 2.4 }, // 死後の幽霊観戦：移動の速さ（m/秒）と目線の高さ
   under: { car: 5.5, walk: 3.5, minThick: 3, pillarGap: 6, roadClear: 2.5, walkClear: 1.2, pillarW: .9 },
   car: { dmgPerMps: 10, minSpeed: 5, aiSpeed: 12, aiRam: 15, aiTakeDist: 140, aiFrom: 60, aiRetry: 45 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
 };
