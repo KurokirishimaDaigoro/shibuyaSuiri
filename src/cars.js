@@ -315,6 +315,12 @@ export class Driver {
         hit = true;
       }
     }
+    // 走行範囲で動けなかった分も相手側に回す。境界だけでは衝撃を発生させない。
+    if (car === this.car) {
+      const R = this.W.R - 25;
+      x = Math.max(-R, Math.min(R, x));
+      z = Math.max(-R, Math.min(R, z));
+    }
     out.x = x; out.z = z; out.hit = hit;
     return out;
   }
@@ -376,7 +382,6 @@ export class Driver {
         hit = Math.max(hit, Math.abs(this.v) * .7);
       }
     }
-    const R = this.W.R - 25; nx = Math.max(-R, Math.min(R, nx)); nz = Math.max(-R, Math.min(R, nz));
     if (hit > 2) { this.v *= -.25; this.vx *= .2; this.vz *= .2; onHit && onHit(hit); }
     c.x = nx; c.z = nz; c.rx = nx; c.rz = nz; c.rh = c.h; c.v = Math.abs(this.v);
     c.brake = (thr < 0 && this.v > .5) || inp.hb ? 1 : 0;
