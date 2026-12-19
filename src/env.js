@@ -118,7 +118,8 @@ export class Env {
     this.mixColor = new THREE.Color(); this.targetColor = new THREE.Color();
     this.scene = scene; this.hour = 23 + 17 / 60; this.timeScale = 10; // 実1秒=10秒
     this.rain = .75; this.rainTarget = .75; this.weatherMode = 0; this.nextChange = 60;
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 32, 16), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = -1; scene.add(this.sky);
+    // 空は視線方向だけで着色し、深度は常に遠端。反射カメラでも同じ箱を使う。
+    this.sky = new THREE.Mesh(new THREE.BoxGeometry(4000, 4000, 4000), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = -1; scene.add(this.sky);
     // 雨
     const N = rainN; const q = new THREE.InstancedBufferGeometry(); q.setIndex([0, 1, 2, 0, 2, 3]);
     q.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
