@@ -136,3 +136,16 @@ for (const axis of ['x', 'z']) for (const sign of [-1, 1]) {
     assert.equal(other['r' + axis], other[axis]);
   });
 }
+
+for (const lag of [-0.8, 0.8]) {
+  test(`走行車の描画位置と経路位置が${lag}mずれても接触時に飛ばない`, () => {
+    const driver = new Driver(world);
+    driver.enter(parked());
+    const other = { ...parked(), ai: true, s: 10, v: 8, x: 0, z: 2 + lag, rz: 2 };
+    driver.update(1/60, {}, { cars: [other] });
+    const gap = other.rz - driver.car.rz;
+    assert.ok(Math.abs(gap - 2.84) < 1e-8, 'gap=' + gap);
+    assert.equal(other.rz, other.z);
+    assert.equal(other.v, 0);
+  });
+}
