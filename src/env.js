@@ -123,9 +123,17 @@ export class Env {
     // 雨
     const N = rainN; const q = new THREE.InstancedBufferGeometry(); q.setIndex([0, 1, 2, 0, 2, 3]);
     q.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
-    const a = new Float32Array(N * 4); for (let i = 0; i < N; i++) { a[i * 4] = Math.random(); a[i * 4 + 1] = Math.random(); a[i * 4 + 2] = Math.random(); a[i * 4 + 3] = Math.random(); }
+    // Normalized uint16 limits the initial error to 0.275 mm across the 36 m volume.
+    const a = new Uint16Array(N * 4);
+    for (let i = 0; i < a.length; i += 4) {
+      a[i] = Math.round(Math.random() * 65535);
+      a[i+1] = Math.round(Math.random() * 65535);
+      a[i+2] = Math.round(Math.random() * 65535);
+      // Avoid creating visible drops at zero rain by rounding down to zero.
+      a[i+3] = Math.max(1, Math.round(Math.random() * 65535));
+    }
     sortRain(a);
-    q.setAttribute('aR', new THREE.InstancedBufferAttribute(a, 4)); q.instanceCount = N;
+    q.setAttribute('aR', new THREE.InstancedBufferAttribute(a, 4, true)); q.instanceCount = N;
     this.rainMat = rainMaterial(); this.rainMesh = new THREE.Mesh(q, this.rainMat); this.rainMesh.frustumCulled = false; this.rainMesh.layers.set(2); scene.add(this.rainMesh);
     this.hemi = new THREE.HemisphereLight(0x5060a0, 0x201810, .3); scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, 0); this.sun.position.set(100, 200, 50); scene.add(this.sun);
@@ -148,7 +156,7 @@ export class Env {
     let lo = 0, hi = drops.count;
     while (lo < hi) {
       const mid = (lo + hi) >>> 1;
-      if (drops.getW(mid) <= limit) lo = mid + 1;
+      if (Math.fround(drops.getW(mid)) <= limit) lo = mid + 1;
       else hi = mid;
     }
     geometry.instanceCount = lo;
