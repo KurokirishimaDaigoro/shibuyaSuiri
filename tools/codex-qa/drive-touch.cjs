@@ -74,6 +74,17 @@ const fs = require('node:fs');
     await touch('touchCancel');
     assert.deepEqual(await read(),[]);
     assert.equal(await page.locator('#drivePad .down').count(),0);
+    // Two fingers on one pedal: moving one away must not release the other.
+    const secondGas = {...gas, id:3, x:gas.x+10};
+    await touch('touchStart',gas);
+    await touch('touchStart',gas,secondGas);
+    await touch('touchMove',{...gas,y:120},secondGas);
+    assert.deepEqual(await read(),['f']);
+    assert.equal(await page.locator('#gas.down').count(),1);
+    await touch('touchMove',{...gas,y:120},{...secondGas,y:120});
+    assert.deepEqual(await read(),[]);
+    assert.equal(await page.locator('#drivePad .down').count(),0);
+    await touch('touchEnd');
     // Hybrid devices can resume keyboard repeat after losing touch capture.
     await touch('touchStart',left);
     await touch('touchStart',left,gas);
