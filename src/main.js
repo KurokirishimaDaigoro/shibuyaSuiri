@@ -411,7 +411,7 @@ async function main() {
       cockpit.visible = false;
       // 建物にめり込まないよう距離を詰める
       const dx = Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
-      let lim = cd; if (!ghost?.free) for (let s = .5; s < cd; s += .4) { const b = world.buildingAt(camT.x + dx * s, camT.z + dz * s, camT.y + dy * s); if (b) { lim = Math.max(1.2, s - .5); break; } }
+      let lim = cd; if (!ghost?.free || !world.buildingAt(camT.x, camT.z, camT.y)) for (let s = .5; s < cd; s += .4) { /* 幽霊でも、建物の外にいるときはカメラを建物の手前に寄せる */ const b = world.buildingAt(camT.x + dx * s, camT.z + dz * s, camT.y + dy * s); if (b) { lim = Math.max(1.2, s - .5); break; } }
       const cy = Math.max(.35, camT.y + dy * lim);
       camera.position.set(camT.x + dx * lim, cy, camT.z + dz * lim);
       camera.lookAt(camT.x, camT.y + (car ? .2 : .15), camT.z);
