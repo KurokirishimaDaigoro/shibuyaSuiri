@@ -203,12 +203,12 @@ export class Game {
       const P = this.pending; const was = Math.ceil(P.t); P.t -= dt;
       if (was > 35 && P.t <= 35) this.rePathThrough(P.i); // 残り35秒からは通行止め扱い：通り抜ける経路を引き直す
       if (this.districtAt(this.player.x, this.player.z) === P.i && Math.ceil(P.t) !== was && (Math.ceil(P.t) === 30 || Math.ceil(P.t) === 20)) { this.fx.banner('封鎖まで' + Math.ceil(P.t) + '秒', `${DISTRICTS[P.i].n}から離れろ`, 'lose'); this.sound.ui('alarm'); }
-      if (this.districtAt(this.player.x, this.player.z) === P.i && Math.ceil(P.t) !== was && Math.ceil(P.t) <= 10) { this.feed(`ここ（${DISTRICTS[P.i].n}）はあと${Math.ceil(P.t)}秒で封鎖！`, 'bad'); this.sound.ui('empty'); }
+      if (this.districtAt(this.player.x, this.player.z) === P.i && Math.ceil(P.t) !== was && Math.ceil(P.t) <= 10 && Math.ceil(P.t) > 0) { const n = Math.ceil(P.t); /* フィードに流すのは10秒と5秒だけ（毎秒流すと他の知らせが消える）。音は毎秒鳴らす。残り秒は目的パネルに出ている */ if (n === 10 || n === 5) this.feed(`ここ（${DISTRICTS[P.i].n}）はあと${n}秒で封鎖！`, 'bad'); this.sound.ui('empty'); }
       if (P.t <= 0) {
         this.closed.add(P.i); this.pending = null; this.nextClose += M.closeEvery; const nm = DISTRICTS[P.i].n; this.updateWalls();
         const caught = this.all.filter(h => !h.dead && !h.gone && this.districtAt(h.x, h.z) === P.i);
         for (const h of caught) { if (h.inCar && !h.isPlayer) this.aiExitCar(h); if (h.isPlayer) this.deathMsg = `封鎖された${nm}に取り残された`; h.hp = 0; h.die(h.h); this.died(h, null, 'closure'); }
-        this.feed(`🚧 ${nm}が封鎖された` + (caught.length ? `。${caught.filter(h => !h.isPlayer).map(h => h.s).join('、')}が巻き込まれた` : ''), 'bad');
+        this.feed(`🚧 ${nm}が封鎖された` + (caught.length ? `。${caught.map(h => h.isPlayer ? 'あなた' : h.s).join('、')}が巻き込まれた` : ''), 'bad');
         for (const p of this.pickups) if (!p.taken && this.isClosed(p.x, p.z)) this.placePickup(p);
       }
     }
@@ -367,7 +367,7 @@ export class Game {
     }
     for (const n of w.named) { if (car && Math.hypot(n.x - x, n.z - z) > 12) continue; n.mem.push({ t, what: car ? 'car' : what, who: a, x, z, zone: this.zone(x, z), victim }); if (n.role === 'shiro' || (what === 'kill' && !(n.role === 'kuro' && a.role === 'kuro'))) n.hostile.add(a); if (!n.isPlayer && n.ai) n.ai.alarm = { who: a, t }; }
     /* 名前付きキャラが暴力を見た瞬間のひと言（プレイヤーの近くだけ。同じ人は20秒に1回） */
-    if (what === 'kill' || what === 'stab' || what === 'shot') { const P = this.player; const n = w.named.find(n => !n.isPlayer && n.def?.shock && !(n.role === 'kuro' && a.role === 'kuro') && Math.hypot(n.x - P.x, n.z - P.z) < 45 && t - (n.shoutT || -99) > 20);
+    if (what === 'kill' || what === 'stab' || what === 'shot') { const P = this.player; const n = w.named.find(n => !n.isPlayer && n.def?.shock && n !== victim && !n.dead && !n.gone /* 襲われた本人や倒れた人は叫ばない */ && !(n.role === 'kuro' && a.role === 'kuro') && Math.hypot(n.x - P.x, n.z - P.z) < 45 && t - (n.shoutT || -99) > 20);
       if (n) { n.shoutT = t; this.feed(`${n.s}「${n.def.shock.replace('{v}', a.def ? a.s : '誰か')}」`, 'bad'); } }
   }
   heard(x, z, what) {
