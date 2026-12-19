@@ -1,5 +1,5 @@
 import { uploadSlots, clearUploadedSlots } from './instanceUpload.js';
-import { pillarShift } from './trafficSafety.js';
+import { occupied, pillarShift } from './trafficSafety.js';
 import { T } from './tuning.js';
 // 車：立体モデル（押し出しボディ＋ガラスの客室＋タイヤ＋灯火）、交通AI、プレイヤーの運転
 import * as THREE from 'three';
@@ -138,6 +138,22 @@ export class Traffic {
         car.rx = car.x; car.rz = car.z; car.rh = car.h;
       }
     }
+    // 初期配置を全車分決めてから、重なる車だけを空き車線へ移す。
+    // 後ろから処理して先に配置した車を優先し、空きがない場合は元の位置を保つ。
+    const earlier = this.cars.slice();
+    const trafficRandom = this.R;
+    this.R = rng(56);
+    while (earlier.length > 1) {
+      const car = earlier.pop();
+      if (!occupied(car, car.x, car.z, earlier)) continue;
+      const original = { ...car };
+      for (let attempt = 0; attempt < 8; attempt++) {
+        if (!this.spawn(car, 0, 0, 0, 700)) break;
+        if (!occupied(car, car.x, car.z, this.cars)) break;
+        Object.assign(car, original);
+      }
+    }
+    this.R = trafficRandom;
     this.grid = new Map(); this.o = {};
   }
   pickEdge() { let r = this.R() * this.wsum; for (let i = 0; i < this.weights.length; i++) { r -= this.weights[i]; if (r <= 0) return this.driveEdges[i]; } return this.driveEdges[0]; }
