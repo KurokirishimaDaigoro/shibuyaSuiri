@@ -28,7 +28,14 @@ export class Mirror {
     v.clip.multiplyScalar(2 / v.clip.dot(q));
     pm.elements[2] = v.clip.x; pm.elements[6] = v.clip.y; pm.elements[10] = v.clip.z + 1 - .003; pm.elements[14] = v.clip.w;
     cam.layers.set(0);
-    const prev = renderer.getRenderTarget(); renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(scene, cam); renderer.setRenderTarget(prev);
+    const prev = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(this.rt);
+      renderer.clear();
+      renderer.render(scene, cam);
+    } finally {
+      renderer.setRenderTarget(prev);
+    }
   }
 }
 
