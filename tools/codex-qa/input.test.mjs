@@ -20,3 +20,23 @@ test('中断で移動・乗降予約・長押しを解除し、復帰後は新�
   assert.equal(keys.w, true);
   assert.equal(input.frame().f, true);
 });
+
+test('長押し中は単発入力のバッファを作り直さず、同時押しを1回だけ消費する', t => {
+  globalThis.addEventListener = () => {};
+  t.after(() => { delete globalThis.addEventListener; });
+  const input = new Input();
+  input.hold('jump', true);
+  input.press('interact');
+  input.press('view');
+  const first = input.frame();
+  assert.ok(first.interactDown && first.view);
+  const idle = input.edge;
+  for (let i = 0; i < 60; i++) {
+    const frame = input.frame();
+    assert.ok(frame.jump && frame.hb && !frame.interactDown && !frame.view);
+    assert.equal(input.edge, idle);
+  }
+  input.press('view');
+  assert.equal(input.frame().view, true);
+  assert.equal(input.frame().view, false);
+});
