@@ -29,17 +29,28 @@ const assert = require('node:assert/strict');
       const hashes=[];
       for (const {geometry:g} of group.children) {
         const attrs=Object.values(g.attributes);
+        if (!roads && (g.attributes.aB?.itemSize !== 2 || g.attributes.aB.count !== g.attributes.position.count)) {
+          throw Error('Expected one seed and height pair per building vertex');
+        }
         const n=g.index?.count ?? g.attributes.position.count;
         vertices+=g.attributes.position.count;
         corners+=n;
         bytes+=(g.index?.array.byteLength || 0);
         for (const a of attrs) {
           bytes+=a.array.byteLength;
-          const flat=new Float32Array(n*a.itemSize);
+          // Reconstruct the old layout only for comparison with pre-packing hashes.
+          const building = a === g.attributes.aB;
+          const flat=new Float32Array(n*(building ? 4 : a.itemSize));
           for(let i=0;i<n;i++){
             const v=g.index?g.index.array[i]:i;
             if(v>=a.count) throw Error('invalid index');
-            for(let j=0;j<a.itemSize;j++) flat[i*a.itemSize+j]=a.array[v*a.itemSize+j];
+            if (building) {
+              flat[4*i] = a.getX(v);
+              flat[4*i+1] = Math.abs(g.attributes.normal.getY(v));
+              flat[4*i+2] = a.getY(v);
+            } else {
+              for(let j=0;j<a.itemSize;j++) flat[i*a.itemSize+j]=a.array[v*a.itemSize+j];
+            }
           }
           hashes.push(...new Uint8Array(await crypto.subtle.digest('SHA-256',flat)));
         }
