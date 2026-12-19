@@ -290,6 +290,19 @@ export function carMaterial() {
           return;
         }
         if(p==1){ alb=vec3(.01,.012,.016); rough=.05; coat=1.4; }
+        else if(p==9){
+          // 路線バスの側窓。既存の9.2mの面を8区画に分け、遠景では桟を薄くする。
+          float bay=(vL.z+4.9)/1.15;
+          vec2 edge=vec2(.5-abs(fract(bay)-.5),.475-abs(vL.y-2.15));
+          vec2 aa=max(fwidth(vec2(bay,vL.y))*.5,vec2(.003));
+          vec2 pane=smoothstep(vec2(.04)-aa,vec2(.04)+aa,edge);
+          float glass=mix(.87,pane.x*pane.y,1.-smoothstep(.08,.35,aa.x));
+          float height=smoothstep(1.7,2.6,vL.y);
+          alb=vec3(.02,.028,.045);
+          rough=mix(.78,.12,glass);
+          coat=mix(.05,.85,glass);
+          emi=glass*(vec3(.014,.033,.07)+vec3(.12,.105,.075)*height*height*vSt.y);
+        }
         else if(p==2){ alb=vec3(.02); rough=.8; coat=.1; }
         else if(p==3){ alb=vec3(.3); rough=.2; coat=.6; }
         else if(p==4){ alb=vec3(.8); emi=vec3(1.,.95,.85)*mix(.2,2.2,vSt.y); }
