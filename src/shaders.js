@@ -288,7 +288,7 @@ export function carMaterial() {
         else if(p==3){ alb=vec3(.3); rough=.2; coat=.6; }
         else if(p==4){ alb=vec3(.8); emi=vec3(1.,.95,.85)*mix(.2,2.2,vSt.y); }
         else if(p==5){ alb=vec3(.3,0.,0.); emi=vec3(1.,.04,.02)*(mix(.1,.75,vSt.y)+vSt.x*1.3); }
-        else if(p==6){ alb=vec3(.85,.85,.8); emi=vec3(.25,.25,.22)*vSt.y; }
+        else if(p==6){ alb=vec3(.85,.85,.8); rough=.65; coat=.15; emi=vec3(.25,.25,.22)*vSt.y; }
         else if(p==7){ alb=vec3(.9,.8,.4); emi=vec3(1.,.75,.3)*1.8*vSt.y; }
         else if(p==8){ alb=vec3(1.,.5,0.); emi=vec3(1.,.45,0.)*3.*step(.5,fract(uTime*1.5+vSt.z))*step(.01,vSt.z); }
         vec3 dif=uAmb*(.5+.5*N.y)+lightMap(vW.xz)*.8+uSunCol*max(dot(N,uSunDir),0.); vec3 spe=vec3(0.);
@@ -296,6 +296,12 @@ export function carMaterial() {
         vec3 R=reflect(-V,N); float fres=.04+.96*pow(1.-max(dot(N,V),0.),5.);
         vec3 env=envCity(R)*mix(.08,1.,fres)*coat*(1.-rough*.8);
         vec3 col=alb*dif*(1.-fres*.5)+env+spe*coat+emi;
+        // プレートは反射材。色比と暗所の視認性を保ち、強い照射でも発光させない。
+        if(p==6){
+          float peak=max(col.r,max(col.g,col.b));
+          float excess=max(peak-.4,0.);
+          col*= (.4+.58*excess/(.58+excess))/max(.4,peak);
+        }
         // 雨粒
         float drop=step(.93,h12(floor(vL.xz*vec2(30.)+floor(vL.y*30.))))*uWet*step(.3,N.y);
         col+=drop*env*.6;
