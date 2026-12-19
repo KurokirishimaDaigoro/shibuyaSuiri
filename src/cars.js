@@ -370,8 +370,9 @@ export class Driver {
         const moved = (nx - pos.x) * px + (nz - pos.z) * pz;
         nx = pos.x; nz = pos.z;
         const rest = Math.min(push, Math.max(0, push - moved));
-        const other = this.resolveWalls(o.x + px * rest, o.z + pz * rest, o, Math.sin(o.rh), Math.cos(o.rh));
-        const blocked = rest - ((other.x - o.x) * px + (other.z - o.z) * pz);
+        // 走行車の経路位置は描画より先行する。接触判定と同じ位置から分離する。
+        const other = this.resolveWalls(o.rx + px * rest, o.rz + pz * rest, o, Math.sin(o.rh), Math.cos(o.rh));
+        const blocked = rest - ((other.x - o.rx) * px + (other.z - o.rz) * pz);
         o.rx = o.x = other.x; o.rz = o.z = other.z;
         if (other.hit && blocked > 1e-8) {
           const extra = Math.min(rest, blocked);
