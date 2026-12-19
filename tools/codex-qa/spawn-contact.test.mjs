@@ -56,3 +56,19 @@ test('再配置候補がすべて塞がっていたら元の位置と経路を�
   assert.ok(probes>0);
   assert.deepEqual(car,before);
 });
+
+test('道路抽選は重みの境界を含めて従来と同じ区間を選び、乱数を1回使う',()=>{
+  const traffic=new Traffic(world,new Scene(),20);
+  // 実際の重みを使い、従来の逐次減算を参照する。
+  const weights={trunk:6,primary:6,secondary:4,tertiary:2.5,residential:.6,unclassified:.6,service:.2,living_street:.3};
+  const values=traffic.driveEdges.map(e=>e.len*(weights[e.cls]||.5));
+  const sum=values.reduce((a,b)=>a+b,0);
+  let draws=0;
+  for(const u of [0,values[0]/sum,0.999999,...Array.from({length:2048},()=>traffic.R())]){
+    traffic.R=()=>{ draws++; return u; };
+    let r=u*sum;
+    const index=values.findIndex(w=>(r-=w)<=0);
+    assert.equal(traffic.pickEdge(),traffic.driveEdges[index<0?0:index]);
+  }
+  assert.equal(draws,2051);
+});
