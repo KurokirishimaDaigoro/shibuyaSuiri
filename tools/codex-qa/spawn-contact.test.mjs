@@ -24,3 +24,35 @@ for(const count of [220,340]){
     assert.equal(overlap.length,0);
   });
 }
+
+for(const count of [220,340]){
+  test(`遠方車両の再配置でも既存の車体を避ける（設定${count}台）`,()=>{
+    const traffic=new Traffic(world,new Scene(),count);
+    const moved=traffic.cars.filter(c=>Math.hypot(c.x,c.z)>380);
+    assert.ok(moved.length>0);
+    for(const c of traffic.cars) c.ai=moved.includes(c);
+    traffic.update(0,0,{x:0,z:0},[],true);
+    for(let i=0;i<2;i++){
+      for(const c of moved) c.ai=Math.hypot(c.x,c.z)>380;
+      traffic.update(0,0,{x:0,z:0},[],true);
+    }
+    for(const c of moved) assert.ok(Math.hypot(c.x,c.z)<380);
+    const overlap=moved.filter(c=>occupied(c,c.x,c.z,traffic.cars));
+    console.log({count,moved:moved.length,overlap:overlap.length});
+    assert.equal(overlap.length,0);
+  });
+}
+
+test('再配置候補がすべて塞がっていたら元の位置と経路を保つ',()=>{
+  const traffic=new Traffic(world,new Scene(),220);
+  const [car,blocker]=traffic.cars;
+  const before={...car};
+  let probes=0;
+  traffic.place=candidate=>{
+    probes++;
+    Object.assign(candidate,{x:blocker.rx,z:blocker.rz,h:blocker.rh});
+  };
+  assert.equal(traffic.spawn(car,0,0,0,1000,true),false);
+  assert.ok(probes>0);
+  assert.deepEqual(car,before);
+});

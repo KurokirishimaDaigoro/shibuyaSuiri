@@ -157,15 +157,24 @@ export class Traffic {
     this.grid = new Map(); this.o = {};
   }
   pickEdge() { let r = this.R() * this.wsum; for (let i = 0; i < this.weights.length; i++) { r -= this.weights[i]; if (r <= 0) return this.driveEdges[i]; } return this.driveEdges[0]; }
-  spawn(car, px, pz, rmin, rmax) {
+  spawn(car, px, pz, rmin, rmax, avoidCars = false) {
+    // 再配置が失敗しても走行中の座標や経路を上書きしない。
+    const target = avoidCars ? (this.spawnCandidate ??= {}) : car;
     for (let t = 0; t < 60; t++) {
       const E = this.pickEdge(); const s = this.R() * E.len; this.W.edgePoint(E, s, this.o);
       const d = Math.hypot(this.o.x - px, this.o.z - pz); if (d < rmin || d > rmax) continue;
       if (car.type === 'bus' && !MAJOR.has(E.cls)) continue;
       if ((car.type === 'truck') && E.w < 5.5) continue;
-      car.e = E; car.dir = this.R() < .5 ? 1 : -1; car.s = car.dir > 0 ? s : E.len - s;
-      car.vmax = (MAJOR.has(E.cls) ? 13 : E.w >= 8 ? 10 : 6.5) * (.85 + this.R() * .3); car.v = car.vmax * .6; car.lane = E.w >= 11 && this.R() < .5 ? 1 : 0;
-      this.place(car); car.rx = car.x; car.rz = car.z; car.rh = car.h; return true;
+      target.e = E; target.dir = this.R() < .5 ? 1 : -1; target.s = target.dir > 0 ? s : E.len - s;
+      target.vmax = (MAJOR.has(E.cls) ? 13 : E.w >= 8 ? 10 : 6.5) * (.85 + this.R() * .3); target.v = target.vmax * .6; target.lane = E.w >= 11 && this.R() < .5 ? 1 : 0;
+      this.place(target);
+      if (avoidCars) {
+        target.len = car.len;
+        target.wid = car.wid;
+        if (occupied(target, target.x, target.z, this.cars)) continue;
+        Object.assign(car, target);
+      }
+      car.rx = car.x; car.rz = car.z; car.rh = car.h; return true;
     }
     return false;
   }
@@ -241,7 +250,7 @@ export class Traffic {
     for (const car of this.cars) {
       if (!car.ai) continue;
       const dF = Math.hypot(car.x - focus.x, car.z - focus.z);
-      if (dF > 380 && !car.mission) { this.spawn(car, focus.x, focus.z, 140, 330); continue; }
+      if (dF > 380 && !car.mission) { this.spawn(car, focus.x, focus.z, 140, 330, true); continue; }
       if (dF > 220 && ((t * 60 + car.idx) % 3 | 0) !== 0 && !car.mission) { car.skip = (car.skip || 0) + dt; continue; }
       const ddt = dt + (car.skip || 0); car.skip = 0;
       // 目標速度
