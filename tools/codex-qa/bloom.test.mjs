@@ -29,3 +29,11 @@ test('発光処理は回転と解像度変更でも同じ縮小率を保つ', ()
   mobile.dispose();
   desktop.dispose();
 });
+
+test('発光処理の終了時に明部抽出マテリアルも解放する', () => {
+  const pass = new SceneBloom(new Vector2(844, 390), true);
+  let released = 0;
+  pass.materialHighPassFilter.addEventListener('dispose', () => released++);
+  pass.dispose();
+  assert.equal(released, 1);
+});

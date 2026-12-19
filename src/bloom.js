@@ -11,6 +11,12 @@ export class SceneBloom extends UnrealBloomPass {
     }
   }
 
+  dispose() {
+    // Three r170 omits the luminosity filter from UnrealBloomPass.dispose().
+    this.materialHighPassFilter.dispose();
+    super.dispose();
+  }
+
   setSize(width, height) {
     super.setSize(Math.max(1, width * this.scale), Math.max(1, height * this.scale));
   }
