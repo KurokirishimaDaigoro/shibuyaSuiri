@@ -24,7 +24,7 @@ export const T = {
     tipWary: 9, tipAway: 18, waryCd: 20, waryT: 5, tipShoutR: 30, tipShoutCd: 20, darkLeaveR: 80, darkLeaveStep: 8, tipSeen: .4, tipChanged: 1.5, patrolTip: 250, patrolKeep: 60 },
   pickups: { guns: 16, knives: 10, radius: 300, respawn: 75, grab: 1.8, mapR: 150, clearR: 8, placeTries: 8 },
   /* 試合中盤のイベント（何も起きない時間を埋める）：first 秒後から、最後の殺害から lull 秒たっていれば every 秒ごとに1つ */
-  events: { first: 100, every: 70, lull: 40, tipKeep: 240, tipScore: .8, darkT: 45, darkSight: .45, supplyAmmo: 24 },
+  events: { first: 100, every: 70, lull: 40, tipKeep: 240, tipScore: .8, darkT: 45, darkSight: .45, checkT: 50, checkHeat: 2, checkPatience: 140, checkScore: 1.6, supplyAmmo: 24 },
   /* フィード：続けざまの同じ音（銃声など）は、この秒数・距離のうちなら1行にまとめる */
   feed: { soundMergeT: 6, soundMergeR: 40 },
   /* アンダーパス（道が建物の下を通る所）：抜く高さ（車道／歩道だけ）、浮いた建物の最低の厚み、柱の間隔・道からの距離・太さ */
