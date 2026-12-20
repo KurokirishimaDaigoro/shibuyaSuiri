@@ -34,6 +34,7 @@ const { buildSync } = require('esbuild');
     const [start, middle, end] = await page.evaluate(() => window.samples);
     console.log({ start, middle, end });
     assert.ok(start > 0 && end > 0 && middle > 2 * Math.max(start, end));
+    assert.ok(end > start, "落下方向の先端が尾より明るい");
   } finally {
     await browser.close();
   }
