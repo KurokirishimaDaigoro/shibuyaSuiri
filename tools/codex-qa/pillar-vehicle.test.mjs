@@ -77,3 +77,16 @@ test('グリッド境界をまたぐ柱も検出し、マップ変更後は旧�
   w.buildGrid();
   assert.equal(driver.resolveWalls(car.x,car.z,car,0,1).hit,false);
 });
+
+test('バスの側面と後端が別々の柱に触れても次フレームに食い込みを残さない',()=>{
+  for (let degree=0; degree<360; degree++) {
+    const h=degree*Math.PI/180;
+    const {w,car}=setup('bus',h,1.55,1);
+    const fx=Math.sin(h), fz=Math.cos(h);
+    w.underpasses[0].pil.push([car.x-5.55*fx,car.z-5.55*fz]);
+    const driver=new Driver(w);
+    const first=driver.resolveWalls(car.x,car.z,car,fx,fz);
+    assert.ok(first.hit);
+    assert.equal(driver.resolveWalls(first.x,first.z,car,fx,fz).hit,false);
+  }
+});
