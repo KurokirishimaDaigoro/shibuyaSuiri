@@ -290,7 +290,7 @@ export class Game {
     // 開始位置はランダム（全員が互いに30m以上離れる）
     this.stats = { carTake: 0 };
     for (const c of this.traffic.cars) if (c.npc) { c.npc = null; c.parked = true; }
-    this.closed = new Set(); this.pending = null; this.nextClose = T.match.closeFirst; this.deathMsg = null; this.updateWalls();
+    this.closed = new Set(); this.pending = null; this.lastSupplyZone = null; this.nextClose = T.match.closeFirst; this.deathMsg = null; this.updateWalls();
     const placed = [];
     for (const h of shuffle([...this.all], R)) { let best = null, bd = -1; for (let t = 0; t < 24; t++) { const p = this.nav.randomPoint(R, 0, 0, h.isPlayer ? 260 : 340); const d = placed.reduce((m, q) => Math.min(m, Math.hypot(q[0] - p[0], q[1] - p[1])), 1e9); if (d > bd) { bd = d; best = p; } if (d > 30) break; } h.x = best[0]; h.z = best[1]; h.h = R() * 6.28; placed.push(best); if (!h.isPlayer) h.inCar = null; }
     P.y = 0; P.vy = 0; this.clearGhost();
@@ -615,7 +615,7 @@ export class Game {
       if (this.districtAt(P.x, P.z) === i) this.fx.banner('停電', `${DISTRICTS[i].n}の明かりが落ちた。${P.role === 'kuro' ? '今なら見られにくい' : '背後に気をつけろ'}`, P.role === 'kuro' ? 'win' : 'lose');
     } else {
       const p = this.pickups.find(p => p.kind === 'gun' && p.taken && !p.unique) || this.pickups.find(p => p.kind === 'gun' && !p.drop && !p.supply); if (!p) return;
-      this.placePickup(p); p.drop = true; p.supply = true; p.ammo = E.supplyAmmo;
+      p.supply = true; this.placePickup(p); p.drop = true; p.supply = true; p.ammo = E.supplyAmmo; this.lastSupplyZone = this.zone(p.x, p.z);
       const dir = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((Math.atan2(p.x - P.x, -(p.z - P.z)) / (Math.PI * 2)) * 8 + 8)) % 8];
       this.feed(`📦 渋谷ニュース：${this.zone(p.x, p.z)}に不審な荷物（弾の多い拳銃）。ここから${dir}へ${Math.round(Math.hypot(p.x - P.x, p.z - P.z) / 10) * 10}m`, 'warn'); this.sound.ui('alarm');
       this.fx.banner('補給物資', `${this.zone(p.x, p.z)}に拳銃と弾${E.supplyAmmo}発。地図に表示`, 'start');
@@ -629,7 +629,7 @@ export class Game {
       const a = this.R() * 6.28; p.x = v.x + Math.cos(a) * 1.1; p.z = v.z + Math.sin(a) * 1.1; p.taken = false; p.mesh.visible = true; p.mesh.position.set(p.x, 0, p.z); }
     v.hasTool = false; v.hasCase = false;
   }
-  placePickup(p) { let x, z; for (let t = 0; t < T.pickups.placeTries; t++) { [x, z] = this.openPoint ? this.openPoint(0, 0, T.pickups.radius) : this.nav.randomPoint(this.R, 0, 0, T.pickups.radius); if (!this.all.some(h => !h.dead && Math.hypot(h.x - x, h.z - z) < T.pickups.clearR)) break; } /* 人の足もとには置かない（開始直後に光の柱の中に立たないように） */ p.x = x; p.z = z; p.taken = false; p.drop = false; p.ammo = null; p.mesh.visible = true; p.mesh.position.set(x, 0, z); }
+  placePickup(p) { let x, z; for (let t = 0; t < T.pickups.placeTries; t++) { [x, z] = this.openPoint ? this.openPoint(0, 0, T.pickups.radius) : this.nav.randomPoint(this.R, 0, 0, T.pickups.radius); if (p.supply && this.lastSupplyZone === this.zone(x, z) && t < T.pickups.placeTries - 1) continue; /* 補給物資は前回と同じ場所の名前を避ける */ if (!this.all.some(h => !h.dead && Math.hypot(h.x - x, h.z - z) < T.pickups.clearR)) break; } /* 人の足もとには置かない（開始直後に光の柱の中に立たないように） */ p.x = x; p.z = z; p.taken = false; p.drop = false; p.ammo = null; p.mesh.visible = true; p.mesh.position.set(x, 0, z); }
   // 倒れたキャラは持っていた武器を落とす（拾われていない出現枠を借りる）
   dropWeapons(v) {
     const put = (kind, ammo) => { const p = this.pickups.find(p => p.kind === kind && p.taken) || this.pickups.find(p => p.kind === kind && !p.drop && Math.hypot(p.x - this.player.x, p.z - this.player.z) > 120); if (!p) return; const a = this.R() * 6.28; p.x = v.x + Math.cos(a) * .9; p.z = v.z + Math.sin(a) * .9; p.taken = false; p.drop = true; p.ammo = ammo; p.mesh.visible = true; p.mesh.position.set(p.x, 0, p.z); };
