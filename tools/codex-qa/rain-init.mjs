@@ -16,7 +16,7 @@ for (const n of [11000, 22000, 65537]) {
       globalThis[name] = new Proxy(Type, {
         construct(target, args) {
           const array = new target(...args);
-          if (args[0] === n || args[0] === 4*n) sizes.push(array.byteLength);
+          if (args[0] === n || args[0] === 4*n || (name === "Uint16Array" && args[0] === 512)) sizes.push(array.byteLength);
           return array;
         }
       });
