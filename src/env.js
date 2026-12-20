@@ -116,7 +116,7 @@ export class LightPicker {
     const nStatic = Math.min(out.length, NL - Math.min(dyn.length, 18));
     const P = U.uLP.value, C = U.uLC.value, D = U.uLD.value; let n = 0;
     for (let i = 0; i < nStatic; i++) { const l = out[i][1]; P[n].set(l.x, l.y, l.z, l.rad * 1.1); C[n].set(l.r * l.i * 2.2, l.g * l.i * 2.2, l.b * l.i * 2.2, 0); D[n].set(0, -1, 0, -2); n++; }
-    for (let i = 0; i < dyn.length && n < NL; i++) { const l = dyn[i]; P[n].set(l.x, l.y, l.z, l.rad); C[n].set(l.r, l.g, l.b, 1); D[n].set(l.dx || 0, l.dy || -1, l.dz || 0, l.cut ?? -2); n++; }
+    for (let i = 0; i < dyn.length && n < NL; i++) { const l = dyn[i]; P[n].set(l.x, l.y, l.z, l.rad); C[n].set(l.r, l.g, l.b, 1); D[n].set(l.dx || 0, l.dy ?? -1, l.dz || 0, l.cut ?? -2); n++; }
     for (; n < NL; n++) { P[n].set(0, -999, 0, .01); C[n].set(0, 0, 0, 0); }
     return out;
   }
