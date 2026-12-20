@@ -5,7 +5,13 @@ export class Nav {
   constructor(world, drive = false) { // drive=true：車道だけの経路（クロAIの運転用）。点は左車線に寄せる
     this.W = world; this.drive = drive; const N = world.nodes.length / 2; this.N = N;
     this.adj = Array.from({ length: N }, () => []);
-    for (const E of world.edges) { if (E.elev || !(drive ? E.drive && E.w >= 5.5 : (E.drive || WALK.has(E.cls)))) continue; this.adj[E.a].push(E); this.adj[E.b].push(E); }
+    this.driveEdges = drive ? [] : null;
+    for (const E of world.edges) {
+      if (E.elev || !(drive ? E.drive && E.w >= 5.5 : (E.drive || WALK.has(E.cls)))) continue;
+      this.adj[E.a].push(E);
+      this.adj[E.b].push(E);
+      if (drive) this.driveEdges.push(E);
+    }
     this.cell = 40; this.grid = new Map();
     for (let i = 0; i < N; i++) { if (!this.adj[i].length) continue; const k = this.key(world.nodes[2 * i], world.nodes[2 * i + 1]); let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(i); }
     this.g = new Float32Array(N); this.from = new Int32Array(N); this.fromE = new Array(N); this.seen = new Int32Array(N); this.stamp = 0;
@@ -20,10 +26,20 @@ export class Nav {
   nearestEdge(x, z) {
     let best = null, bd = 1e18;
     const near = new Set(); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const a = this.grid.get(this.key(x + i * this.cell, z + j * this.cell)); if (a) for (const n of a) for (const E of this.adj[n]) near.add(E); }
-    const cand = near.size ? near : new Set(this.W.edges.filter(E => !E.elev && this.adj[E.a].length));
-    for (const E of cand) { const p = E.pts; for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], ex = p[i + 2] - ax, ez = p[i + 3] - az; const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); const d = (ax + ex * t - x) ** 2 + (az + ez * t - z) ** 2; if (d < bd) { bd = d; best = { E, seg: i / 2, t }; } } }
-    if (best && bd > 90 * 90) { // 近くの格子に無ければ全体から
-      for (const E of this.W.edges) { if (E.elev || !this.adj[E.a].length) continue; const p = E.pts; for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], ex = p[i + 2] - ax, ez = p[i + 3] - az; const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); const d = (ax + ex * t - x) ** 2 + (az + ez * t - z) ** 2; if (d < bd) { bd = d; best = { E, seg: i / 2, t }; } } }
+    // 全域検索でも車道グラフと同じ辺だけを使用。交差点には歩道も接続する。
+    for (let pass = near.size ? 0 : 1; pass <= 1; pass++) {
+      const candidates = pass === 0 ? near : (this.driveEdges ?? this.W.edges);
+      for (const E of candidates) {
+        if (pass && !this.drive && (E.elev || !this.adj[E.a].length)) continue;
+        const p = E.pts;
+        for (let i = 0; i + 3 < p.length; i += 2) {
+          const ax = p[i], az = p[i + 1], ex = p[i + 2] - ax, ez = p[i + 3] - az;
+          const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1)));
+          const d = (ax + ex * t - x) ** 2 + (az + ez * t - z) ** 2;
+          if (d < bd) { bd = d; best = { E, seg: i / 2, t }; }
+        }
+      }
+      if (bd <= 90 * 90) break;
     }
     return best;
   }
