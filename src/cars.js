@@ -97,13 +97,6 @@ const LOOK_AHEAD = 30;
 const LANE_MARGIN = 1.7;
 const CELL = Math.ceil(Math.hypot(LOOK_AHEAD, LANE_MARGIN));
 
-// 描画前に複数回更新されても、最後の表示範囲だけを送信する。
-function uploadVisible(attribute, count) {
-  attribute.clearUpdateRanges();
-  attribute.addUpdateRange(0, count * attribute.itemSize);
-  attribute.needsUpdate = true;
-}
-
 // 再塗装と描画枠の移動が同じ描画前に起きても、未送信の色を一つの範囲にまとめる。
 function writeColor(attribute, slot, color) {
   attribute.setXYZ(slot, color[0], color[1], color[2]);
@@ -127,6 +120,7 @@ export class Traffic {
       const im = new THREE.InstancedMesh(g, this.mat, n); im.frustumCulled = false;
       const aCol = new Float32Array(n * 3), aSt = new Float32Array(n * 4);
       g.setAttribute('aCol', new THREE.InstancedBufferAttribute(aCol, 3)); g.setAttribute('aSt', new THREE.InstancedBufferAttribute(aSt, 4));
+      im.instanceMatrix.onUpload(clearUploadedSlots);
       g.attributes.aCol.onUpload(clearUploadedSlots);
       g.attributes.aSt.onUpload(clearUploadedSlots);
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.attributes.aCol.setUsage(THREE.DynamicDrawUsage); g.attributes.aSt.setUsage(THREE.DynamicDrawUsage);
@@ -316,8 +310,22 @@ export class Traffic {
         const color = car.drawColor ?? car.col;
         writeColor(aCol, slot, color);
       }
-      ob.position.set(car.rx, car.bump || 0, car.rz); ob.rotation.set(car.pitch || 0, car.rh, car.roll || 0); ob.updateMatrix();
-      mesh.setMatrixAt(slot, ob.matrix);
+      // 位置は送信済み行列と同じ精度で比較。枠の移動時は必ず書き直す。
+      const matrix = mesh.instanceMatrix.array, offset = slot * 16;
+      const y = car.bump || 0, pitch = car.pitch || 0, roll = car.roll || 0;
+      if (moved || matrix[offset+12] !== Math.fround(car.rx) ||
+          matrix[offset+13] !== Math.fround(y) || matrix[offset+14] !== Math.fround(car.rz) ||
+          car.drawYaw !== car.rh || car.drawPitch !== pitch || car.drawRoll !== roll) {
+        ob.position.set(car.rx, y, car.rz);
+        ob.rotation.set(pitch, car.rh, roll);
+        ob.updateMatrix();
+        mesh.setMatrixAt(slot, ob.matrix);
+        car.drawYaw = car.rh;
+        car.drawPitch = pitch;
+        car.drawRoll = roll;
+        if (mesh.firstMatrix == null) mesh.firstMatrix = slot;
+        mesh.lastMatrix = slot;
+      }
       // 再表示・詰め直し時は、未送信だったスロットも必ず更新する。
       const blink = car.blinkOn || 0;
       if (moved || aSt.getW(slot) !== 1 || aSt.getX(slot) !== car.brake ||
@@ -330,7 +338,10 @@ export class Traffic {
     for (const type of this.types) {
       const m = this.meshes[type];
       if (!m.count) continue;
-      uploadVisible(m.instanceMatrix, m.count);
+      if (m.firstMatrix != null) {
+        uploadSlots(m.instanceMatrix, m.firstMatrix, m.lastMatrix);
+        m.firstMatrix = null;
+      }
       if (m.firstLight != null) {
         uploadSlots(m.geometry.attributes.aSt, m.firstLight, m.lastLight);
         m.firstLight = null;
