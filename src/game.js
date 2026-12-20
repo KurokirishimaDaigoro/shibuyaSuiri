@@ -298,7 +298,7 @@ export class Game {
     for (const h of this.all) { if (!h.partMesh) { h.partMesh = partMesh(); h.root.add(h.partMesh); } h.part = 0; }
     for (const p of this.pickups) { p.drop = false; p.holder = null; p.freeAt = null; this.placePickup(p); }
     this.koban.used = false; this.bodies = []; this.log = []; this.feedList = []; this.time = T.match.time; this.elapsed = 0; this.sudden = false; this.suddenT = 0; this.meetCd = 25; this.meeting = null; this.ended = false;
-    this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = []; this.evT = T.events.first; this.tips = []; this.dark = null; this.evN = 0; this.lastHeard = null;
+    this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = []; this.evT = T.events.first; this.tips = []; this.dark = null; this.evN = 0; this.evBag = null; this.lastEv = null; this.lastHeard = null;
     this.police.reset(); this.combat.clearEffects(); this.repairT = 0; this.changeT = 0; this.active = true; this.watch = { mobs: 0, named: 0 }; this.wT = 0;
     $('#ghud').hidden = false; $('#feed').innerHTML = '';
     /* 恨みの理由（世界観の味付け。役の発表と結果画面に出る。仲間どうしで重ならない） */
@@ -591,7 +591,9 @@ export class Game {
     if (this.sudden) return; this.evT -= dt; if (this.evT > 0) return;
     const lastKill = this.kills.length ? this.kills[this.kills.length - 1].t : -1e9; if (this.elapsed - lastKill < E.lull) { this.evT = 10; return; }
     this.evT = E.every;
-    const kinds = ['tip', 'dark', 'supply'].filter(k => k !== this.lastEv && (k !== 'dark' || !this.dark)); const k = kinds[Math.floor(this.R() * kinds.length)]; this.lastEv = k; this.evN++;
+    /* 3種類を一巡してから次の巡に入る（停電ばかり3回、のような偏りを防ぐ） */
+    if (!this.evBag?.length) { this.evBag = shuffle(['tip', 'dark', 'supply'], this.R); if (this.evBag[0] === this.lastEv) this.evBag.push(this.evBag.shift()); }
+    let bi = this.evBag.findIndex(k => k !== 'dark' || !this.dark); if (bi < 0) bi = 0; const k = this.evBag.splice(bi, 1)[0]; this.lastEv = k; this.evN++;
     if (k === 'tip') {
       const ks = this.all.filter(h => h.role === 'kuro' && !h.dead && !h.gone); if (!ks.length) return;
       /* 前に流れた色とは違う色を選ぶ。全員もう流れていたら、色ではなく居場所のタレコミにする（同じ情報を繰り返さない） */
@@ -1093,9 +1095,9 @@ export class Game {
         /* 嘘のアリバイ：現場から遠い、誰かが実際にいた場所を言う */
         const far = k.snap.filter(s => Math.hypot(s.x - k.x, s.z - k.z) > 200 && s.zone !== k.zone);
         const fake = far.length ? far[Math.floor(this.R() * far.length)].zone : DISTRICTS[(this.districtAt(k.x, k.z) + 4) % DISTRICTS.length].n;
-        said.set(h, fake); lines.push([h, `そのころは${fake}にいた${this.R() < .4 ? '。一人だった' : ''}`]); /* 正直な人と同じ言い回し（言い方で嘘がばれないように） */
+        const alone = this.R() < .4; said.set(h, fake); lines.push([h, `そのころは${fake}にいた${alone ? '。一人だった' : ''}`]); /* 正直な人と同じ言い回し（言い方で嘘がばれないように） */
         const mate = alive.find(m => m !== h && m.role === 'kuro' && !m.isPlayer && !said.has(m)); /* もう自分の居場所を話した仲間にはかばわせない（発言が食い違うため） */
-        if (mate && this.R() < .5) { lines.push([mate, `${h.s}とは${fake}で一緒だったよ`]); said.set(mate, fake); add(h, -0.6); if (sighted) add(mate, 1.2); }
+        if (mate && !alone && this.R() < .5) { /* 「一人だった」と言った後に「一緒だった」とかばうと、正直な人どうしでは起きない食い違いになるのでかばわない */ lines.push([mate, `${h.s}とは${fake}で一緒だったよ`]); said.set(mate, fake); add(h, -0.6); if (sighted) add(mate, 1.2); }
         if (sighted) add(h, 1.2); /* 見かけた証言と食い違う */
         continue;
       }
