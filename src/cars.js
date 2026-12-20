@@ -310,14 +310,21 @@ export class Traffic {
       let target = stopping ? 0 : car.vmax * (car.boost || 1);
       const gap = this.ahead(car, extra);
       if (gap < 18) target = Math.min(target, Math.max(0, (gap - 2.5) * .9));
-      const remain = car.e.len - car.s; const sd = this.stopDist(car);
-      if (sd && remain - sd < 30 && remain - sd > -1 && this.mustStop(car, t)) target = Math.min(target, Math.max(0, (remain - sd) * .55));
+      const remain = car.e.len - car.s, sd = this.stopDist(car);
+      const toStop = remain - sd;
+      const stop = sd > 0 && toStop < 30 && toStop > -1 && this.mustStop(car, t);
+      if (stop) target = Math.min(target, Math.max(0, toStop * .55));
       // カーブ・交差点では減速
       if (remain < 12 && !car.mission) target = Math.min(target, 7);
       const acc = target > car.v ? 3.2 : -9;
       car.v = Math.max(0, car.v + Math.max(-9 * ddt, Math.min(3.2 * ddt, target - car.v)));
       car.brake = target < car.v - .3 || car.v < .2 ? 1 : 0;
-      car.s += car.v * ddt;
+      // Do not step past a red light during hard braking or a long frame.
+      if (stop && car.v * ddt + 1e-8 >= toStop) {
+        car.s += Math.max(0, toStop);
+        car.v = 0;
+        car.brake = 1;
+      } else car.s += car.v * ddt;
       if (car.s >= car.e.len) {
         const over = car.s - car.e.len; const nx = this.nextEdge(car);
         const prevMajor = MAJOR.has(car.e.cls);
