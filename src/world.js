@@ -167,16 +167,21 @@ export class World {
         }
         if (out.x < b.x0 - r || out.x > b.x1 + r || out.z < b.z0 - r || out.z > b.z1 + r) continue;
         const p = b.p, n = p.length / 2; const ins = this.inside(b, out.x, out.z);
-        let best = 1e9, bx = 0, bz = 0, edge = -1;
+        let bestSq = Infinity, bx = 0, bz = 0, edge = -1;
         for (let i = 0, j = n - 1; i < n; j = i++) {
           const ax = p[2 * j], az = p[2 * j + 1], ex = p[2 * i] - ax, ez = p[2 * i + 1] - az;
           if (!ex && !ez) continue;
           const t = Math.max(0, Math.min(1, ((out.x - ax) * ex + (out.z - az) * ez) / (ex * ex + ez * ez || 1)));
-          const qx = ax + ex * t, qz = az + ez * t, d = Math.hypot(out.x - qx, out.z - qz);
-          if (d < best) { best = d; edge = j; bx = qx; bz = qz; }
+          const qx = ax + ex * t, qz = az + ez * t;
+          const dx = out.x - qx, dz = out.z - qz;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < bestSq) { bestSq = d2; edge = j; bx = qx; bz = qz; }
         }
+        // Only the closest edge needs an actual distance and a unit normal.
+        if (!ins && bestSq > r * r) continue;
+        const best = Math.hypot(out.x - bx, out.z - bz);
         if (edge >= 0 && (ins || best < r)) {
-          let nx = out.x - bx, nz = out.z - bz; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+          let nx = out.x - bx, nz = out.z - bz; const l = best || 1; nx /= l; nz /= l;
           if (best === 0) {
             // 中心が辺上にあると差分がゼロ。頂点の回り順から外向き法線を求める。
             let area = 0;
