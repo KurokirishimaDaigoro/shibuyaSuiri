@@ -27,12 +27,12 @@ vec3 lightMap(vec2 xz){ return texture2D(uLightMap,(xz+uR)/(2.*uR)).rgb*uNeon; }
 void cityLights(vec3 p, vec3 n, vec3 v, float rough, inout vec3 dif, inout vec3 spe){
   float shin = mix(400., 12., rough);
   for(int i=0;i<${NL};i++){
-    vec4 lp=uLP[i]; vec3 d=lp.xyz-p; float d2=dot(d,d); float r=lp.w; if(d2>r*r) continue;
+    vec4 lp=uLP[i]; vec3 d=lp.xyz-p; float d2=dot(d,d); float r=lp.w; if(d2<=0. || d2>r*r) continue;
     float dist=sqrt(d2); vec3 l=d/dist; float att=pow(1.-dist/r,2.)/(1.+d2*.04);
     vec4 ld=uLD[i]; float spot=1.; if(ld.w>-1.5){ spot=smoothstep(ld.w,ld.w+.12,dot(-l,ld.xyz)); }
     vec3 c=uLC[i].rgb*att*spot;
     dif+=c*max(dot(n,l),0.)*uLC[i].w;
-    vec3 h=normalize(l+v); spe+=c*pow(max(dot(n,h),0.),shin)*(shin*.01+.15);
+    vec3 halfDir=l+v; vec3 h=halfDir*inversesqrt(max(dot(halfDir,halfDir),1e-12)); spe+=c*pow(max(dot(n,h),0.),shin)*(shin*.01+.15);
   }
 }
 vec3 fogIt(vec3 col, vec3 wp){
@@ -111,9 +111,15 @@ export function groundMaterial(maskTex, reflTex, texMat, paint = false) {
         float sheen=wet*(1.-uDay)*uRain;
         float grain=sheen*(1.-.75*puddle);
         ruv.y+=(n2-.5)*grain*.095;
-        vec3 refl=vec3(0.); float spread=.0015+rough*.014+grain*.012; float wsum=0.;
-        for(int k=-3;k<=3;k++){ float fk=float(k); float wk=exp(-fk*fk*.18); refl+=texture2D(uRefl,ruv+vec2(fk*spread*.05,fk*spread)).rgb*wk; wsum+=wk; }
-        refl/=wsum;
+        float spread=.0015+rough*.014+grain*.012;
+        vec2 stepUV=vec2(.05,1.)*spread;
+        // Symmetric Gaussian, exp(-.18*k*k). The weights and divisor are constant.
+        const float w1=.8352702114, w2=.4867522560, w3=.1978986991;
+        vec3 refl=texture2D(uRefl,ruv).rgb;
+        refl+=(texture2D(uRefl,ruv-stepUV).rgb+texture2D(uRefl,ruv+stepUV).rgb)*w1;
+        refl+=(texture2D(uRefl,ruv-2.*stepUV).rgb+texture2D(uRefl,ruv+2.*stepUV).rgb)*w2;
+        refl+=(texture2D(uRefl,ruv-3.*stepUV).rgb+texture2D(uRefl,ruv+3.*stepUV).rgb)*w3;
+        refl/=1.+2.*(w1+w2+w3);
         float fres=.04+.96*pow(1.-max(dot(N,V),0.),5.);
         float ra=wet*mix(.1,.9,puddle)*mix(.5,1.,fres);
         // 路面標示のコントラストを保ち、濡れた舗装に空の青みを足す。
