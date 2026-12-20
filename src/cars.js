@@ -1,5 +1,5 @@
 import { uploadSlots, clearUploadedSlots } from './instanceUpload.js';
-import { occupied, pillarShift } from './trafficSafety.js';
+import { occupied, pillarContact } from './trafficSafety.js';
 import { T } from './tuning.js';
 // 車：立体モデル（押し出しボディ＋ガラスの客室＋タイヤ＋灯火）、交通AI、プレイヤーの運転
 import * as THREE from 'three';
@@ -364,10 +364,8 @@ export class Driver {
   exit() { const c = this.car; c.v = 0; c.brake = 0; this.car = null; c.parked = true; return c; }
   resolveWalls(x, z, car, fx, fz) {
     const out = this.col;
-    const shift = pillarShift(this.W, car, x, z, fx, fz);
-    x += shift * fz;
-    z -= shift * fx;
-    let hit = shift !== 0;
+    let hit = pillarContact(this.W, car, x, z, fx, fz, out);
+    if (hit) { x = out.x; z = out.z; }
     for (let i = 1; i >= -1; i -= 2) {
       const off = i * car.len * .3;
       const px = x + fx * off, pz = z + fz * off;
