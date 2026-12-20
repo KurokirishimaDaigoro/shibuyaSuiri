@@ -10,8 +10,22 @@ export class Mirror {
     this.v = { n: new THREE.Vector3(0, 1, 0), cp: new THREE.Vector3(), view: new THREE.Vector3(), target: new THREE.Vector3(), look: new THREE.Vector3(), rot: new THREE.Matrix4(), plane: new THREE.Plane(), clip: new THREE.Vector4(), q: new THREE.Vector4() };
   }
   setSize(w, h) { this.rt.setSize(w, h); }
+  renderFrame(renderer, scene, camera, composer, dt) {
+    // Neither pass moves scene objects. Update once even if the mirror is skipped.
+    const auto = scene.matrixWorldAutoUpdate;
+    if (auto) scene.updateMatrixWorld();
+    scene.matrixWorldAutoUpdate = false;
+    try {
+      this.render(renderer, scene, camera);
+      composer.render(dt);
+    } finally {
+      scene.matrixWorldAutoUpdate = auto;
+    }
+  }
   render(renderer, scene, camera) {
     const v = this.v, cam = this.cam;
+    // lookAt changes the quaternion after updating matrixWorld. Include late camera shake too.
+    if (camera.matrixWorldAutoUpdate) camera.updateWorldMatrix(true, false);
     v.cp.setFromMatrixPosition(camera.matrixWorld);
     if (v.cp.y <= 0.05) return;
     v.view.set(v.cp.x, -v.cp.y, v.cp.z);
