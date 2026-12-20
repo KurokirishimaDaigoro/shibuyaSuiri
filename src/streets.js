@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { groundMaterial } from './shaders.js';
 import { MAJOR, rng } from './world.js';
+import { clearUploadedSlots, uploadSlots } from './instanceUpload.js';
 import { cityStd } from './stdmat.js';
 
 const left = (dx, dz) => [dz, -dx];
@@ -176,7 +177,7 @@ export function buildStreets(world, scene, lights, mirror) {
   P.forEach((p, i) => { ob.position.set(p[0], 0, p[1]); ob.rotation.set(0, 0, 0); ob.scale.set(1, p[2], 1); ob.updateMatrix(); pole.setMatrixAt(i, ob.matrix); });
   A.forEach((p, i) => { ob.position.set(p[0], p[1], p[2]); ob.rotation.set(0, Math.atan2(p[3], p[4]), 0); ob.scale.set(.12, .12, p[5]); ob.updateMatrix(); arm.setMatrixAt(i, ob.matrix); });
   H.forEach((p, i) => { ob.position.set(p[0], p[1], p[2]); ob.rotation.set(0, p[3], 0); ob.scale.set(p[4], p[5], p[6]); ob.updateMatrix(); box.setMatrixAt(i, ob.matrix); });
-  LMP.forEach((p, i) => { ob.position.set(p[0], p[1], p[2]); ob.rotation.set(0, p[3], 0); ob.scale.set(p[4] ? 1.1 : 1, p[4] ? 1.1 : 1, 1); ob.updateMatrix(); lamp.setMatrixAt(i, ob.matrix); lamp.setColorAt(i, new THREE.Color(.05, .05, .05)); });
+  LMP.forEach((p, i) => { ob.position.set(p[0], p[1], p[2]); ob.rotation.set(0, p[3], 0); ob.scale.set(p[4] ? 1.1 : 1, p[4] ? 1.1 : 1, 1); ob.updateMatrix(); lamp.setMatrixAt(i, ob.matrix); });
   for (const m of [pole, arm, box, lamp]) { m.computeBoundingSphere(); scene.add(m); }
 
   // ---- ガードレール・縁石 ----
@@ -251,7 +252,7 @@ export function buildStreets(world, scene, lights, mirror) {
   const C = { g: new THREE.Color(.1, 3.2, 2.2), y: new THREE.Color(4.5, 2.6, .1), r: new THREE.Color(5, .25, .15), off: new THREE.Color(.04, .045, .05) };
   function updateSignals(t) {
     // heads は交差点順。1回の更新内で車用と歩行者用の判定を共有する。
-    let previous, st, changed = false;
+    let previous, st, first = -1, last;
     for (const h of heads) {
       const sg = W.signals[h.sg];
       if (sg !== previous) {
@@ -269,9 +270,13 @@ export function buildStreets(world, scene, lights, mirror) {
         h.displayed = go;
         lamp.setColorAt(h.base, go ? C.off : C.r); lamp.setColorAt(h.base + 1, go ? C.g : C.off);
       }
-      changed = true;
+      // Heads are stored in ascending lamp order.
+      if (first < 0) first = h.base;
+      last = h.base + (h.type === 'car' ? 2 : 1);
     }
-    if (changed) lamp.instanceColor.needsUpdate = true;
+    if (first >= 0) uploadSlots(lamp.instanceColor, first, last);
   }
+  updateSignals(0);
+  lamp.instanceColor?.setUsage(THREE.DynamicDrawUsage).onUpload(clearUploadedSlots);
   return { ground, updateSignals, heads, maskTex };
 }
