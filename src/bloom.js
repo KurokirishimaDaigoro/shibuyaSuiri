@@ -5,6 +5,26 @@ export class SceneBloom extends UnrealBloomPass {
   constructor(size, touch) {
     super(size, .55, .45, 1);
     this.scale = touch ? .75 : 1;
+    // Only mip zero has matching source and destination grids in both passes.
+    // Linear filtering combines the taps at distances 1 and 2 on either side.
+    const blur = this.separableBlurMaterials[0];
+    const weights = blur.uniforms.gaussianCoefficients.value;
+    if (weights.length === 3) {
+      const [center, near, far] = weights;
+      const pair = near + far;
+      const total = center + 2 * pair;
+      blur.fragmentShader = `
+        varying vec2 vUv;
+        uniform sampler2D colorTexture;
+        uniform vec2 invSize, direction;
+        void main() {
+          vec2 offset = direction * invSize * ${1 + far / pair};
+          vec3 sides = texture2D(colorTexture, vUv - offset).rgb
+                     + texture2D(colorTexture, vUv + offset).rgb;
+          vec3 middle = texture2D(colorTexture, vUv).rgb;
+          gl_FragColor = vec4(middle * ${center / total} + sides * ${pair / total}, 1.);
+        }`;
+    }
     // Only fullscreen quads are drawn into these intermediates.
     for (const target of [this.renderTargetBright, ...this.renderTargetsHorizontal, ...this.renderTargetsVertical]) {
       target.depthBuffer = false;
