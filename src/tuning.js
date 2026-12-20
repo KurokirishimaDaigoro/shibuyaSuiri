@@ -30,7 +30,7 @@ export const T = {
   /* アンダーパス（道が建物の下を通る所）：抜く高さ（車道／歩道だけ）、浮いた建物の最低の厚み、柱の間隔・道からの距離・太さ */
   // 会議の投票：camSolo＝防犯カメラに1人だけ映ったときの疑い（強いが単独では連行に届かない）、camEach＝複数映ったときの1人あたり、
   // kuroFollow＝クロのAIが他人への疑いに乗って票を合わせる最低の疑い、kuroSkip＝乗らないときに投票をスキップする確率、minShare＝連行に必要な得票の割合（投票した人数のうち）
-  vote: { camSolo: 2, camEach: .5, kuroFollow: 2, kuroSkip: .5, minShare: .45 },
+  vote: { camSolo: 2, camEach: .5, kuroFollow: 2, kuroSkip: .5, minShare: .45, witnessMergeT: 30 /* 同じ場所・色・行為の目撃を1行にまとめる時間（秒） */ },
   ghost: { walk: 6, run: 16, height: 2.4 }, // 死後の幽霊観戦：移動の速さ（m/秒）と目線の高さ
   under: { car: 5.5, walk: 3.5, minThick: 3, pillarGap: 6, roadClear: 2.5, walkClear: 1.2, pillarW: .9 },
   car: { dmgPerMps: 10, minSpeed: 5, aiSpeed: 12, aiRam: 15, aiTakeDist: 140, aiFrom: 60, aiRetry: 45 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）

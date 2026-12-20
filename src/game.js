@@ -1051,7 +1051,7 @@ export class Game {
     // 群衆の目撃情報（服の色）
     const det = alive.some(h => h.skill === 'detect' && h.role === 'shiro');
     const recent = []; /* 同じ場所・同じ色・同じ行為の目撃は1行にまとめる（同じ事件が「12人」「5人」と2行に分かれないように） */
-    for (const l of this.log.filter(l => this.elapsed - l.t < 150 && (['kill', 'shot', 'stab'].includes(l.what) || l.car))) { const d = recent.find(o => o.zone === l.zone && o.cw === l.cw && o.car === l.car && o.what === l.what && Math.abs(o.t - l.t) < 30); if (d) d.n = Math.max(d.n, l.n); else recent.push({ ...l }); }
+    for (const l of this.log.filter(l => this.elapsed - l.t < 150 && (['kill', 'shot', 'stab'].includes(l.what) || l.car))) { const d = recent.find(o => o.zone === l.zone && o.cw === l.cw && o.car === l.car && o.what === l.what && Math.abs(o.t - l.t) < T.vote.witnessMergeT); if (d) { d.n = Math.max(d.n, l.n); d.t = Math.max(d.t, l.t); recent.splice(recent.indexOf(d), 1); recent.push(d); /* 新しい目撃が入った組は後ろへ（新しい順に残す） */ } else recent.push({ ...l }); }
     recent.splice(0, Math.max(0, recent.length - (det ? 3 : 2)));
     // 通行人の証言は色だけ。見間違いもある（似た色にも少し疑いが向く）
     for (const l of recent) { if (l.car) { lines.push([null, `目撃情報（${ago(this.elapsed - l.t)}${this.elapsed - l.t < 50 ? '' : '前'}）：${l.zone}で「${l.car}」が人を${l.what === 'kill' ? 'はねて' : 'ひっかけて'}走り去った（通行人${l.n}人）。運転手の顔は見えなかった`]); continue; } lines.push([null, `目撃情報（${ago(this.elapsed - l.t)}${this.elapsed - l.t < 50 ? '' : '前'}）：${l.zone}で「${l.cw}っぽい服」の人物が${VERB[l.what]}のを、通行人${l.n}人が見ていた`]); for (const h of alive) { if (h.cw === l.cw) add(h, l.n >= 5 ? 1.6 : 1.1); else if ((LOOKALIKE[l.cw] || []).includes(h.cw)) add(h, .5); } }
