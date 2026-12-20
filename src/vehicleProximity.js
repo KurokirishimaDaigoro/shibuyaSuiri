@@ -36,6 +36,10 @@ export function findExit(car, cars, world) {
     if (Math.abs(x) > limit || Math.abs(z) > limit) continue;
     world.collide(x, z, .35, collision);
     if (collision.hit || world.buildingAt(x, z)) continue;
+    // Cover the gap from the body edge to the landing point, normal to the door or bumper.
+    const back = s ? Math.sign(s) : Math.sign(f);
+    world.collide(x - .45 * back * (s ? hz : hx), z - .45 * back * (s ? -hx : hz), .35, collision);
+    if (collision.hit) continue;
     const blocked = cars.some(other => {
       if (other === car || other.hidden) return false;
       const dx = x - other.rx, dz = z - other.rz;
