@@ -81,3 +81,17 @@ test('車体角からの斜距離と2.2mの境界を判定する', () => {
   assert.equal(nearestBoardable([c],2.6,3.6),null);
   assert.equal(nearestBoardable([c],3.2,0),null);
 });
+
+test('降車地点が空いていても車体と歩行者の間の薄い壁を越えない', async () => {
+  const { World } = await import('../../src/world.js');
+  for (const h of [0, Math.PI / 2]) {
+    const w = Object.create(World.prototype);
+    w.R = 100;
+    const p = [-1.3,-4, -1.1,-4, -1.1,4, -1.3,4];
+    if (h) for (let i=0; i<p.length; i+=2) [p[i],p[i+1]] = [p[i+1],-p[i]];
+    w.buildings = [{i:0, m:0, h:8, p, x0:-4, x1:4, z0:-4, z1:4}];
+    w.buildGrid();
+    const exit = findExit({...car,h}, [], w);
+    assert.ok(exit.x * Math.cos(h) - exit.z * Math.sin(h) > 1.7);
+  }
+});
