@@ -43,7 +43,7 @@ export class Mirror {
 export function bakeLightMap(lights, R, N = 1024) {
   const k = N / (2 * R);
   // Reuse one strip of float RGB sums. Keep the original light order in each pixel.
-  const rows = Math.min(64, N);
+  const rows = Math.min(32, N);
   const acc = new Float32Array(N * rows * 3);
   const data = new Uint16Array(N * N * 4);
   const opaque = THREE.DataUtils.toHalfFloat(1);
@@ -59,12 +59,20 @@ export function bakeLightMap(lights, R, N = 1024) {
       const intensity = l.i * Math.exp(-Math.max(0, l.y - 2) / 9) * .2;
       const i0 = Math.max(0, Math.floor(cx - rp)), i1 = Math.min(N - 1, Math.ceil(cx + rp));
       const j0 = Math.max(top, Math.floor(cz - rp)), j1 = Math.min(end - 1, Math.ceil(cz + rp));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const d = Math.hypot(i + .5 - cx, j + .5 - cz) / rp;
-        if (d >= 1) continue;
-        const f = (1 - d) * (1 - d) * intensity;
-        const o = ((j - top) * N + i) * 3;
-        acc[o] += l.r * f; acc[o + 1] += l.g * f; acc[o + 2] += l.b * f;
+      // Pixel centres outside the light disc need no square root.
+      const radius2 = rp * rp;
+      for (let j = j0; j <= j1; j++) {
+        const dz = j + .5 - cz, dz2 = dz * dz;
+        if (dz2 >= radius2) continue;
+        let o = ((j - top) * N + i0) * 3;
+        for (let i = i0; i <= i1; i++, o += 3) {
+          const dx = i + .5 - cx;
+          const distance2 = dx * dx + dz2;
+          if (distance2 >= radius2) continue;
+          const falloff = 1 - Math.sqrt(distance2) / rp;
+          const f = falloff * falloff * intensity;
+          acc[o] += l.r * f; acc[o + 1] += l.g * f; acc[o + 2] += l.b * f;
+        }
       }
     }
     for (let p = 0, out = top * N * 4; p < (end - top) * N * 3; p += 3, out += 4) {
