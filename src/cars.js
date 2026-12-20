@@ -125,9 +125,6 @@ export const DIMS = { sedan: [1.76, 4.7], taxi: [1.76, 4.7], kei: [1.48, 3.4], t
 const COLORS = [[.85, .85, .83], [.85, .85, .83], [.86, .86, .84], [.02, .02, .025], [.02, .02, .025], [.45, .46, .48], [.25, .26, .28], [.5, .05, .05], [.05, .12, .35], [.3, .32, .25], [.6, .55, .45]];
 const TAXI = [[.02, .03, .08], [.9, .7, .05], [.1, .35, .15], [.75, .1, .08], [.02, .02, .02]];
 
-// A parked bus may extend across the lane even when its centre is outside it.
-const PARKED_RADIUS = Math.max(...Object.values(DIMS).map(([w,l]) => Math.hypot(w,l) / 2));
-
 // Sweep the front bumper along the lane. Clip the forward distance on the
 // parked vehicle's two axes so an angled corner only blocks its own lane.
 function parkedGap(car, other, forward, side) {
@@ -285,32 +282,37 @@ export class Traffic {
       pool.push(bucket);
     }
     this.grid.clear();
-    this.hasParked = false;
+    let maxRadiusSq = 0;
     for (const c of this.cars) {
-      if (c.parked && !c.hidden) this.hasParked = true;
+      if (c.parked && !c.hidden && c.wid) {
+        maxRadiusSq = Math.max(maxRadiusSq, c.len*c.len + c.wid*c.wid);
+      }
       const key = Math.floor(c.x / CELL) * 4096 + Math.floor(c.z / CELL);
       let bucket = this.grid.get(key);
       if (!bucket) this.grid.set(key, bucket = pool.pop() || []);
       bucket.push(c);
     }
+    this.parkedRadius = Math.sqrt(maxRadiusSq) / 2;
   }
   ahead(car, extra) { // 前方の障害物までの距離
     let best = 40;
     const hx = Math.sin(car.h), hz = Math.cos(car.h);
     // 前方の判定矩形を囲むセルのみを走査する。
     const endX = car.x + hx * LOOK_AHEAD, endZ = car.z + hz * LOOK_AHEAD;
-    const margin = this.hasParked && car.wid ? PARKED_RADIUS + car.wid / 2 : LANE_MARGIN;
-    const minX = Math.floor((Math.min(car.x,endX) - margin) / CELL);
-    const maxX = Math.floor((Math.max(car.x,endX) + margin) / CELL);
-    const minZ = Math.floor((Math.min(car.z,endZ) - margin) / CELL);
-    const maxZ = Math.floor((Math.max(car.z,endZ) + margin) / CELL);
+    const margin = Math.max(LANE_MARGIN, this.parkedRadius + (car.wid || 0) / 2);
+    const padX = Math.abs(hz) * margin, padZ = Math.abs(hx) * margin;
+    const minX = Math.floor((Math.min(car.x,endX) - padX) / CELL);
+    const maxX = Math.floor((Math.max(car.x,endX) + padX) / CELL);
+    const minZ = Math.floor((Math.min(car.z,endZ) - padZ) / CELL);
+    const maxZ = Math.floor((Math.max(car.z,endZ) + padZ) / CELL);
     for (let i = minX; i <= maxX; i++) for (let j = minZ; j <= maxZ; j++) {
       const a = this.grid.get(i * 4096 + j); if (!a) continue;
       for (const o of a) {
         if (o === car || o.hidden) continue; const dx = o.x - car.x, dz = o.z - car.z; const f = dx * hx + dz * hz; if (f <= 0 || f > LOOK_AHEAD) continue;
         const side = dx * hz - dz * hx;
+        if (Math.abs(side) > margin) continue;
         if (o.parked && o.wid && car.wid) {
-          if (Math.abs(side) <= margin) best = Math.min(best, parkedGap(car, o, f, side));
+          best = Math.min(best, parkedGap(car, o, f, side));
           continue;
         }
         if (Math.abs(side) > LANE_MARGIN) continue;
