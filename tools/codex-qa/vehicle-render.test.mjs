@@ -127,3 +127,28 @@ test('単独の制動は1台分だけ転送し、未描画の点滅更新も保�
   assert.equal(state.getX(3),1);
   assert.equal(state.getZ(1),-1);
 });
+
+test('静止車の行列は再送せず、単独移動と未送信の傾き変更をまとめる', () => {
+  const t = fixture(20);
+  for (const car of t.cars) car.z = 0;
+  const tick = () => t.update(1/60,0,{x:0,z:0},[],true);
+  const matrix = t.cars[0].mesh.instanceMatrix;
+  tick();
+  matrix.onUploadCallback();
+  const version = matrix.version;
+  t.cars[3].brake = 1;
+  tick();
+  assert.equal(matrix.version, version);
+  t.cars[3].x += 2;
+  tick();
+  assert.deepEqual(matrix.updateRanges,[{start:48,count:16}]);
+  t.cars[1].roll = .1;
+  tick();
+  assert.deepEqual(matrix.updateRanges,[{start:16,count:48}]);
+  assert.notEqual(matrix.array[17],0);
+  matrix.onUploadCallback();
+  t.cars[2].bump = .2;
+  tick();
+  assert.equal(matrix.array[45], Math.fround(.2));
+  assert.deepEqual(matrix.updateRanges,[{start:32,count:16}]);
+});
