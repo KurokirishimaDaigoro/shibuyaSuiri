@@ -10,12 +10,45 @@ import { rng, hash, MAJOR } from './world.js';
 const left = (dx, dz) => [dz, -dx];
 
 function tag(g, part) {
-  const n = g.attributes.position.count;
+  let n = g.attributes.position.count;
   // 結合する全パーツをインデックス形式に統一。押し出し面は元の順序を維持。
   if (!g.index) {
     const indices = new Uint16Array(n);
     for (let i = 0; i < n; i++) indices[i] = i;
     g.setIndex(new THREE.BufferAttribute(indices, 1));
+  }
+  // Wheel cap centres and adjacent extruded triangles repeat vertices.
+  // Compare the exact float bits within each part to preserve hard edges.
+  if (g.type === 'CylinderGeometry' || g.type === 'ExtrudeGeometry') {
+    const {position, normal} = g.attributes;
+    const bits = a => new Uint32Array(a.buffer, a.byteOffset, a.length);
+    const p = bits(position.array), v = bits(normal.array);
+    const remap = new Uint16Array(n);
+    let used = 0;
+    for (let i = 0; i < n; i++) {
+      const a = i * 3;
+      let j = used - 1;
+      const start = Math.max(0, used - 8);
+      for (; j >= start; j--) {
+        const b = j * 3;
+        if (p[a] === p[b] && p[a+1] === p[b+1] && p[a+2] === p[b+2] &&
+            v[a] === v[b] && v[a+1] === v[b+1] && v[a+2] === v[b+2]) break;
+      }
+      if (j < start) {
+        j = used++;
+        if (i !== j) {
+          p.copyWithin(j * 3, a, a + 3);
+          v.copyWithin(j * 3, a, a + 3);
+        }
+      }
+      remap[i] = j;
+    }
+    const index = g.index.array;
+    for (let i = 0; i < index.length; i++) index[i] = remap[index[i]];
+    n = used;
+    // mergeGeometries copies only these compact views into the final buffers.
+    g.setAttribute('position', new THREE.BufferAttribute(position.array.subarray(0, n * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(normal.array.subarray(0, n * 3), 3));
   }
   g.setAttribute('part', new THREE.BufferAttribute(new Uint8Array(n).fill(part), 1));
   g.deleteAttribute('uv');
