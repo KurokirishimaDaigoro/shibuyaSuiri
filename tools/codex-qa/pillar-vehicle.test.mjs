@@ -67,3 +67,13 @@ for (const type of ['bus','truck','sedan','kei']) {
     }
   });
 }
+
+test('グリッド境界をまたぐ柱も検出し、マップ変更後は旧配置を使わない',()=>{
+  const {w,car,pillar}=setup('bus',0,1.2);
+  assert.notEqual(w.gi(car.x),w.gi(pillar[0]));
+  const driver=new Driver(w);
+  assert.ok(driver.resolveWalls(car.x,car.z,car,0,1).hit);
+  w.buildings=w.underpasses=[{...w.buildings[0],pil:[[10,0]]}];
+  w.buildGrid();
+  assert.equal(driver.resolveWalls(car.x,car.z,car,0,1).hit,false);
+});
