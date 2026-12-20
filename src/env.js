@@ -89,14 +89,15 @@ export function bakeLightMap(lights, R, N = 1024) {
 
 // ---- 近傍ライトの選択（静的は空間ハッシュ、動的は毎フレーム） ----
 export class LightPicker {
-  constructor(lights) {
+  constructor(lights, { staticLights = false } = {}) {
+    this.staticLights = staticLights;
     this.L = lights; this.cell = 30; this.map = new Map();
     lights.forEach((l, i) => { const k = this.key(Math.floor(l.x / this.cell), Math.floor(l.z / this.cell)); let a = this.map.get(k); if (!a) this.map.set(k, a = []); a.push(i); });
     this.tmp = [];
     this.rows = [];
   }
   key(i, j) { return (i + 1000) * 4096 + (j + 1000); }
-  update(cx, cz, dyn) {
+  rankLights(cx, cz) {
     const out = this.tmp; out.length = 0; const ci = Math.floor(cx / this.cell), cj = Math.floor(cz / this.cell);
     // Keep storage separate from the sorted list so ties retain cell traversal order.
     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
@@ -113,10 +114,19 @@ export class LightPicker {
       }
     }
     out.sort((a, b) => a[0] - b[0]);
+  }
+  update(cx, cz, dyn) {
+    // Only reuse rankings for immutable city lights. Dynamic slots still change every frame.
+    if (!this.staticLights || cx !== this.lastX || cz !== this.lastZ) {
+      this.rankLights(cx, cz);
+      this.lastX = cx;
+      this.lastZ = cz;
+    }
+    const out = this.tmp;
     const nStatic = Math.min(out.length, NL - Math.min(dyn.length, 18));
     const P = U.uLP.value, C = U.uLC.value, D = U.uLD.value; let n = 0;
     for (let i = 0; i < nStatic; i++) { const l = out[i][1]; P[n].set(l.x, l.y, l.z, l.rad * 1.1); C[n].set(l.r * l.i * 2.2, l.g * l.i * 2.2, l.b * l.i * 2.2, 0); D[n].set(0, -1, 0, -2); n++; }
-    for (let i = 0; i < dyn.length && n < NL; i++) { const l = dyn[i]; P[n].set(l.x, l.y, l.z, l.rad); C[n].set(l.r, l.g, l.b, 1); D[n].set(l.dx || 0, l.dy || -1, l.dz || 0, l.cut ?? -2); n++; }
+    for (let i = 0; i < dyn.length && n < NL; i++) { const l = dyn[i]; P[n].set(l.x, l.y, l.z, l.rad); C[n].set(l.r, l.g, l.b, 1); D[n].set(l.dx || 0, l.dy ?? -1, l.dz || 0, l.cut ?? -2); n++; }
     for (; n < NL; n++) { P[n].set(0, -999, 0, .01); C[n].set(0, 0, 0, 0); }
     return out;
   }

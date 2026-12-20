@@ -25,3 +25,29 @@ test('light candidates reuse storage across movement without stale or reordered 
   assert.deepEqual(rows.slice(0,3).map(row => lights.indexOf(row[1])),[209,190,230]);
   for (const [score,l] of rows) assert.equal(score,Math.hypot(l.x,l.z)-3);
 });
+
+test('水平なスポットライトの向きを保ち、停止中も動的ライトを更新する', async () => {
+  const { U } = await import('../../src/shaders.js');
+  const lamp = { x:0, y:3, z:0, rad:12, i:1, r:1, g:1, b:1 };
+  const picker = new LightPicker([lamp], { staticLights:true });
+  const beam = { ...lamp, dx:1, dy:0, dz:0, cut:.85 };
+  picker.update(0,0,[beam]);
+  assert.deepEqual(U.uLD.value[1].toArray(), [1,0,0,.85]);
+  beam.x = 5;
+  picker.update(0,0,[beam]);
+  assert.equal(U.uLP.value[1].x,5);
+  picker.update(0,0,[]);
+  assert.equal(U.uLC.value[1].x,0);
+  assert.equal(picker.update(200,200,[]).length,0);
+  assert.equal(picker.update(0,0,[])[0][1],lamp);
+});
+
+test('固定光源は同じ視点の間だけ順位を再利用する', t => {
+  const picker = new LightPicker([], { staticLights:true });
+  const rank = t.mock.method(picker, 'rankLights');
+  for (let i = 0; i < 60; i++) picker.update(1,2,[]);
+  assert.equal(rank.mock.callCount(),1);
+  picker.update(1.01,2,[]);
+  picker.update(1.01,2.01,[]);
+  assert.equal(rank.mock.callCount(),3);
+});
