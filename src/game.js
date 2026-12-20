@@ -603,7 +603,7 @@ export class Game {
         else if (P.role === 'shiro') this.fx.banner('タレコミ', `クロの1人は「${t.cw}の服」らしい`, 'start');
         for (const h of ks) if (!h.isPlayer && h.cw === t.cw && this.R() < .6) h.ai.dressAt = this.elapsed + 8 + this.R() * 20; /* クロAIも噂を聞いて着替えることがある */
       } else {
-        const z = this.zone(t.x, t.z); this.tips.push({ zone: z, t: this.elapsed });
+        const z = this.zone(t.x, t.z); this.tips.push({ zone: z, t: this.elapsed, x: t.x, z: t.z });
         this.feed(`📻 渋谷ニュース：匿名のタレコミ「恨みを持つ者が、いま${z}のあたりにいる」`, 'warn');
         this.fx.banner('タレコミ', P.role === 'kuro' && P === t ? `あなたの居場所（${z}）が流れた。離れろ` : `クロの1人が${z}のあたりにいるらしい`, P === t ? 'lose' : 'start');
       }
@@ -808,6 +808,7 @@ export class Game {
     if (A.st === 'fight') A.st = 'idle';
     // 遺体を見つけたら通報
     if (h.role === 'shiro' || R() < .15) for (const b of this.bodies) { if (b.reported || b.v === h) continue; if (Math.hypot(b.x - h.x, b.z - h.z) < T.ai.sightBody && this.stealth.los(h.x, h.z, 1.6, b.x, b.z, .3)) { if (this.meetCd <= 0) { this.startMeeting(h, b); return; } } }
+    if (h.role === 'shiro' && !this.sudden && this.shiroReact(h)) return; /* タレコミ・停電への反応は、道具や銃を拾いに行くより先 */
     // 銃を拾いに行く（シロ）
     if (!h.hasGun && h.role === 'shiro' && A.st !== 'repair' && !h.part && A.st !== 'fetch') { const p = this.pickups.find(p => !p.taken && p.kind === 'gun' && Math.hypot(p.x - h.x, p.z - h.z) < 35); /* 部品運びの途中は寄り道しない */ if (p) { if (A.st !== 'pickup') this.goTo(h, p.x, p.z, 'pickup'); return; } }
     // 修理を助ける道具：シロは60m以内なら取りに行く。クロは近く（20m）にあれば奪って使わせない
@@ -835,7 +836,7 @@ export class Game {
       if (A.st === 'fetch' && A.goal) { if (Math.hypot(A.goal.x - h.x, A.goal.z - h.z) < 2.2) { this.takePart(h); A.st = 'idle'; A.path = null; return; } if (A.path) return; }
       if (needAll > 0) {
         const open = this.boxes.filter(b => !this.avoid(b.x, b.z)); if (!open.length) { if (!A.path) this.wander(h); return; }
-        const b = open.map(b => [Math.hypot(b.x - h.x, b.z - h.z) * (.85 + ((h.cid * 5 + this.boxes.indexOf(b)) % 4) * .1), b]).sort((a, b) => a[0] - b[0])[0][1];
+        const b = open.map(b => [Math.hypot(b.x - h.x, b.z - h.z) * (this.dark && this.districtAt(b.x, b.z) === this.dark.i ? 2 : 1) /* 停電中の部品箱は後回し */ * (.85 + ((h.cid * 5 + this.boxes.indexOf(b)) % 4) * .1), b]).sort((a, b) => a[0] - b[0])[0][1];
         if (Math.hypot(b.x - h.x, b.z - h.z) < 2.2) { this.takePart(h); return; }
         this.goTo(h, b.x, b.z, 'fetch'); A.goal = b; return;
       }
@@ -952,6 +953,35 @@ export class Game {
     }
   }
   aiSab(h, s) { if (s.worker && s.worker !== h && this.elapsed - s.workT < 1) return; if (!s.broken || s.parts > 0) this.sabotage(s, h); }
+  /* シロAIの反応：タレコミと停電を聞いて動く。反応して動いたら true */
+  shiroReact(h) {
+    const A = h.ai, E = T.events, I = T.ai;
+    if (A.st === 'repair' || h.inCar) return false;
+    /* 1) タレコミの色の服を着た人が近くにいたら距離をとり、誰がどこで着ていたかを覚える（会議で話す） */
+    const cws = this.tips.filter(tp => tp.cw && this.elapsed - tp.t < E.tipKeep).map(tp => tp.cw);
+    const o = cws.length && this.all.find(o => o !== h && !o.dead && !o.gone && !o.ghost && cws.includes(o.cw) && Math.hypot(o.x - h.x, o.z - h.z) < I.tipWary && this.stealth.los(h.x, h.z, 1.6, o.x, o.z, 1.2));
+    if (o) {
+      if (!h.mem.some(m => m.what === 'tipcolor' && m.who === o && m.cw === o.cw)) {
+        h.mem.push({ t: this.elapsed, what: 'tipcolor', who: o, cw: o.cw, x: o.x, z: o.z, zone: this.zone(o.x, o.z) });
+        const P = this.player; if (Math.hypot(h.x - P.x, h.z - P.z) < I.tipShoutR && this.elapsed - (h.shoutT || -99) > I.tipShoutCd) { h.shoutT = this.elapsed; this.feed(`${h.s}「……${o === P ? 'あなた' : o.s}、${o.cw}の服だ」（距離をとった）`, ''); }
+      }
+      if (!h.part && this.elapsed - (A.waryT ?? -99) > I.waryCd && (A.st !== 'wary' || !A.path)) { let ax = h.x - o.x, az = h.z - o.z; const l = Math.hypot(ax, az) || 1; const fx = h.x + ax / l * I.tipAway, fz = h.z + az / l * I.tipAway; if (!this.avoid(fx, fz)) { this.goTo(h, fx, fz, 'wary'); A.waryT = this.elapsed; } }
+      if (A.st === 'wary' && A.path) return true; /* 部品を運んでいる人は急ぐ。離れるのは20秒に1回まで（修理が止まらないように）。離れないときは下の反応も見る */
+    }
+    else if (A.st === 'wary' && A.path && this.elapsed - A.waryT < I.waryT) return true;
+    /* 2) 停電中の地区：武器を持たない人は出ていく（部品を取りに行く・運ぶ途中の人は用を済ませる） */
+    if (this.dark && !h.hasGun && !h.part && A.st !== 'fetch' && A.st !== 'go-site' && this.districtAt(h.x, h.z) === this.dark.i) {
+      if (A.st !== 'leave-dark' || !A.path) { for (let t = 0; t < 20; t++) { const p = this.nav.randomPoint(this.R, h.x, h.z, I.darkLeaveR + t * I.darkLeaveStep); if (this.avoid(p[0], p[1]) || this.districtAt(p[0], p[1]) === this.dark.i) continue; this.goTo(h, p[0], p[1], 'leave-dark'); break; } }
+      return A.st === 'leave-dark';
+    }
+    /* 3) 居場所のタレコミ：銃を持つシロは、手が空いていれば見回りに行く */
+    const lt = this.tips.filter(tp => tp.zone && tp.x != null && this.elapsed - tp.t < I.patrolKeep).pop();
+    if (lt && h.hasGun && !h.part && ['wander', 'guard', 'idle', 'patrol'].includes(A.st) && Math.hypot(lt.x - h.x, lt.z - h.z) < I.patrolTip && !this.avoid(lt.x, lt.z)) {
+      if (A.patrolTip === lt) return A.st === 'patrol' && !!A.path;
+      A.patrolTip = lt; this.goTo(h, lt.x, lt.z, 'patrol', true); return true;
+    }
+    return false;
+  }
   wander(h) { const [x, z] = this.openPoint(h.x * .6, h.z * .6, 160); this.goTo(h, x, z, 'wander'); }
 
   // ---- 勝敗 ----
@@ -1007,6 +1037,9 @@ export class Game {
         else if (this.R() < .3) { const t = alive.filter(o => o.role === 'shiro' && o !== h); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (h.def.sus || '{v}の動きが怪しかった').replace('{v}', v.s)]); add(v, 1 * w); } }
         else if (this.R() < .5) lines.push([h, h.def.none || '何も見てない']);
       } else if (strong.length) { for (const m of strong) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); const again = m.told ? '前の会議でも言ったけど、' : ''; m.told = true; /* 同じ目撃を次の会議で新しい話のように繰り返さない */ lines.push([h, `${again}${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た！`]); add(m.who, 3 * w); } }
+      else if (h.mem.some(m => m.what === 'tipcolor' && !m.who.dead && !m.who.gone && m.who !== h)) { /* タレコミの色の服を着ていた人を覚えている。今は着替えていれば強い手がかり */
+        const m = h.mem.filter(m => m.what === 'tipcolor' && !m.who.dead && !m.who.gone && m.who !== h).sort((a, b) => (b.who.cw !== b.cw) - (a.who.cw !== a.cw) || b.t - a.t)[0]; const ch = m.who.cw !== m.cw;
+        lines.push([h, `${m.told ? '前の会議でも言ったけど、' : ''}タレコミの「${m.cw}の服」、${m.zone}で${m.who.s}が着てた${ch ? `。今は${m.who.cw}の服に着替えてる` : ''}`]); m.told = true; add(m.who, ch ? T.ai.tipChanged : T.ai.tipSeen); }
       else if (talks.has(h)) { /* アリバイで話す */ }
       else if (this.R() < .2) { /* シロも根拠の薄い疑いを口にする（「怪しかった」と言うのがクロだけにならないように） */
         const t = alive.filter(o => o !== h && !o.isPlayer); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (h.def.sus || '{v}が一人でうろうろしてた').replace('{v}', v.s)]); add(v, .5 * w); } }
