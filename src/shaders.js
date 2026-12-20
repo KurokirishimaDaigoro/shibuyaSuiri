@@ -382,7 +382,7 @@ export function rainMaterial() {
     uniforms: { ...U, uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() } },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
-      uniform vec3 uCam, uVel; attribute vec4 aR; varying float vA, vAlong; varying vec3 vW;
+      uniform vec3 uCam, uVel; attribute vec4 aR; varying float vAlong; varying vec3 vTint;
       uniform float uTime, uRain, uNeon, uDay; uniform sampler2D uLightMap; uniform float uR;
       void main(){
         float B=36.; float speed=16.+aR.w*6.;
@@ -393,19 +393,21 @@ export function rainMaterial() {
         vec3 dir=normalize(vec3(1.2,-speed,0.)-uVel*.5);
         vec3 toCam=normalize(cameraPosition-pos); vec3 side=normalize(cross(dir,toCam));
         vec3 p=pos+dir*position.y*len+side*position.x*.012;
-        vW=p;
         float d=length(p-cameraPosition);
-        vA=step(aR.w,uRain)*smoothstep(-36.,-6.,-d)*smoothstep(1.8,4.,d);
+        float vA=step(aR.w,uRain)*smoothstep(-36.,-6.,-d)*smoothstep(1.8,4.,d);
+        // The light map changes slowly across a drop. Interpolate its lit endpoints.
+        vec3 lm=texture2D(uLightMap,(p.xz+uR)/(2.*uR)).rgb*uNeon;
+        vTint=(vec3(.55,.6,.7)*(.3+.25*uDay)+lm*.9*(1.-uDay*.8))*vA*.4;
         vAlong=position.y;
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
     fragmentShader: /* glsl */`
-      uniform sampler2D uLightMap; uniform float uR, uNeon, uDay; varying float vA, vAlong; varying vec3 vW;
+      varying float vAlong; varying vec3 vTint;
       void main(){
-        // Evaluate after interpolation. Mean gain .20 preserves the original exposure.
-        float fade=.35-.60*abs(vAlong-.5);
-        vec3 lm=texture2D(uLightMap,(vW.xz+uR)/(2.*uR)).rgb*uNeon;
-        vec3 c=(vec3(.55,.6,.7)*(.3+.25*uDay)+lm*.9*(1.-uDay*.8))*vA*(.4*fade);
+        // Slightly brighter towards the falling tip, still averaging .20.
+        float t=vAlong;
+        float fade=.04+.96*t*(1.-t)*(.5+t);
+        vec3 c=vTint*fade;
         gl_FragColor=vec4(c,1.);
       }`,
   });
