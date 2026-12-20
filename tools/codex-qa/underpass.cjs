@@ -18,15 +18,30 @@ const assert = require('node:assert/strict');
     });
     await page.goto(process.env.BASE_URL||'http://127.0.0.1:8130/');
     await page.waitForFunction(()=>window.__G,null,{polling:200,timeout:180000});
-    const result=await page.evaluate(()=>{
+    const result=await page.evaluate(capture=>{
       document.querySelector('#tgo').click();
       document.querySelector('#tFree').click();
       const {world:w}=window.__G;
       const points=[], point={}, out={};
+      let covered=0, contacts=0, nearest=Infinity;
       for(const e of w.edges){
         if(e.elev || !(e.drive || ['footway','pedestrian','steps','path','cycleway'].includes(e.cls))) continue;
         for(let s=0;s<e.len;s+=1){
-          const {x,z}=w.edgePoint(e,s,point);
+          const {x,z,dx,dz}=w.edgePoint(e,s,point);
+          if(w.near(x,z).some(id=>w.buildings[id].under && w.inside(w.buildings[id],x,z))){
+            covered++;
+            if(w.collide(x,z,e.drive?1:.35,out).hit) contacts++;
+            const distance=Math.hypot(x,z);
+            if(capture && !e.drive && distance<nearest && w.near(x,z).some(id=>{
+              const b=w.buildings[id];
+              return b.under && w.inside(b,x,z) && w.inside(b,x-3*dx,z-3*dz) && w.inside(b,x+3*dx,z+3*dz);
+            })){
+              nearest=distance;
+              window.__G.player.x=x;
+              window.__G.player.z=z;
+              window.__G.setYaw(Math.atan2(-dx,-dz),.12,3);
+            }
+          }
           points.push([x,z,e.drive?1:.35]);
         }
       }
@@ -54,10 +69,17 @@ const assert = require('node:assert/strict');
       window.stepFrame();
       window.calls=0;
       window.stepFrame();
-      return {points:points.length,blocked,medianMs:times.sort((a,b)=>a-b)[3],under:under.length,
+      return {points:points.length,covered,contacts,blocked,medianMs:times.sort((a,b)=>a-b)[3],under:under.length,
         pillars,missed,centers,calls:window.calls};
-    });
+    },Boolean(process.env.SHOTS));
     console.log(JSON.stringify(result));
+    assert.ok(result.covered>0);
+    assert.equal(result.contacts,0,'建物下の道路と歩道の中心線は通行可能');
+    if(process.env.SHOTS) {
+      const path=require('node:path');
+      require('node:fs').mkdirSync(process.env.SHOTS,{recursive:true});
+      await page.screenshot({path:path.join(process.env.SHOTS,'underpass.png'),timeout:120000});
+    }
     assert.deepEqual(errors,[]);
     assert.ok(result.points>0 && result.calls>0);
     if(result.under) { assert.equal(result.missed,0); assert.equal(result.centers,0); }
