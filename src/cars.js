@@ -365,7 +365,14 @@ export class Driver {
   resolveWalls(x, z, car, fx, fz) {
     const out = this.col;
     let hit = pillarContact(this.W, car, x, z, fx, fz, out);
-    if (hit) { x = out.x; z = out.z; }
+    if (hit) {
+      // A long vehicle can touch a second pillar at the opposite end.
+      // Resolve one more contact, without looping in an impassable gap.
+      x = out.x; z = out.z;
+      if (pillarContact(this.W, car, x, z, fx, fz, out)) {
+        x = out.x; z = out.z;
+      }
+    }
     for (let i = 1; i >= -1; i -= 2) {
       const off = i * car.len * .3;
       const px = x + fx * off, pz = z + fz * off;
