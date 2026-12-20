@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHeadlightSelector, findExit } from '../../src/vehicleProximity.js';
+import { createHeadlightSelector, findExit, nearestBoardable } from '../../src/vehicleProximity.js';
 
 const car = { x: 0, z: 0, h: 0, wid: 2, len: 4 };
 const world = {
@@ -59,4 +59,25 @@ test('斜めのバスの角も検出し、遠方340台の向きは参照しな�
     rh:h, wid:2.4, len:10.5 };
   assert.deepEqual(findExit(car, [...distant,bus], world), {x:1.8,z:0});
   assert.equal(reads,0);
+});
+
+const bus = {rx:0, rz:0, rh:0, len:10.5, wid:2.4};
+test('バス側面から4.8m離れた歩行者に乗車を提示しない', () => {
+  assert.equal(nearestBoardable([bus],6,0),null);
+  assert.equal(nearestBoardable([{...bus,rh:Math.PI/2}],0,6),null);
+  assert.equal(nearestBoardable([bus],0,7.4),bus);
+});
+
+test('横のバスより近い軽自動車を選び、乗車対象外と同距離の順序を守る', () => {
+  const kei = {rx:5,rz:0,rh:0,wid:1.48,len:3.4};
+  assert.equal(nearestBoardable([bus,kei],3.3,0),kei);
+  assert.equal(nearestBoardable([bus,{...kei,npc:true}],3.3,0),bus);
+  assert.equal(nearestBoardable([kei,{...kei}],5,0),kei);
+});
+
+test('車体角からの斜距離と2.2mの境界を判定する', () => {
+  const c = {...bus,wid:2,len:4};
+  assert.equal(nearestBoardable([c],2.5,3.5),c);
+  assert.equal(nearestBoardable([c],2.6,3.6),null);
+  assert.equal(nearestBoardable([c],3.2,0),null);
 });
