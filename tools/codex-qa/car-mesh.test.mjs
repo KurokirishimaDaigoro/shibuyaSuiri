@@ -60,3 +60,15 @@ test('全車種で灯火とナンバープレートが車体に埋まらない',
   console.log('hidden',hidden.length);
   assert.deepEqual(hidden,[]);
 });
+
+test('タイヤとホイールの端面で同じ位置と法線の中心頂点を共有する',()=>{
+  for(const g of Object.values(carGeometries())){
+    const {position:p,normal:n,part}=g.attributes;
+    for(let i=1;i<p.count;i++){
+      if (part.getX(i) !== part.getX(i-1) || ![2,3].includes(part.getX(i))) continue;
+      const duplicate = [p,n].every(a=>a.getX(i)===a.getX(i-1) &&
+        a.getY(i)===a.getY(i-1) && a.getZ(i)===a.getZ(i-1));
+      assert.equal(duplicate,false);
+    }
+  }
+});
