@@ -373,12 +373,12 @@ export class Game {
       // 正当防衛：直前（10秒以内）に自分を襲った相手、またはシロが暴力を目撃した相手を倒したなら★1だけ
       const selfDef = v && ((a.lastHit && a.lastHit.src === v && performance.now() - a.lastHit.t < 10000) || (a.role === 'shiro' && a.hostile?.has(v))); // 暴力を目撃した相手を止めた場合も
       if (seen) { this.police.add(a, selfDef ? T.heat.selfDefense : w.named.length ? T.heat.killSeen : T.heat.killCrowd, e.x, e.z); this.crowd.scare(e.x, e.z, 25, 8); }
-      this.witness(w, a, 'kill', e.x, e.z, v, e.car);
+      this.witness(w, a, 'kill', e.x, e.z, v, e.car, !!selfDef);
       if (v?.def) this.died(v, a, e.weapon);
       if (a.isPlayer && seen) this.feed(`見られた！ 目撃者 ${seen}人`, 'bad');
     }
   }
-  witness(w, a, what, x, z, victim, car) {
+  witness(w, a, what, x, z, victim, car, selfDef) {
     const t = this.elapsed;
     if (w.mobs.length && a.def && car) { // 車ではねた：通行人に分かるのは車の色と種類だけ
       const prev = this.log.find(l => l.actor === a && l.car && t - l.t < 8);
@@ -389,7 +389,7 @@ export class Game {
       if (prev) { if (what === 'kill') prev.what = 'kill'; prev.n = Math.max(prev.n, w.mobs.length); }
       else { const alt = LOOKALIKE[a.cw]; const wrong = alt && this.R() < (w.mobs.length >= 5 ? .2 : .45); this.log.push({ t, what, x, z, zone: this.zone(x, z), cw: wrong ? alt[Math.floor(this.R() * alt.length)] : a.cw, color: a.color, actor: a, n: w.mobs.length, victim }); }
     }
-    for (const n of w.named) { if (car && Math.hypot(n.x - x, n.z - z) > 12) continue; n.mem.push({ t, what: car ? 'car' : what, who: a, x, z, zone: this.zone(x, z), victim }); if (n.role === 'shiro' || (what === 'kill' && !(n.role === 'kuro' && a.role === 'kuro'))) n.hostile.add(a); if (!n.isPlayer && n.ai) n.ai.alarm = { who: a, t }; }
+    for (const n of w.named) { if (car && Math.hypot(n.x - x, n.z - z) > 12) continue; n.mem.push({ t, what: car ? 'car' : what, who: a, x, z, zone: this.zone(x, z), victim, selfDef: selfDef && n.hostile.has(victim) /* 襲った側を自分も見ていたときだけ「身を守った」と分かる */ }); if (n.role === 'shiro' || (what === 'kill' && !(n.role === 'kuro' && a.role === 'kuro'))) n.hostile.add(a); if (!n.isPlayer && n.ai) n.ai.alarm = { who: a, t }; }
     /* 名前付きキャラが暴力を見た瞬間のひと言（プレイヤーの近くだけ。同じ人は20秒に1回） */
     if (what === 'kill' || what === 'stab' || what === 'shot') { const P = this.player; const n = w.named.find(n => !n.isPlayer && n.def?.shock && n !== victim && !n.dead && !n.gone /* 襲われた本人や倒れた人は叫ばない */ && !(n.role === 'kuro' && a.role === 'kuro') && Math.hypot(n.x - P.x, n.z - P.z) < 45 && t - (n.shoutT || -99) > 20);
       if (n) { n.shoutT = t; this.feed(`${n.s}「${n.def.shock.replace('{v}', a.def ? a.s : '誰か')}」`, 'bad'); } }
@@ -1038,7 +1038,7 @@ export class Game {
         else if (talks.has(h)) { /* アリバイで話す */ }
         else if (this.R() < .3) { const t = alive.filter(o => o.role === 'shiro' && o !== h); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (h.def.sus || '{v}の動きが怪しかった').replace('{v}', v.s)]); add(v, 1 * w); } }
         else if (this.R() < .5) lines.push([h, h.def.none || '何も見てない']);
-      } else if (strong.length) { for (const m of strong) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); const again = m.told ? '前の会議でも言ったけど、' : ''; m.told = true; /* 同じ目撃を次の会議で新しい話のように繰り返さない */ lines.push([h, `${again}${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た！`]); add(m.who, 3 * w); } }
+      } else if (strong.length) { for (const m of strong) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); const again = m.told ? '前の会議でも言ったけど、' : ''; m.told = true; /* 同じ目撃を次の会議で新しい話のように繰り返さない */ if (m.selfDef) { lines.push([h, `${again}${m.who.s}が${m.zone}で${vic}倒すのを見た。でも先に襲われてた。身を守ったんだと思う`]); add(m.who, T.vote.selfDefSeen * w); if (m.victim && !m.victim.dead) add(m.victim, 3 * w); continue; } /* 正当防衛は、見ていた人が事情も話す（殺人と同じ重さで疑わない） */ lines.push([h, `${again}${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た！`]); add(m.who, 3 * w); } }
       else if (h.mem.some(m => m.what === 'tipcolor' && !m.who.dead && !m.who.gone && m.who !== h)) { /* タレコミの色の服を着ていた人を覚えている。今は着替えていれば強い手がかり */
         const m = h.mem.filter(m => m.what === 'tipcolor' && !m.who.dead && !m.who.gone && m.who !== h).sort((a, b) => (b.who.cw !== b.cw) - (a.who.cw !== a.cw) || b.t - a.t)[0]; const ch = m.who.cw !== m.cw;
         lines.push([h, `${m.told ? '前の会議でも言ったけど、' : ''}タレコミの「${m.cw}の服」、${m.zone}で${m.who.s}が着てた${ch ? `。今は${m.who.cw}の服に着替えてる` : ''}`]); m.told = true; add(m.who, ch ? T.ai.tipChanged : T.ai.tipSeen); }
