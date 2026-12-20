@@ -436,6 +436,17 @@ export class Driver {
       }
     }
     if (hit > 2) { this.v *= -.25; this.vx *= .2; this.vz *= .2; onHit && onHit(hit); }
+    // 走行範囲の端では外向きの速度だけを止め、沿って走れる速度は残す。
+    const limit = this.W.R - 25;
+    const blockX = Math.abs(nx) >= limit && nx * this.vx > 0;
+    const blockZ = Math.abs(nz) >= limit && nz * this.vz > 0;
+    if (blockX || blockZ) {
+      if (blockX) this.vx = 0;
+      if (blockZ) this.vz = 0;
+      if ((blockX && nx * fx * this.v > 0) || (blockZ && nz * fz * this.v > 0)) {
+        this.v = Math.sign(this.v) * Math.min(Math.abs(this.v), Math.hypot(this.vx, this.vz));
+      }
+    }
     c.x = nx; c.z = nz; c.rx = nx; c.rz = nz; c.rh = c.h; c.v = Math.abs(this.v);
     c.brake = (thr < 0 && this.v > .5) || inp.hb ? 1 : 0;
     c.roll = -this.steer * Math.min(1, Math.abs(this.v) / 20) * .06; c.pitch = (thr > 0 ? -.012 : thr < 0 ? .02 : 0) * Math.min(1, Math.abs(this.v) / 5);

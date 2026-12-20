@@ -149,3 +149,38 @@ for (const lag of [-0.8, 0.8]) {
     assert.equal(other.v, 0);
   });
 }
+
+for (const hz of [20, 30, 60, 120]) {
+  test(`${hz}Hz: 走行範囲の端で空転速度が蓄積せず、すぐ反転できる`, () => {
+    for (const rh of [0, Math.PI/2, Math.PI, -Math.PI/2]) {
+      for (const reverse of [false, true]) {
+        const driver = new Driver(world);
+        const sign = reverse ? -1 : 1;
+        const dx = sign * Math.round(Math.sin(rh)), dz = sign * Math.round(Math.cos(rh));
+        const car = {...parked(), rh, rx:975*dx, rz:975*dz};
+        driver.enter(car);
+        let hits = 0;
+        const tick = back => driver.update(1/hz, {f:!back,b:back}, {cars:[]}, () => hits++);
+        for (let i=0; i<2*hz; i++) tick(reverse);
+        const speed = car.v;
+        for (let i=0; i<hz/2; i++) tick(!reverse);
+        const retreat = 975 - (car.x*dx + car.z*dz);
+        assert.ok(speed < 1e-8 && retreat > .3, JSON.stringify({speed,retreat}));
+        assert.equal(hits, 0);
+      }
+    }
+  });
+}
+
+test('境界に斜めに入ると外向きの速度だけを止める', () => {
+  const driver = new Driver(world);
+  const car = {...parked(), rx:975, rh:Math.PI/4};
+  driver.enter(car);
+  driver.v = 10;
+  driver.vx = driver.vz = Math.SQRT1_2 * driver.v;
+  driver.update(1/60, {}, {cars:[]});
+  assert.equal(car.x, 975);
+  assert.equal(driver.vx, 0);
+  assert.ok(car.z > .1 && driver.vz > 7);
+  assert.equal(car.v, driver.vz);
+});
