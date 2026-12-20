@@ -249,7 +249,14 @@ export class Traffic {
     if (car.ignoreRed) return false;
     return g === 2 || (g === 1 && car.e.len - car.s > 10);
   }
-  stopDist(car) { const n = this.endNode(car); const sid = this.W.nodeSignal[n]; if (sid < 0) return 0; const sg = this.W.signals[sid]; const arm = sg.arms.find(a => a.ei === car.e.i); return arm && arm.cw ? arm.cw.sc + 3.6 : 10; }
+  stopDist(car) {
+    const sid = this.W.nodeSignal[this.endNode(car)];
+    if (sid < 0) return 0;
+    const arm = this.W.signals[sid].arms.find(a => a.ei === car.e.i);
+    // streets.js draws the stop line 3.2 m beyond the crossing centre.
+    // Leave 0.4 m to the front bumper, not the vehicle centre.
+    return arm?.cw ? arm.cw.sc + 3.6 + car.len / 2 : 10;
+  }
   buildGrid() {
     // 前フレームの車両参照を外し、セルの配列を再利用する。
     const pool = this.cellPool ??= [];
