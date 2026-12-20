@@ -21,7 +21,7 @@ const assert = require('node:assert/strict');
       const part=new T.BufferAttribute(new Uint8Array(4).fill(6),1);
       g.setAttribute('part',part);
       g.setAttribute('aCol',new T.InstancedBufferAttribute(new Float32Array([1,1,1]),3));
-      g.setAttribute('aSt',new T.InstancedBufferAttribute(new Float32Array([1,1,0,1]),4));
+      g.setAttribute('aSt',new T.InstancedBufferAttribute(new Float32Array([1,0]),2));
       scene.add(new T.InstancedMesh(g,carMaterial(),1));
       U.uAmb.value.setRGB(.045,.045,.065);
       U.uLP.value[0].set(0,0,3,32);

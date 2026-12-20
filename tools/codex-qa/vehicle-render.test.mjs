@@ -66,18 +66,21 @@ test('灯火が変わらない車種は再送せず、昼夜・制動・点滅�
   const state=a.mesh.geometry.attributes.aSt;
   tick(false);
   const version=state.version;
+  assert.equal(t.mat.uniforms.uCarLight.value,.15);
+  assert.equal(state.itemSize,2);
   a.z=1;
   tick(false);
   assert.equal(state.version,version);
   tick(true);
-  assert.equal(state.getY(0),1);
+  assert.equal(state.version,version);
+  assert.equal(t.mat.uniforms.uCarLight.value,1);
   a.brake=1;
   tick(true);
   assert.equal(state.getX(0),1);
   a.blinkOn=-1;
   tick(true);
-  assert.equal(state.getZ(0),-1);
-  assert.equal(state.version,version+3);
+  assert.equal(state.getY(0),-1);
+  assert.equal(state.version,version+2);
 });
 
 test('車体色の部分転送は未送信の再塗装と描画枠の詰め直しを両方含む',()=>{
@@ -120,12 +123,12 @@ test('単独の制動は1台分だけ転送し、未描画の点滅更新も保�
   state.onUploadCallback();
   t.cars[3].brake=1;
   tick();
-  assert.deepEqual(state.updateRanges,[{start:12,count:4}]);
+  assert.deepEqual(state.updateRanges,[{start:6,count:2}]);
   t.cars[1].blinkOn=-1;
   tick();
-  assert.deepEqual(state.updateRanges,[{start:4,count:12}]);
+  assert.deepEqual(state.updateRanges,[{start:2,count:6}]);
   assert.equal(state.getX(3),1);
-  assert.equal(state.getZ(1),-1);
+  assert.equal(state.getY(1),-1);
 });
 
 test('静止車の行列は再送せず、単独移動と未送信の傾き変更をまとめる', () => {
