@@ -992,7 +992,7 @@ export class Game {
     const kAct = this.all.filter(h => h.role === 'kuro' && !h.dead && !h.gone).length, esc2 = this.escaped.length;
     const sAlive = this.all.filter(h => h.role === 'shiro' && !h.dead && !h.gone).length;
     if (this.sites.every(s => !s.broken)) return this.endGame('shiro', '障害4か所をすべて修理した');
-    if (kAct === 0) return this.endGame(esc2 >= 2 ? 'kuro' : 'shiro', esc2 >= 2 ? 'クロが逃げ切った' : 'クロを全員排除した');
+    if (kAct === 0) return this.endGame(esc2 >= 2 ? 'kuro' : 'shiro', esc2 >= 2 ? 'クロが逃げ切った' : esc2 ? `バスで逃げたクロは${esc2}人だけ（勝つには2人）。残りのクロは全員排除した` : 'クロを全員排除した'); /* 1人逃げた直後に「全員排除」と出ると矛盾して見える */
     if (esc2 >= 2) return this.endGame('kuro', 'クロが2人、深夜バスで逃げ切った');
     if (sAlive <= kAct) return this.endGame('kuro', 'シロが減りすぎた');
     if (this.sudden && this.escaped.some(h => h.escT === undefined)) { }
@@ -1050,7 +1050,9 @@ export class Game {
     lines.push(...alib);
     // 群衆の目撃情報（服の色）
     const det = alive.some(h => h.skill === 'detect' && h.role === 'shiro');
-    const recent = this.log.filter(l => this.elapsed - l.t < 150 && (['kill', 'shot', 'stab'].includes(l.what) || l.car)).slice(det ? -3 : -2);
+    const recent = []; /* 同じ場所・同じ色・同じ行為の目撃は1行にまとめる（同じ事件が「12人」「5人」と2行に分かれないように） */
+    for (const l of this.log.filter(l => this.elapsed - l.t < 150 && (['kill', 'shot', 'stab'].includes(l.what) || l.car))) { const d = recent.find(o => o.zone === l.zone && o.cw === l.cw && o.car === l.car && o.what === l.what && Math.abs(o.t - l.t) < T.vote.witnessMergeT); if (d) { d.n = Math.max(d.n, l.n); d.t = Math.max(d.t, l.t); recent.splice(recent.indexOf(d), 1); recent.push(d); /* 新しい目撃が入った組は後ろへ（新しい順に残す） */ } else recent.push({ ...l }); }
+    recent.splice(0, Math.max(0, recent.length - (det ? 3 : 2)));
     // 通行人の証言は色だけ。見間違いもある（似た色にも少し疑いが向く）
     for (const l of recent) { if (l.car) { lines.push([null, `目撃情報（${ago(this.elapsed - l.t)}${this.elapsed - l.t < 50 ? '' : '前'}）：${l.zone}で「${l.car}」が人を${l.what === 'kill' ? 'はねて' : 'ひっかけて'}走り去った（通行人${l.n}人）。運転手の顔は見えなかった`]); continue; } lines.push([null, `目撃情報（${ago(this.elapsed - l.t)}${this.elapsed - l.t < 50 ? '' : '前'}）：${l.zone}で「${l.cw}っぽい服」の人物が${VERB[l.what]}のを、通行人${l.n}人が見ていた`]); for (const h of alive) { if (h.cw === l.cw) add(h, l.n >= 5 ? 1.6 : 1.1); else if ((LOOKALIKE[l.cw] || []).includes(h.cw)) add(h, .5); } }
     for (const tp of this.tips.filter(tp => tp.cw && this.elapsed - tp.t < T.events.tipKeep).slice(-2)) { lines.push([null, `タレコミ（${ago(this.elapsed - tp.t)}${this.elapsed - tp.t < 50 ? '' : '前'}）：恨みを持つ者の1人は「${tp.cw}の服」を着ていた`]); for (const h of alive) if (h.cw === tp.cw) add(h, T.events.tipScore); }
