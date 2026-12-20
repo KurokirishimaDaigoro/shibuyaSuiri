@@ -234,12 +234,32 @@ export class World {
   }
   // 信号状態：group 0/1 それぞれの車の灯火 0=青 1=黄 2=赤、歩行者 ped=true で青
   signalState(s, t) {
-    const T = s.scramble ? 70 : 56; const u = ((t + s.phase) % T + T) % T;
-    if (s.scramble) { // 0-22 主軸青, 22-25黄, 25-27全赤, 27-47 従軸, 47-50黄, 50-52全赤, 52-70 歩行者スクランブル
-      const g0 = u < 22 ? 0 : u < 25 ? 1 : 2; const g1 = u >= 27 && u < 47 ? 0 : u >= 47 && u < 50 ? 1 : 2;
-      return { g: [g0, g1], ped: u >= 52 && u < 67, pedBlink: u >= 64 && u < 67, all: u >= 52 };
-    }
-    const g0 = u < 23 ? 0 : u < 26 ? 1 : 2; const g1 = u >= 28 && u < 51 ? 0 : u >= 51 && u < 54 ? 1 : 2;
-    return { g: [g0, g1], ped: false, pedG: [g1 === 0 ? 1 : 0, g0 === 0 ? 1 : 0] };
+    const cycle = s.scramble ? scrambleCycle : normalCycle;
+    const period = cycle.length;
+    const u = ((t + s.phase) % period + period) % period;
+    return cycle[Math.floor(u)];
   }
 }
+
+// Phases change only at whole seconds. Cars, pedestrians and lamps share
+// immutable snapshots, including the two nested direction arrays.
+function signalCycle(scramble, phases) {
+  const cycle = [];
+  for (const [end, main, cross, ped = false, pedBlink = false, all = false] of phases) {
+    const g = Object.freeze([main, cross]);
+    const state = Object.freeze(scramble
+      ? {g, ped, pedBlink, all}
+      : {g, ped:false, pedG:Object.freeze([Number(cross === 0), Number(main === 0)])});
+    while (cycle.length < end) cycle.push(state);
+  }
+  return cycle;
+}
+
+// [終了秒, 主軸, 従軸, 歩行者青, 点滅, スクランブル時間帯]
+const normalCycle = signalCycle(false, [
+  [23,0,2], [26,1,2], [28,2,2], [51,2,0], [54,2,1], [56,2,2],
+]);
+const scrambleCycle = signalCycle(true, [
+  [22,0,2], [25,1,2], [27,2,2], [47,2,0], [50,2,1], [52,2,2],
+  [64,2,2,true,false,true], [67,2,2,true,true,true], [70,2,2,false,false,true],
+]);

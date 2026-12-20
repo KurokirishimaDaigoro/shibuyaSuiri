@@ -58,3 +58,23 @@ test('信号は交差点ごとに1回計算し、同時刻の再描画で色を�
   assert.equal(colors.version,version);
   if(process.env.EXPECT_SIGNAL_HASH) assert.equal(digest,process.env.EXPECT_SIGNAL_HASH);
 });
+
+test('信号の切替境界・負時刻・位相差を保ち、同じ状態を安全に共有する',()=>{
+  const state=(scramble,t,phase=0)=>World.prototype.signalState({scramble,phase},t);
+  assert.deepEqual(state(true,64),{g:[2,2],ped:true,pedBlink:true,all:true});
+  assert.deepEqual(state(true,67),{g:[2,2],ped:false,pedBlink:false,all:true});
+  assert.deepEqual(state(false,28),{g:[2,0],ped:false,pedG:[1,0]});
+  for(const [scramble,period,changes] of [
+    [false,56,[0,23,26,28,51,54]],
+    [true,70,[0,22,25,27,47,50,52,64,67]]
+  ]){
+    for(const t of changes){
+      const current=state(scramble,t);
+      assert.notDeepEqual(current,state(scramble,t-.001));
+      assert.deepEqual(current,state(scramble,t-period-.25,.25));
+      assert.equal(current,state(scramble,t+.999));
+      assert.ok(Object.isFrozen(current) && Object.isFrozen(current.g));
+      if(!scramble) assert.ok(Object.isFrozen(current.pedG));
+    }
+  }
+});
