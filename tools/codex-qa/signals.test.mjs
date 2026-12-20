@@ -27,6 +27,10 @@ test('信号は交差点ごとに1回計算し、同時刻の再描画で色を�
   assert.ok(lamps && n>0);
   const colors=lamps.instanceColor;
   assert.ok(colors.array.some(v=>v>1), "最初の描画から信号が点灯する");
+  const displayed=colors.array.slice();
+  colors.onUploadCallback();
+  assert.equal(colors.updateRanges.length,0);
+  let transferred=0;
   const original=w.signalState.bind(w);
   let calls=0;
   w.signalState=(sg,t)=>{calls++;return original(sg,t);};
@@ -34,7 +38,17 @@ test('信号は交差点ごとに1回計算し、同時刻の再描画で色を�
   for(let i=0;i<280;i++){
     updateSignals(i/4);
     hash.update(colors.array);
+    // Skip every other draw to exercise merging pending signal changes.
+    if(i%2===0) continue;
+    assert.ok(colors.updateRanges.length<=1);
+    for(const {start,count} of colors.updateRanges){
+      displayed.set(colors.array.subarray(start,start+count),start);
+      transferred+=count;
+    }
+    colors.clearUpdateRanges();
+    assert.deepEqual(displayed,colors.array);
   }
+  assert.ok(transferred>0 && transferred<140*colors.array.length);
   const version=colors.version;
   const total=calls;
   updateSignals(279/4);

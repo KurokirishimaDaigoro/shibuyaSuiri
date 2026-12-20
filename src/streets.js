@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { groundMaterial } from './shaders.js';
 import { MAJOR, rng } from './world.js';
+import { clearUploadedSlots, uploadSlots } from './instanceUpload.js';
 import { cityStd } from './stdmat.js';
 
 const left = (dx, dz) => [dz, -dx];
@@ -251,7 +252,7 @@ export function buildStreets(world, scene, lights, mirror) {
   const C = { g: new THREE.Color(.1, 3.2, 2.2), y: new THREE.Color(4.5, 2.6, .1), r: new THREE.Color(5, .25, .15), off: new THREE.Color(.04, .045, .05) };
   function updateSignals(t) {
     // heads は交差点順。1回の更新内で車用と歩行者用の判定を共有する。
-    let previous, st, changed = false;
+    let previous, st, first = -1, last;
     for (const h of heads) {
       const sg = W.signals[h.sg];
       if (sg !== previous) {
@@ -269,10 +270,13 @@ export function buildStreets(world, scene, lights, mirror) {
         h.displayed = go;
         lamp.setColorAt(h.base, go ? C.off : C.r); lamp.setColorAt(h.base + 1, go ? C.g : C.off);
       }
-      changed = true;
+      // Heads are stored in ascending lamp order.
+      if (first < 0) first = h.base;
+      last = h.base + (h.type === 'car' ? 2 : 1);
     }
-    if (changed) lamp.instanceColor.needsUpdate = true;
+    if (first >= 0) uploadSlots(lamp.instanceColor, first, last);
   }
   updateSignals(0);
+  lamp.instanceColor?.setUsage(THREE.DynamicDrawUsage).onUpload(clearUploadedSlots);
   return { ground, updateSignals, heads, maskTex };
 }
