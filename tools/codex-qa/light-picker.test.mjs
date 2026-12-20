@@ -41,3 +41,13 @@ test('水平なスポットライトの向きを保ち、停止中も動的ラ�
   assert.equal(picker.update(200,200,[]).length,0);
   assert.equal(picker.update(0,0,[])[0][1],lamp);
 });
+
+test('固定光源は同じ視点の間だけ順位を再利用する', t => {
+  const picker = new LightPicker([], { staticLights:true });
+  const rank = t.mock.method(picker, 'rankLights');
+  for (let i = 0; i < 60; i++) picker.update(1,2,[]);
+  assert.equal(rank.mock.callCount(),1);
+  picker.update(1.01,2,[]);
+  picker.update(1.01,2.01,[]);
+  assert.equal(rank.mock.callCount(),3);
+});

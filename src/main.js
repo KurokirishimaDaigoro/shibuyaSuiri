@@ -64,7 +64,7 @@ async function main() {
   const city = buildCity(world, scene, lights);
   setLoad(.75, 'ネオンを灯しています…'); await tick();
   U.uLightMap.value = bakeLightMap(lights, world.R);
-  const picker = new LightPicker(lights);
+  const picker = new LightPicker(lights, { staticLights: true });
   const env = new Env(scene, TOUCH ? 11000 : 22000);
   setLoad(.85, '車と人を配置中…'); await tick();
   const traffic = new Traffic(world, scene, TOUCH ? 220 : 340);
