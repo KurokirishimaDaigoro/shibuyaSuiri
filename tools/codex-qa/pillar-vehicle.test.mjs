@@ -49,3 +49,31 @@ test('斜めに停車して接触を解消した後は再衝突しない',()=>{
     assert.equal(driver.resolveWalls(first.x,first.z,car,fx,fz).hit,false);
   }
 });
+
+for (const type of ['bus','truck','sedan','kei']) {
+  test(type+' 前後の角に接する柱を押し戻し、隙間のある柱は避けない',()=>{
+    const [width,length]=DIMS[type];
+    for (const sign of [-1,1]) for (const h of [0, Math.PI/4]) {
+      for (const gap of [.25,.35]) {
+        const {w,car}=setup(type,h,width/2+gap,sign*(length/2+gap));
+        const hit = gap * Math.SQRT2 < T.under.pillarW/2;
+        assert.equal(advanceNPC(car,1/60,{cars:[car]},w,{},h),!hit);
+        const driver=new Driver(w);
+        const fx=Math.sin(h), fz=Math.cos(h);
+        const first=driver.resolveWalls(car.x,car.z,car,fx,fz);
+        assert.equal(first.hit,hit);
+        assert.equal(driver.resolveWalls(first.x,first.z,car,fx,fz).hit,false);
+      }
+    }
+  });
+}
+
+test('グリッド境界をまたぐ柱も検出し、マップ変更後は旧配置を使わない',()=>{
+  const {w,car,pillar}=setup('bus',0,1.2);
+  assert.notEqual(w.gi(car.x),w.gi(pillar[0]));
+  const driver=new Driver(w);
+  assert.ok(driver.resolveWalls(car.x,car.z,car,0,1).hit);
+  w.buildings=w.underpasses=[{...w.buildings[0],pil:[[10,0]]}];
+  w.buildGrid();
+  assert.equal(driver.resolveWalls(car.x,car.z,car,0,1).hit,false);
+});
