@@ -118,8 +118,8 @@ export class Traffic {
       const n = Math.ceil(count * mix[t]) + (t === 'sedan' ? 2 : 0);
       const g = this.geo[t];
       const im = new THREE.InstancedMesh(g, this.mat, n); im.frustumCulled = false;
-      const aCol = new Float32Array(n * 3), aSt = new Float32Array(n * 4);
-      g.setAttribute('aCol', new THREE.InstancedBufferAttribute(aCol, 3)); g.setAttribute('aSt', new THREE.InstancedBufferAttribute(aSt, 4));
+      const aCol = new Float32Array(n * 3), aSt = new Float32Array(n * 2);
+      g.setAttribute('aCol', new THREE.InstancedBufferAttribute(aCol, 3)); g.setAttribute('aSt', new THREE.InstancedBufferAttribute(aSt, 2));
       im.instanceMatrix.onUpload(clearUploadedSlots);
       g.attributes.aCol.onUpload(clearUploadedSlots);
       g.attributes.aSt.onUpload(clearUploadedSlots);
@@ -291,7 +291,7 @@ export class Traffic {
     // 表示用の平滑化と行列
     if (!this.ob) { this.ob = new THREE.Object3D(); this.ob.rotation.order = 'YXZ'; } const ob = this.ob;
     // idx は交通AIの固定番号。描画側だけを車種ごとに前詰めする。
-    const light = night ? 1 : Math.fround(.15);
+    this.mat.uniforms.uCarLight.value = night ? 1 : .15;
     for (const type of this.types) this.meshes[type].count = 0;
     for (const car of this.cars) {
       const k = car.ai ? Math.min(1, dt * 7) : 1;
@@ -327,10 +327,9 @@ export class Traffic {
         mesh.lastMatrix = slot;
       }
       // 再表示・詰め直し時は、未送信だったスロットも必ず更新する。
-      const blink = car.blinkOn || 0;
-      if (moved || aSt.getW(slot) !== 1 || aSt.getX(slot) !== car.brake ||
-          aSt.getY(slot) !== light || aSt.getZ(slot) !== blink) {
-        aSt.setXYZW(slot, car.brake, light, blink, 1);
+      const blink = Math.fround(car.blinkOn || 0);
+      if (moved || aSt.getX(slot) !== car.brake || aSt.getY(slot) !== blink) {
+        aSt.setXY(slot, car.brake, blink);
         if (mesh.firstLight == null) mesh.firstLight = slot;
         mesh.lastLight = slot;
       }

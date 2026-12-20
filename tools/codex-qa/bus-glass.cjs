@@ -21,7 +21,7 @@ const assert=require('node:assert/strict');
       r.setClearColor(0x171728);
       const g=carGeometries().bus;
       g.setAttribute('aCol',new T.InstancedBufferAttribute(new Float32Array([.85,.85,.8]),3));
-      g.setAttribute('aSt',new T.InstancedBufferAttribute(new Float32Array([0,1,0,1]),4));
+      g.setAttribute('aSt',new T.InstancedBufferAttribute(new Float32Array([0,0]),2));
       s.add(new T.InstancedMesh(g,carMaterial(),1));
       U.uAmb.value.setRGB(.65,.68,.85);
       U.uSkyCol.value.setRGB(.12,.18,.28);

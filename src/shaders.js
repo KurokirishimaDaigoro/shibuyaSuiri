@@ -283,19 +283,20 @@ export function screenMaterial(tex) {
 // ---------------- 車（インスタンス） ----------------
 export function carMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { ...U },
+    uniforms: { ...U, uCarLight: { value: 1 } },
     vertexShader: /* glsl */`
-      attribute float part; attribute vec3 aCol; attribute vec4 aSt; // x:ブレーキ y:ライト z:ウインカー位相 w:表示
-      varying vec3 vW, vN, vCol; varying float vPart; varying vec4 vSt; varying vec3 vL;
-      void main(){ vec3 p=position*aSt.w; vec4 w=modelMatrix*instanceMatrix*vec4(p,1.); vW=w.xyz; vN=normalize(mat3(modelMatrix*instanceMatrix)*normal); vCol=aCol; vPart=part; vSt=aSt; vL=position; gl_Position=projectionMatrix*viewMatrix*w; }`,
+      attribute float part; attribute vec3 aCol; attribute vec2 aSt; // ブレーキ、ウインカー位相
+      varying vec3 vW, vN, vCol; varying float vPart; varying vec2 vSt; varying vec3 vL;
+      void main(){ vec4 w=modelMatrix*instanceMatrix*vec4(position,1.); vW=w.xyz; vN=normalize(mat3(modelMatrix*instanceMatrix)*normal); vCol=aCol; vPart=part; vSt=aSt; vL=position; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: COMMON + /* glsl */`
-      varying vec3 vW, vN, vCol; varying float vPart; varying vec4 vSt; varying vec3 vL;
+      uniform float uCarLight;
+      varying vec3 vW, vN, vCol; varying float vPart; varying vec2 vSt; varying vec3 vL;
       void main(){
         vec3 N=normalize(vN), V=normalize(cameraPosition-vW);
         int p=int(vPart+.5); vec3 alb=vCol; float rough=.25, metal=0., coat=1.; vec3 emi=vec3(0.);
         // タクシーの行灯は拡散板。バスの行先表示（同じ部品番号）は従来どおり。
         if(p==7 && vL.y<2.){
-          vec3 signColor=vec3(1.,.74,.26)*(.14+1.02*vSt.y)+uAmb*.22;
+          vec3 signColor=vec3(1.,.74,.26)*(.14+1.02*uCarLight)+uAmb*.22;
           gl_FragColor=vec4(fogIt(signColor,vW),1.);
           return;
         }
@@ -311,15 +312,15 @@ export function carMaterial() {
           alb=vec3(.02,.028,.045);
           rough=mix(.78,.12,glass);
           coat=mix(.05,.85,glass);
-          emi=glass*(vec3(.014,.033,.07)+vec3(.12,.105,.075)*height*height*vSt.y);
+          emi=glass*(vec3(.014,.033,.07)+vec3(.12,.105,.075)*height*height*uCarLight);
         }
         else if(p==2){ alb=vec3(.02); rough=.8; coat=.1; }
         else if(p==3){ alb=vec3(.3); rough=.2; coat=.6; }
-        else if(p==4){ alb=vec3(.8); emi=vec3(1.,.95,.85)*mix(.2,2.2,vSt.y); }
-        else if(p==5){ alb=vec3(.3,0.,0.); emi=vec3(1.,.04,.02)*(mix(.1,.75,vSt.y)+vSt.x*1.3); }
-        else if(p==6){ alb=vec3(.85,.85,.8); rough=.65; coat=.15; emi=vec3(.25,.25,.22)*vSt.y; }
-        else if(p==7){ alb=vec3(.9,.8,.4); emi=vec3(1.,.75,.3)*1.8*vSt.y; }
-        else if(p==8){ alb=vec3(1.,.5,0.); emi=vec3(1.,.45,0.)*3.*step(.5,fract(uTime*1.5+vSt.z))*step(.01,vSt.z); }
+        else if(p==4){ alb=vec3(.8); emi=vec3(1.,.95,.85)*mix(.2,2.2,uCarLight); }
+        else if(p==5){ alb=vec3(.3,0.,0.); emi=vec3(1.,.04,.02)*(mix(.1,.75,uCarLight)+vSt.x*1.3); }
+        else if(p==6){ alb=vec3(.85,.85,.8); rough=.65; coat=.15; emi=vec3(.25,.25,.22)*uCarLight; }
+        else if(p==7){ alb=vec3(.9,.8,.4); emi=vec3(1.,.75,.3)*1.8*uCarLight; }
+        else if(p==8){ alb=vec3(1.,.5,0.); emi=vec3(1.,.45,0.)*3.*step(.5,fract(uTime*1.5+vSt.y))*step(.01,vSt.y); }
         vec3 dif=uAmb*(.5+.5*N.y)+lightMap(vW.xz)*.8+uSunCol*max(dot(N,uSunDir),0.); vec3 spe=vec3(0.);
         cityLights(vW,N,V,rough,dif,spe);
         vec3 R=reflect(-V,N); float fres=.04+.96*pow(1.-max(dot(N,V),0.),5.);
