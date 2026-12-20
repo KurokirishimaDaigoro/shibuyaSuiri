@@ -27,12 +27,12 @@ vec3 lightMap(vec2 xz){ return texture2D(uLightMap,(xz+uR)/(2.*uR)).rgb*uNeon; }
 void cityLights(vec3 p, vec3 n, vec3 v, float rough, inout vec3 dif, inout vec3 spe){
   float shin = mix(400., 12., rough);
   for(int i=0;i<${NL};i++){
-    vec4 lp=uLP[i]; vec3 d=lp.xyz-p; float d2=dot(d,d); float r=lp.w; if(d2>r*r) continue;
+    vec4 lp=uLP[i]; vec3 d=lp.xyz-p; float d2=dot(d,d); float r=lp.w; if(d2<=0. || d2>r*r) continue;
     float dist=sqrt(d2); vec3 l=d/dist; float att=pow(1.-dist/r,2.)/(1.+d2*.04);
     vec4 ld=uLD[i]; float spot=1.; if(ld.w>-1.5){ spot=smoothstep(ld.w,ld.w+.12,dot(-l,ld.xyz)); }
     vec3 c=uLC[i].rgb*att*spot;
     dif+=c*max(dot(n,l),0.)*uLC[i].w;
-    vec3 h=normalize(l+v); spe+=c*pow(max(dot(n,h),0.),shin)*(shin*.01+.15);
+    vec3 halfDir=l+v; vec3 h=halfDir*inversesqrt(max(dot(halfDir,halfDir),1e-12)); spe+=c*pow(max(dot(n,h),0.),shin)*(shin*.01+.15);
   }
 }
 vec3 fogIt(vec3 col, vec3 wp){
