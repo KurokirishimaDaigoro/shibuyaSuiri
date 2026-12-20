@@ -316,12 +316,13 @@ export class Traffic {
       if (stop) target = Math.min(target, Math.max(0, toStop * .55));
       // カーブ・交差点では減速
       if (remain < 12 && !car.mission) target = Math.min(target, 7);
-      const acc = target > car.v ? 3.2 : -9;
       car.v = Math.max(0, car.v + Math.max(-9 * ddt, Math.min(3.2 * ddt, target - car.v)));
       car.brake = target < car.v - .3 || car.v < .2 ? 1 : 0;
-      // Do not step past a red light during hard braking or a long frame.
-      if (stop && car.v * ddt + 1e-8 >= toStop) {
-        car.s += Math.max(0, toStop);
+      // Keep the usual 2.5 m following target. When braking cannot stop in
+      // time, cap this step at the nearer obstacle without reversing.
+      const limit = Math.min(stop ? toStop : Infinity, gap - .25);
+      if (car.v * ddt + 1e-8 >= limit) {
+        car.s += Math.max(0, limit);
         car.v = 0;
         car.brake = 1;
       } else car.s += car.v * ddt;
