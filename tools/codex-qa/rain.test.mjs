@@ -63,3 +63,15 @@ test('雨粒の属性を1粒8バイトに収め、初期位置の誤差を0.3mm�
     assert.ok(drops.getW(0) > 0 && Math.abs(drops.getW(0) - v) <= 1 / 65535);
   }
 });
+
+test('16ビット雨粒は同じ上位バイトへの集中や同値でも元の順を保つ', async () => {
+  const { sortRain } = await import('../../src/env.js');
+  for (const mask of [255, 65535]) {
+    const n = 11000;
+    const data = new Uint16Array(n * 4);
+    for (let i = 0; i < n; i++) data.set([i, 2*i, 3*i, ((i % 5000) * 193) & mask], i*4);
+    const ids = Array.from({length:n}, (_,i) => i).sort((a,b) => data[a*4+3] - data[b*4+3]);
+    sortRain(data);
+    assert.deepEqual(ids, Array.from(data.filter((_,i) => i%4 === 0)));
+  }
+});

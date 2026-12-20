@@ -134,12 +134,44 @@ export class LightPicker {
 
 // ---- 時刻と天気 ----
 const lerp = (a, b, t) => a + (b - a) * t;
+// Partition normalized uint16 thresholds by their upper nine bits. Insert
+// in source order within each small bucket so equal thresholds stay stable.
+function bucketRain(data, order) {
+  const ends = new Uint16Array(512);
+  const starts = new Uint16Array(512);
+  for (let i = 3; i < data.length; i += 4) {
+    if (++ends[data[i] >>> 7] > 128) return false; // clustered data: use native sort
+  }
+  let start = 0;
+  for (let b = 0; b < ends.length; b++) {
+    const size = ends[b];
+    starts[b] = ends[b] = start;
+    start += size;
+  }
+  for (let i = 0; i < order.length; i++) {
+    const key = data[i * 4 + 3];
+    let j = ends[key >>> 7]++;
+    // Only compare within this bucket. Lower buckets may still be empty.
+    const first = starts[key >>> 7];
+    while (j > first) {
+      const prev = order[j - 1];
+      const value = data[prev * 4 + 3];
+      if (value <= key) break;
+      order[j--] = prev;
+    }
+    order[j] = i;
+  }
+  return true;
+}
+
 // Additive rain has no depth writes. Sort once by the shader's step threshold.
 export function sortRain(data) {
   const count = data.length / 4;
   const order = count <= 65536 ? new Uint16Array(count) : new Uint32Array(count);
-  for (let i = 0; i < count; i++) order[i] = i;
-  order.sort((i, j) => data[i * 4 + 3] - data[j * 4 + 3]);
+  if (!(data instanceof Uint16Array && count < 65536 && bucketRain(data, order))) {
+    for (let i = 0; i < count; i++) order[i] = i;
+    order.sort((i, j) => data[i * 4 + 3] - data[j * 4 + 3]);
+  }
 
   // Follow each permutation cycle in place. An identity entry marks a completed slot.
   for (let start = 0; start < count; start++) {
