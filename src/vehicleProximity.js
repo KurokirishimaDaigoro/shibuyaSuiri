@@ -1,3 +1,5 @@
+import { canBoard } from './trafficSafety.js';
+
 // Keep a stable nearest-first list without allocating a pair per vehicle per frame.
 export function createHeadlightSelector() {
   const nearest = [];
@@ -47,4 +49,25 @@ export function findExit(car, cars, world) {
     if (!blocked) return { x, z };
   }
   return null;
+}
+
+export function nearestBoardable(cars, x, z) {
+  let best = null, bestSq = 2.2 * 2.2;
+  for (const c of cars) {
+    if (!canBoard(c)) continue;
+    const dx = x - c.rx, dz = z - c.rz;
+    const halfLen = c.len / 2, halfWid = c.wid / 2;
+    // Conservative radius avoids trigonometry for distant vehicles.
+    const reach = halfLen + halfWid + 2.2;
+    if (dx * dx + dz * dz > reach * reach) continue;
+    const sin = Math.sin(c.rh), cos = Math.cos(c.rh);
+    const front = Math.max(0, Math.abs(dx * sin + dz * cos) - halfLen);
+    const side = Math.max(0, Math.abs(dx * cos - dz * sin) - halfWid);
+    const distanceSq = front * front + side * side;
+    if (distanceSq < bestSq) {
+      bestSq = distanceSq;
+      best = c;
+    }
+  }
+  return best;
 }

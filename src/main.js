@@ -1,5 +1,4 @@
-import { canBoard } from './trafficSafety.js';
-import { createHeadlightSelector, findExit } from './vehicleProximity.js';
+import { createHeadlightSelector, findExit, nearestBoardable } from './vehicleProximity.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -298,7 +297,7 @@ async function main() {
     for (const p of crowd.around(car.x, car.z, car.len)) if (inside(p.rx, p.rz)) { combat.killMob(p, player, 'car'); combat.bleed(p.rx, .8, p.rz, hx, hz, 10); shake = .4; sound.crash(8); }
     for (const a of combat.actors) if (a !== player && !a.dead && a.kind !== 'drone' && inside(a.x, a.z)) { combat.damage(a, v * T.car.dmgPerMps, player, { weapon: 'car', car }); a.x += hx * 1.5; a.z += hz * 1.5; shake = .5; sound.crash(10); }
   }
-  const nearCar = () => { let best = null, bd = 1e9; for (const c of traffic.cars) { if (!canBoard(c)) continue; const d = Math.hypot(c.rx - player.x, c.rz - player.z) - c.len / 2; if (d < 2.2 && d < bd) { bd = d; best = c; } } return best; };
+  const nearCar = () => nearestBoardable(traffic.cars, player.x, player.z);
 
   // 読み込み中の回転も初回描画前に拾い、同一フレームの通知はまとめる。
   let resizePending = true;
