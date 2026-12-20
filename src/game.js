@@ -974,6 +974,8 @@ export class Game {
     const WSHORT = { knife: '刃物', gun: '銃', fist: '素手', car: '車', police: '警備ロボ', closure: '封鎖', unknown: '不明' };
     const how = (h) => { const k = this.kills.find(k => k.v === h); const by = h.killer?.s || (h.killWeapon === 'closure' ? '封鎖' : h.killWeapon === 'police' ? '警備ロボ' : '不明'); return k ? `${esc(by)}<small>${esc(k.zone)}・${WSHORT[k.weapon] || '不明'}・${fmt(k.t)}</small>` : esc(by); };
     const rows = this.all.map(h => `<tr class="${h.role}"><td><i style="background:${cssHex(h.def.jacket)}"></i>${esc(h.name)}${h.isPlayer ? '（あなた）' : ''}${h.role === 'kuro' && h.grudge ? `<small>恨み：${esc(h.grudge.s)}${h.motive ? '（' + esc(h.motive[0]) + '）' : ''}${h.grudgeDone ? ' ✓' : h.grudgeLost === 'arrested' ? '　→ 連行された（晴れず）' : h.grudgeLost ? '　→ 他の原因で倒れた（晴れず）' : ''}</small>` : ''}</td><td>${h.role === 'kuro' ? 'クロ' : 'シロ'}</td><td>${st(h)}</td><td>${h.dead ? how(h) : ''}</td></tr>`).join('');
+    /* 陣営は勝ったのに自分は負け、の理由を書く（「敗北／クロが逃げ切った」だけだと矛盾して見える） */
+    if (!mine && win === P.role && P.role === 'kuro' && (P.dead || P.gone)) reason += P.gone === 'arrested' ? '。ただ、あなたは連行されていた' : '。ただ、あなたは倒れていた';
     const el = $('#result'); el.className = mine ? 'win' : 'lose';
     el.innerHTML = `<div class="card"><div class="rs-big">${mine ? '勝利' : '敗北'}</div><div class="rs-why">${esc(win ? (win === 'kuro' ? 'クロの勝ち　' : 'シロの勝ち　') : '')}${esc(reason)}</div>
       <table><tr><th>名前</th><th>正体</th><th>結果</th><th>倒した者</th></tr>${rows}</table>
@@ -1015,7 +1017,7 @@ export class Game {
     const det = alive.some(h => h.skill === 'detect' && h.role === 'shiro');
     const recent = this.log.filter(l => this.elapsed - l.t < 150 && (['kill', 'shot', 'stab'].includes(l.what) || l.car)).slice(det ? -3 : -2);
     // 通行人の証言は色だけ。見間違いもある（似た色にも少し疑いが向く）
-    for (const l of recent) { if (l.car) { lines.push([null, `目撃情報：${l.zone}で「${l.car}」が人を${l.what === 'kill' ? 'はねて' : 'ひっかけて'}走り去った（通行人${l.n}人）。運転手の顔は見えなかった`]); continue; } lines.push([null, `目撃情報：${l.zone}で「${l.cw}っぽい服」の人物が${VERB[l.what]}のを、通行人${l.n}人が見ていた`]); for (const h of alive) { if (h.cw === l.cw) add(h, l.n >= 5 ? 1.6 : 1.1); else if ((LOOKALIKE[l.cw] || []).includes(h.cw)) add(h, .5); } }
+    for (const l of recent) { if (l.car) { lines.push([null, `目撃情報（${ago(this.elapsed - l.t)}${this.elapsed - l.t < 50 ? '' : '前'}）：${l.zone}で「${l.car}」が人を${l.what === 'kill' ? 'はねて' : 'ひっかけて'}走り去った（通行人${l.n}人）。運転手の顔は見えなかった`]); continue; } lines.push([null, `目撃情報（${ago(this.elapsed - l.t)}${this.elapsed - l.t < 50 ? '' : '前'}）：${l.zone}で「${l.cw}っぽい服」の人物が${VERB[l.what]}のを、通行人${l.n}人が見ていた`]); for (const h of alive) { if (h.cw === l.cw) add(h, l.n >= 5 ? 1.6 : 1.1); else if ((LOOKALIKE[l.cw] || []).includes(h.cw)) add(h, .5); } }
     for (const tp of this.tips.filter(tp => tp.cw && this.elapsed - tp.t < T.events.tipKeep).slice(-2)) { lines.push([null, `タレコミ（${ago(this.elapsed - tp.t)}${this.elapsed - tp.t < 50 ? '' : '前'}）：恨みを持つ者の1人は「${tp.cw}の服」を着ていた`]); for (const h of alive) if (h.cw === tp.cw) add(h, T.events.tipScore); }
     if (!lines.length) lines.push([null, '誰も、何も見ていない。']);
     const reason = body ? `${by.s}が${body.v.s}の遺体を発見（${this.zone(body.x, body.z)}）` : `${by.s}が緊急ボタンを押した`;
@@ -1065,8 +1067,12 @@ export class Game {
         continue;
       }
       const buddy = k.snap.find(s => s.h !== h && s.h !== body.v && Math.hypot(s.x - o.s.x, s.z - o.s.z) < 15);
-      said.set(h, o.s.zone);
-      lines.push([h, `そのころは${o.s.zone}にいた${buddy ? `。${buddy.h.s}と一緒` : this.R() < .4 ? '。一人だった' : ''}`]);
+      /* 一緒にいた相手がもう居場所を話していたら同じ地名を使う（境目で「神宮通りで一緒」「駅前で一緒」と食い違わないように） */
+      let zn = buddy && said.get(buddy.h) === buddy.zone ? buddy.zone : o.s.zone; /* 嘘のアリバイ（別の地名）には合わせない */
+      said.set(h, zn);
+      /* 現場のすぐ近くでも地名の境目をまたぐと、カメラの「◯◯の現場近く」と食い違って見えるので、近さも言う */
+      if (zn !== k.zone && o.d < 50) zn = `${zn}の、${k.zone}に近いあたり`;
+      lines.push([h, `そのころは${zn}にいた${buddy ? `。${buddy.h.s}と一緒` : this.R() < .4 ? '。一人だった' : ''}`]);
       if (buddy && buddy.h.role === 'shiro' && h.role === 'shiro') { add(h, -0.4); add(buddy.h, -0.4); }
       else if (!buddy && o.d < 40) add(h, 0.4); /* 現場のすぐ近くに一人でいた */
     }
