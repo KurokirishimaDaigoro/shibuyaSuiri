@@ -40,3 +40,24 @@ test('長押し中は単発入力のバッファを作り直さず、同時押�
   assert.equal(input.frame().view, true);
   assert.equal(input.frame().view, false);
 });
+
+test('中断前からのキーリピートでアクセルや乗降が復活しない', t => {
+  const events = new EventTarget();
+  globalThis.addEventListener = events.addEventListener.bind(events);
+  t.after(() => { delete globalThis.addEventListener; });
+  const input = new Input();
+  function send(type, key, repeat = false) {
+    events.dispatchEvent(Object.assign(new Event(type), { key, repeat }));
+  }
+  for (const key of ['w','e']) send('keydown', key);
+  input.reset();
+  for (const key of ['w','e']) send('keydown', key, true);
+  const frame = input.frame();
+  assert.deepEqual([frame.f, frame.interactDown, frame.interactHeld], [false,false,false]);
+  for (const key of ['w','e']) {
+    send('keyup', key);
+    send('keydown', key);
+  }
+  const fresh = input.frame();
+  assert.ok(fresh.f && fresh.interactDown && fresh.interactHeld);
+});

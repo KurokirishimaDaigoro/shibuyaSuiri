@@ -89,7 +89,7 @@ export function buildCity(world, scene, lights) {
       c.uv.push(u, y0, u + L, y0, u + L, y1, u, y1);
       for (let k = 0; k < 4; k++) {
         c.nor.push(nx, 0, nz);
-        c.ab.push(seed, 0, y1, 0);
+        c.ab.push(seed, y1);
         c.col.push(...col);
       }
       const facing = ((bx - ax) * nz - (bz - az) * nx) * (y1 - y0);
@@ -117,7 +117,7 @@ export function buildCity(world, scene, lights) {
       c.pos.push(q.x, y1, q.y);
       c.nor.push(0, 1, 0);
       c.uv.push(q.x, q.y);
-      c.ab.push(seed, 1, y1, 0);
+      c.ab.push(seed, y1);
       c.col.push(...col);
     }
     const bottom = c.pos.length / 3;
@@ -125,7 +125,7 @@ export function buildCity(world, scene, lights) {
       c.pos.push(q.x, y0, q.y);
       c.nor.push(0, -1, 0);
       c.uv.push(0, 0);
-      c.ab.push(seed, 1, y1, 0);
+      c.ab.push(seed, y1);
       c.col.push(col[0] * .5, col[1] * .5, col[2] * .5);
     }
     for (const t of tris) {
@@ -161,7 +161,7 @@ export function buildCity(world, scene, lights) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(c.nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(c.uv, 2));
-    g.setAttribute('aB', new THREE.Float32BufferAttribute(c.ab, 4));
+    g.setAttribute('aB', new THREE.Float32BufferAttribute(c.ab, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(c.col, 3));
     g.computeBoundingSphere();
     group.add(new THREE.Mesh(g, mat));

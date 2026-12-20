@@ -52,17 +52,19 @@ vec3 envCity(vec3 r){ // 車体などの映り込み用の疑似環境
 
 // ---------------- 濡れた路面 ----------------
 export function groundMaterial(maskTex, reflTex, texMat, paint = false) {
+  const uniforms = { ...U, uMask: { value: maskTex }, uRefl: { value: reflTex }, uTexMat: { value: texMat } };
+  if (paint) uniforms.uPaintColors = { value: new Float32Array([.85, .85, .82, .9, .62, .12]) };
   return new THREE.ShaderMaterial({
-    uniforms: { ...U, uMask: { value: maskTex }, uRefl: { value: reflTex }, uTexMat: { value: texMat }, uPaint: { value: paint ? 1 : 0 } },
+    uniforms,
     defines: paint ? { PAINT: 1 } : {},
     vertexShader: /* glsl */`
       uniform mat4 uTexMat; varying vec3 vW; varying vec4 vRP;
       #ifdef PAINT
-      attribute vec3 color; varying vec3 vCol;
+      attribute float aPaint; uniform vec3 uPaintColors[2]; varying vec3 vCol;
       #endif
       void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vRP=uTexMat*vec4(w.x,0.,w.z,1.);
         #ifdef PAINT
-        vCol=color;
+        vCol=aPaint < .5 ? uPaintColors[0] : uPaintColors[1];
         #endif
         gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: COMMON + /* glsl */`
@@ -97,7 +99,9 @@ export function groundMaterial(maskTex, reflTex, texMat, paint = false) {
           alb=vCol*(.75+.25*n2); puddle*=.4;
         #endif
         float wet=uWet; puddle*=wet;
-        vec2 rp=ripples(vW.xz,uTime)*uRain*(.4+.6*puddle);
+        // Weather eases toward zero. Below one 16-bit rain step no drops are visible.
+        vec2 rp=vec2(0.);
+        if(uRain>=1./65535.) rp=ripples(vW.xz,uTime)*uRain*(.4+.6*puddle);
         vec3 N=normalize(vec3(rp.x*.7+(n2-.5)*.05*(1.-puddle)*wet, 1., rp.y*.7+(vnoise(vW.zx*2.7)-.5)*.05*(1.-puddle)*wet));
         vec3 V=normalize(cameraPosition-vW);
         float rough=mix(.75, mix(.28,.03,puddle), wet);
@@ -134,13 +138,13 @@ export function buildingMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { ...U },
     vertexShader: /* glsl */`
-      attribute vec4 aB; attribute vec3 color; varying vec3 vW, vN, vCol; varying vec2 vUv; varying vec4 vB;
+      attribute vec2 aB; attribute vec3 color; varying vec3 vW, vN, vCol; varying vec2 vUv; varying vec2 vB;
       void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=normal; vUv=uv; vB=aB; vCol=color; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: COMMON + /* glsl */`
-      varying vec3 vW, vN, vCol; varying vec2 vUv; varying vec4 vB;
+      varying vec3 vW, vN, vCol; varying vec2 vUv; varying vec2 vB;
       void main(){
         vec3 N=normalize(vN); vec3 V=normalize(cameraPosition-vW);
-        float seed=vB.x, typ=vB.y, top=vB.z;
+        float seed=vB.x, top=vB.y;
         vec3 wall=vCol*(.85+.3*vnoise(vUv*vec2(.5,.8)+seed*30.));
         vec3 emi=vec3(0.); float rough=.85; vec3 albedo=wall; float glass=0.;
         if(N.y>.5){ // 屋上
