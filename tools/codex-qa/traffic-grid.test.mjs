@@ -38,3 +38,43 @@ test('移動・非表示・離脱を含む200台の前方判定が全車走査�
     cars.pop();
   }
 });
+
+test('隣の車線から横向きに張り出した駐車バスの側面まで測る',()=>{
+  const car={x:30,z:-5,h:0,wid:1.76,len:4.7};
+  const bus={x:35,z:9,h:Math.PI/2,wid:2.4,len:10.5,parked:true};
+  const t=Object.assign(Object.create(Traffic.prototype),{cars:[car,bus],grid:new Map()});
+  t.buildGrid();
+  assert.ok(Math.abs(t.ahead(car,[])-(14-1.2-2.35))<1e-8);
+  bus.h=0;
+  assert.equal(t.ahead(car,[]),40);
+});
+
+test('横向きの駐車車両で車長を前後の幅と誤認しない',()=>{
+  const car={x:0,z:0,h:0,wid:2,len:4};
+  const bus={x:0,z:12,h:Math.PI/2,wid:2.4,len:10.5,parked:true};
+  const t=Object.assign(Object.create(Traffic.prototype),{cars:[car,bus],grid:new Map()});
+  t.buildGrid();
+  assert.ok(Math.abs(t.ahead(car,[])-8.8)<1e-8);
+});
+
+test('駐車バスの角度を変え、予測位置の前後1mmで車体の重なりを照合する',async()=>{
+  const {occupied}=await import('../../src/trafficSafety.js');
+  const car={x:30,z:0,h:0,wid:1.76,len:4.7};
+  const bus={z:16,rz:16,wid:2.4,len:10.5,parked:true};
+  const t=Object.assign(Object.create(Traffic.prototype),{cars:[car,bus],grid:new Map()});
+  for(const side of [-5,-2,0,2,5]){
+    bus.x=bus.rx=car.x+side;
+    t.buildGrid();
+    for(let degree=0;degree<360;degree++){
+      bus.h=bus.rh=degree*Math.PI/180;
+      const gap=t.ahead(car,[]);
+      if(gap===40){
+        const extent=Math.abs(Math.sin(bus.h))*5.25+Math.abs(Math.cos(bus.h))*1.2;
+        assert.ok(Math.abs(side)>=extent+car.wid/2);
+      }else{
+        assert.equal(occupied(car,car.x,gap-.001,t.cars),false);
+        assert.equal(occupied(car,car.x,gap+.001,t.cars),true);
+      }
+    }
+  }
+});
