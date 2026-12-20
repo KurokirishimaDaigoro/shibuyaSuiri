@@ -26,6 +26,7 @@ test('信号は交差点ごとに1回計算し、同時刻の再描画で色を�
   const lamps=scene.children.find(m=>m.geometry instanceof CylinderGeometry && m.count===count && m.instanceColor);
   assert.ok(lamps && n>0);
   const colors=lamps.instanceColor;
+  assert.ok(colors.array.some(v=>v>1), "最初の描画から信号が点灯する");
   const original=w.signalState.bind(w);
   let calls=0;
   w.signalState=(sg,t)=>{calls++;return original(sg,t);};

@@ -176,7 +176,7 @@ export function buildStreets(world, scene, lights, mirror) {
   P.forEach((p, i) => { ob.position.set(p[0], 0, p[1]); ob.rotation.set(0, 0, 0); ob.scale.set(1, p[2], 1); ob.updateMatrix(); pole.setMatrixAt(i, ob.matrix); });
   A.forEach((p, i) => { ob.position.set(p[0], p[1], p[2]); ob.rotation.set(0, Math.atan2(p[3], p[4]), 0); ob.scale.set(.12, .12, p[5]); ob.updateMatrix(); arm.setMatrixAt(i, ob.matrix); });
   H.forEach((p, i) => { ob.position.set(p[0], p[1], p[2]); ob.rotation.set(0, p[3], 0); ob.scale.set(p[4], p[5], p[6]); ob.updateMatrix(); box.setMatrixAt(i, ob.matrix); });
-  LMP.forEach((p, i) => { ob.position.set(p[0], p[1], p[2]); ob.rotation.set(0, p[3], 0); ob.scale.set(p[4] ? 1.1 : 1, p[4] ? 1.1 : 1, 1); ob.updateMatrix(); lamp.setMatrixAt(i, ob.matrix); lamp.setColorAt(i, new THREE.Color(.05, .05, .05)); });
+  LMP.forEach((p, i) => { ob.position.set(p[0], p[1], p[2]); ob.rotation.set(0, p[3], 0); ob.scale.set(p[4] ? 1.1 : 1, p[4] ? 1.1 : 1, 1); ob.updateMatrix(); lamp.setMatrixAt(i, ob.matrix); });
   for (const m of [pole, arm, box, lamp]) { m.computeBoundingSphere(); scene.add(m); }
 
   // ---- ガードレール・縁石 ----
@@ -273,5 +273,6 @@ export function buildStreets(world, scene, lights, mirror) {
     }
     if (changed) lamp.instanceColor.needsUpdate = true;
   }
+  updateSignals(0);
   return { ground, updateSignals, heads, maskTex };
 }
