@@ -21,7 +21,7 @@ export const T = {
     tools: 3, cases: 2, toolMul: 1.5, lvAt: [1, 3], lvMul: [1, 1.25, 1.5], teamBonus: .12, maxMul: 3, freeAfter: 12, brisk: 2.6 },
   ai: { visibleRadius: 260, stuckLimit: 2, progressTimeout: 4, killMaxWitness: 2, stalkDist: 9, decide: .25, sightBody: 14,
     /* シロAIの反応：タレコミの色の服の人から離れる距離・覚えた目撃の疑いの重さ（着替えていたら重い）、居場所のタレコミを見回りに行く距離 */
-    tipWary: 9, tipAway: 18, waryCd: 20, tipSeen: .4, tipChanged: 1.5, patrolTip: 250, patrolKeep: 60 },
+    tipWary: 9, tipAway: 18, waryCd: 20, waryT: 5, tipShoutR: 30, tipShoutCd: 20, darkLeaveR: 80, darkLeaveStep: 8, tipSeen: .4, tipChanged: 1.5, patrolTip: 250, patrolKeep: 60 },
   pickups: { guns: 16, knives: 10, radius: 300, respawn: 75, grab: 1.8, mapR: 150, clearR: 8, placeTries: 8 },
   /* 試合中盤のイベント（何も起きない時間を埋める）：first 秒後から、最後の殺害から lull 秒たっていれば every 秒ごとに1つ */
   events: { first: 100, every: 70, lull: 40, tipKeep: 240, tipScore: .8, darkT: 45, darkSight: .45, supplyAmmo: 24 },

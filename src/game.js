@@ -963,15 +963,15 @@ export class Game {
     if (o) {
       if (!h.mem.some(m => m.what === 'tipcolor' && m.who === o && m.cw === o.cw)) {
         h.mem.push({ t: this.elapsed, what: 'tipcolor', who: o, cw: o.cw, x: o.x, z: o.z, zone: this.zone(o.x, o.z) });
-        const P = this.player; if (Math.hypot(h.x - P.x, h.z - P.z) < 30 && this.elapsed - (h.shoutT || -99) > 20) { h.shoutT = this.elapsed; this.feed(`${h.s}「……${o === P ? 'あなた' : o.s}、${o.cw}の服だ」（距離をとった）`, ''); }
+        const P = this.player; if (Math.hypot(h.x - P.x, h.z - P.z) < I.tipShoutR && this.elapsed - (h.shoutT || -99) > I.tipShoutCd) { h.shoutT = this.elapsed; this.feed(`${h.s}「……${o === P ? 'あなた' : o.s}、${o.cw}の服だ」（距離をとった）`, ''); }
       }
       if (!h.part && this.elapsed - (A.waryT ?? -99) > I.waryCd && (A.st !== 'wary' || !A.path)) { let ax = h.x - o.x, az = h.z - o.z; const l = Math.hypot(ax, az) || 1; const fx = h.x + ax / l * I.tipAway, fz = h.z + az / l * I.tipAway; if (!this.avoid(fx, fz)) { this.goTo(h, fx, fz, 'wary'); A.waryT = this.elapsed; } }
-      return A.st === 'wary' && !!A.path; /* 部品を運んでいる人は急ぐ。離れるのは20秒に1回まで（修理が止まらないように） */
+      if (A.st === 'wary' && A.path) return true; /* 部品を運んでいる人は急ぐ。離れるのは20秒に1回まで（修理が止まらないように）。離れないときは下の反応も見る */
     }
-    if (A.st === 'wary' && A.path && this.elapsed - A.waryT < 5) return true;
+    else if (A.st === 'wary' && A.path && this.elapsed - A.waryT < I.waryT) return true;
     /* 2) 停電中の地区：武器を持たない人は出ていく（部品を取りに行く・運ぶ途中の人は用を済ませる） */
     if (this.dark && !h.hasGun && !h.part && A.st !== 'fetch' && A.st !== 'go-site' && this.districtAt(h.x, h.z) === this.dark.i) {
-      if (A.st !== 'leave-dark' || !A.path) { for (let t = 0; t < 20; t++) { const p = this.nav.randomPoint(this.R, h.x, h.z, 80 + t * 8); if (this.avoid(p[0], p[1]) || this.districtAt(p[0], p[1]) === this.dark.i) continue; this.goTo(h, p[0], p[1], 'leave-dark'); break; } }
+      if (A.st !== 'leave-dark' || !A.path) { for (let t = 0; t < 20; t++) { const p = this.nav.randomPoint(this.R, h.x, h.z, I.darkLeaveR + t * I.darkLeaveStep); if (this.avoid(p[0], p[1]) || this.districtAt(p[0], p[1]) === this.dark.i) continue; this.goTo(h, p[0], p[1], 'leave-dark'); break; } }
       return A.st === 'leave-dark';
     }
     /* 3) 居場所のタレコミ：銃を持つシロは、手が空いていれば見回りに行く */
