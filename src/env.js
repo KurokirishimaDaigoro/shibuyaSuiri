@@ -24,6 +24,8 @@ export class Mirror {
   }
   render(renderer, scene, camera) {
     const v = this.v, cam = this.cam;
+    // lookAt changes the quaternion after updating matrixWorld. Include late camera shake too.
+    if (camera.matrixWorldAutoUpdate) camera.updateWorldMatrix(true, false);
     v.cp.setFromMatrixPosition(camera.matrixWorld);
     if (v.cp.y <= 0.05) return;
     v.view.set(v.cp.x, -v.cp.y, v.cp.z);

@@ -72,3 +72,13 @@ for (const height of [2, .04]) {
     assert.equal(scene.matrixWorldAutoUpdate,true);
   });
 }
+
+test('急旋回直後の反射は同じフレームのカメラの向きと位置を使う', () => {
+  const {camera, renderer, mirror} = fixture();
+  camera.lookAt(10,2,5);
+  camera.position.x += .25;
+  mirror.render(renderer, {}, camera);
+  const dir = mirror.cam.getWorldDirection(camera.position.clone());
+  assert.ok(dir.x > .99999, '旋回直後から東向き');
+  assert.equal(mirror.cam.position.x, .25);
+});
