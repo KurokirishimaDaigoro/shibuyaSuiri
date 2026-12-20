@@ -1004,7 +1004,7 @@ export class Game {
         else if (talks.has(h)) { /* アリバイで話す */ }
         else if (this.R() < .3) { const t = alive.filter(o => o.role === 'shiro' && o !== h); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (h.def.sus || '{v}の動きが怪しかった').replace('{v}', v.s)]); add(v, 1 * w); } }
         else if (this.R() < .5) lines.push([h, h.def.none || '何も見てない']);
-      } else if (strong.length) { for (const m of strong) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); lines.push([h, `${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た！`]); add(m.who, 3 * w); } }
+      } else if (strong.length) { for (const m of strong) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); const again = m.told ? '前の会議でも言ったけど、' : ''; m.told = true; /* 同じ目撃を次の会議で新しい話のように繰り返さない */ lines.push([h, `${again}${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た！`]); add(m.who, 3 * w); } }
       else if (talks.has(h)) { /* アリバイで話す */ }
       else if (this.R() < .2) { /* シロも根拠の薄い疑いを口にする（「怪しかった」と言うのがクロだけにならないように） */
         const t = alive.filter(o => o !== h && !o.isPlayer); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (h.def.sus || '{v}が一人でうろうろしてた').replace('{v}', v.s)]); add(v, .5 * w); } }
