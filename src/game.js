@@ -870,7 +870,7 @@ export class Game {
       // 車：遠ければ近くの車に乗って近づき、道路沿いにいる相手なら体当たり
       if (h.inCar) {
         if (A.st === 'getaway') { if (A.path) return; this.aiExitCar(h); return; }
-        if (A.st === 'ram') { if (d > 45 || g.inCar) { A.st = 'idle'; } else return; }
+        if (A.st === 'ram') { if (d > 45 || g.inCar || (this.check && this.districtAt(g.x, g.z) === this.check.i)) { A.st = 'idle'; } else return; } /* 相手が検問の地区に入ったら体当たりをやめる */
         if (d < 30) {
           const w = this.stealth.witnesses(g.x, g.z, h, named.filter(o => o !== g));
           if (!g.inCar && !(this.check && this.districtAt(g.x, g.z) === this.check.i) && this.nearRoad(g.x, g.z) && w.named.length === 0 && (w.mobs.length <= 2 || A.patience > 80) && A.patience > 20) { A.st = 'ram'; A.path = null; return; }
@@ -883,7 +883,7 @@ export class Game {
         if (A.st === 'tocar' && A.car && A.car !== this.player.car && !A.car.npc && (A.car.ai || A.car.parked)) { if (Math.hypot(A.car.rx - h.x, A.car.rz - h.z) < 3.5) { this.aiEnterCar(h, A.car); this.driveTo(h, g.x, g.z, 'drive-stalk'); return; } if (A.path && this.elapsed - A.pathT < 8) return; }
         const c = this.freeCarNear(h.x, h.z, 35); if (c) { this.goTo(h, c.rx, c.rz, 'tocar', true); A.car = c; return; }
       }
-      if (A.st === 'strike') { if (d > 6) A.st = 'stalk'; return; }
+      if (A.st === 'strike') { if (d > 6 || (this.check && this.districtAt(g.x, g.z) === this.check.i && A.patience < T.events.checkPatience)) A.st = 'stalk'; else return; } /* 刺しに行く途中で検問が始まった・相手が検問の地区に入ったら、いったん様子見に戻る */
       A.patience += T.ai.decide * (Math.hypot(h.x - this.player.x, h.z - this.player.z) > 200 ? 3 : 1); // 遠くでは考える間隔が3倍
       if (d < T.ai.stalkDist + 4) {
         // 見ている人が少ない瞬間を狙う
