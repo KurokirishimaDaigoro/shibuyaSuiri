@@ -81,13 +81,33 @@ export class World {
   // 建物の1階部分を抜いて柱で支える（高さ・柱の値は tuning.js の under）。柱は道の上に立てない
   markUnderpasses() {
     const hit = new Map();
+    const probe = (x, z, drive) => {
+      for (const id of this.near(x, z)) {
+        const b = this.buildings[id];
+        if (b.m > 2 || !this.inside(b, x, z)) continue;
+        if (drive) hit.set(id, 'car');
+        else if (!hit.has(id)) hit.set(id, 'walk');
+      }
+    };
     for (const E of this.edges) {
-      if (E.elev || !(E.drive || WALK.has(E.cls))) continue; const p = E.pts;
+      if (E.elev || !(E.drive || WALK.has(E.cls))) continue;
+      const p = E.pts;
+      const half = E.drive ? Math.min(E.w / 2, 1.6) * .85 : 0;
       for (let s = 0; s + 3 < p.length; s += 2) {
-        const ax = p[s], az = p[s + 1], bx = p[s + 2], bz = p[s + 3], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
-        const L = Math.hypot(bx - ax, bz - az) || 1, ox = -(bz - az) / L, oz = (bx - ax) / L; const half = E.drive ? Math.min(E.w / 2, 1.6) * .85 : 0; /* 車道は車の幅の分も見る（道の端が建物にかかって車が詰まる所） */
-        for (let t = 0; t <= n; t++) for (const off of half ? [0, -half, half] : [0]) { const x = ax + (bx - ax) * t / n + ox * off, z = az + (bz - az) * t / n + oz * off;
-          for (const id of this.near(x, z)) { const b = this.buildings[id]; if (b.m > 2 || !this.inside(b, x, z)) continue; if (E.drive) hit.set(id, 'car'); else if (!hit.has(id)) hit.set(id, 'walk'); } }
+        const ax = p[s], az = p[s + 1], dx = p[s + 2] - ax, dz = p[s + 3] - az;
+        const length = Math.hypot(dx, dz);
+        const n = Math.max(1, Math.ceil(length / 2));
+        const ox = -dz / (length || 1) * half, oz = dx / (length || 1) * half;
+        for (let t = 0; t <= n; t++) {
+          const x = ax + dx * t / n, z = az + dz * t / n;
+          probe(x, z, E.drive);
+          if (half) {
+            probe(x - ox, z - oz, true);
+            probe(x + ox, z + oz, true);
+          }
+          // 短い通路を両端だけで判定しない。中心線は最大1m間隔で調べる。
+          if (t < n) probe(ax + dx * (t + .5) / n, az + dz * (t + .5) / n, E.drive);
+        }
       }
     }
     this.underpasses = [];

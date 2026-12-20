@@ -30,3 +30,15 @@ test('柱の中心と重なっても円の外に押し出す',()=>{
     assert.ok(Math.hypot(out.x-1,out.z-1)>=r+.45-1e-8);
   }
 });
+
+test('2m未満の歩道リンクでも両端の間にある建物下を通れる', () => {
+  const w = Object.create(World.prototype);
+  w.R = 64;
+  w.buildings = [{i:0, m:0, h:9, x0:0, x1:10, z0:0, z1:1,
+    p:[0,0,10,0,10,1,0,1]}];
+  w.edges = [{cls:'footway', pts:[5,-.4,5,1.4]}];
+  w.buildGrid();
+  w.markUnderpasses();
+  for (let i=-4; i<=14; i++) assert.equal(w.collide(5,i/10,.35,{}).hit, false);
+  assert.ok(w.buildingAt(5,.5,5));
+});
