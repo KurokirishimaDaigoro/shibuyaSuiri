@@ -16,6 +16,11 @@ test('信号は交差点ごとに1回計算し、同時刻の再描画で色を�
   const w=new SignalWorld(JSON.parse(readFileSync(new URL('../../data/shibuya.json',import.meta.url))));
   const scene=new Scene();
   const {heads,updateSignals}=buildStreets(w,scene,[],{rt:{texture:null}});
+  const boxes=scene.children.filter(m=>m.geometry.type==='BoxGeometry' && m.geometry.parameters.width===1);
+  assert.equal(new Set(boxes.map(m=>m.geometry)).size,1);
+  assert.equal(boxes.length,5);
+  assert.equal(boxes[0].count,w.lamps.length*2);
+  assert.equal(boxes[1].count,w.lamps.length);
   const n=new Set(heads.map(h=>h.sg)).size;
   const count=heads.reduce((sum,h)=>sum+(h.type==='car'?3:2),0);
   const lamps=scene.children.find(m=>m.geometry instanceof CylinderGeometry && m.count===count && m.instanceColor);

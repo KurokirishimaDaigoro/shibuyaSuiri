@@ -7,6 +7,7 @@ import { cityStd } from './stdmat.js';
 const left = (dx, dz) => [dz, -dx];
 
 export function buildStreets(world, scene, lights, mirror) {
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const R = rng(77); const W = world;
   // ---- 地面 ----
   const maskTex = new THREE.DataTexture(W.mask, W.MS, W.MS, THREE.RGFormat, THREE.UnsignedByteType);
@@ -128,19 +129,18 @@ export function buildStreets(world, scene, lights, mirror) {
   {
     const n = lamps.length; const mPole = cityStd({ color: 0x55585e, roughness: .45, metalness: .7 });
     const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .11, 1, 6).translate(0, .5, 0), mPole, n);
-    const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mPole, n);
-    const head = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mPole, n);
-    const glowM = new THREE.MeshBasicMaterial({ color: 0xffffff }); const glow = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), glowM, n);
+    const fixtures = new THREE.InstancedMesh(unitBox, mPole, 2 * n);
+    const glowM = new THREE.MeshBasicMaterial({ color: 0xffffff }); const glow = new THREE.InstancedMesh(unitBox, glowM, n);
     const ob = new THREE.Object3D(); const cW = new THREE.Color(2.6, 2.4, 2.1), cS = new THREE.Color(2.8, 1.6, .7);
     lamps.forEach((l, i) => {
       const ang = Math.atan2(l.ax, l.az);
       ob.position.set(l.x, 0, l.z); ob.rotation.set(0, ang, 0); ob.scale.set(1, l.H, 1); ob.updateMatrix(); pole.setMatrixAt(i, ob.matrix);
-      ob.position.set(l.x + l.ax * .8, l.H - .1, l.z + l.az * .8); ob.scale.set(.08, .08, 1.7); ob.updateMatrix(); arm.setMatrixAt(i, ob.matrix);
-      ob.position.set(l.x + l.ax * 1.5, l.H - .2, l.z + l.az * 1.5); ob.scale.set(.32, .14, .7); ob.updateMatrix(); head.setMatrixAt(i, ob.matrix);
+      ob.position.set(l.x + l.ax * .8, l.H - .1, l.z + l.az * .8); ob.scale.set(.08, .08, 1.7); ob.updateMatrix(); fixtures.setMatrixAt(i, ob.matrix);
+      ob.position.set(l.x + l.ax * 1.5, l.H - .2, l.z + l.az * 1.5); ob.scale.set(.32, .14, .7); ob.updateMatrix(); fixtures.setMatrixAt(n + i, ob.matrix);
       ob.position.set(l.x + l.ax * 1.5, l.H - .28, l.z + l.az * 1.5); ob.scale.set(.26, .02, .6); ob.updateMatrix(); glow.setMatrixAt(i, ob.matrix);
       glow.setColorAt(i, l.warm ? cS : cW);
     });
-    for (const m of [pole, arm, head, glow]) { m.computeBoundingSphere(); scene.add(m); }
+    for (const m of [pole, fixtures, glow]) { m.computeBoundingSphere(); scene.add(m); }
     W.lamps = lamps; W.lampGlow = glowM;
   }
 
@@ -168,8 +168,8 @@ export function buildStreets(world, scene, lights, mirror) {
   }
   const mSig = cityStd({ color: 0x3c3f44, roughness: .5, metalness: .6 });
   const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(.12, .14, 1, 8).translate(0, .5, 0), mSig, P.length);
-  const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mSig, A.length);
-  const box = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cityStd({ color: 0x24262a, roughness: .4, metalness: .5 }), H.length);
+  const arm = new THREE.InstancedMesh(unitBox, mSig, A.length);
+  const box = new THREE.InstancedMesh(unitBox, cityStd({ color: 0x24262a, roughness: .4, metalness: .5 }), H.length);
   const lampG = new THREE.CylinderGeometry(.14, .14, .06, 12).rotateX(Math.PI / 2);
   const lamp = new THREE.InstancedMesh(lampG, new THREE.MeshBasicMaterial({ color: 0xffffff }), LMP.length);
   const ob = new THREE.Object3D();
@@ -228,8 +228,18 @@ export function buildStreets(world, scene, lights, mirror) {
       }
     }
     const mD = cityStd({ color: 0x5c5d60, roughness: .8, metalness: .1 }, .6);
-    const mk = (arr, m) => { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), m, Math.max(1, arr.length)); arr.forEach((d, i) => { ob.position.set(d[0], d[1], d[2]); ob.rotation.set(0, d[3], 0); ob.scale.set(d[4], d[5], d[6]); ob.updateMatrix(); im.setMatrixAt(i, ob.matrix); }); im.count = arr.length; im.computeBoundingSphere(); scene.add(im); };
-    mk(deck, mD); mk(wall, mD); mk(pil, mD);
+    // Keep the original deck, wall and pillar order in a single draw.
+    const structure = new THREE.InstancedMesh(unitBox, mD, deck.length + wall.length + pil.length);
+    let slot = 0;
+    for (const group of [deck, wall, pil]) for (const d of group) {
+      ob.position.set(d[0], d[1], d[2]);
+      ob.rotation.set(0, d[3], 0);
+      ob.scale.set(d[4], d[5], d[6]);
+      ob.updateMatrix();
+      structure.setMatrixAt(slot++, ob.matrix);
+    }
+    structure.computeBoundingSphere();
+    scene.add(structure);
     const hm = new THREE.InstancedMesh(new THREE.SphereGeometry(.25, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.6, .9) }), Math.max(1, hl.length));
     hl.forEach((d, i) => { ob.position.set(...d); ob.rotation.set(0, 0, 0); ob.scale.set(1, 1, 1); ob.updateMatrix(); hm.setMatrixAt(i, ob.matrix); }); hm.count = hl.length; scene.add(hm);
     // 高架の柱（ポール）
