@@ -460,9 +460,8 @@ async function main() {
     }
 
     // 反射 → 本描画
-    mirror.render(renderer, scene, camera);
     grade.uniforms.uT.value = t; grade.uniforms.uFlash.value = Math.max(0, (fx.slow - 1.15)) * 2.4;
-    composer.render(rawDt);
+    mirror.renderFrame(renderer, scene, camera, composer, rawDt);
 
     // HUD
     const kmh = car ? Math.abs(driver.v) * 3.6 : player.speed * 3.6;

@@ -44,3 +44,31 @@ for (const autoClear of [true, false]) {
     }
   });
 }
+
+for (const height of [2, .04]) {
+  test(`反射と本描画でシーン更新は1回、高さ${height}m`, async t => {
+    const {Scene, Object3D} = await import('three');
+    const {camera, renderer, mirror} = fixture();
+    camera.position.y = height;
+    camera.updateMatrixWorld();
+    const scene = new Scene(), child = new Object3D();
+    scene.add(child);
+    const update = t.mock.method(scene, 'updateMatrixWorld');
+    const positions = [];
+    renderer.render = () => {
+      if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
+      positions.push(child.matrixWorld.elements[12]);
+    };
+    const composer = {render(dt) { assert.equal(dt,.016); renderer.render(); }};
+    for (const x of [3,5]) {
+      child.position.x = x;
+      mirror.renderFrame(renderer, scene, camera, composer, .016);
+      assert.equal(scene.matrixWorldAutoUpdate,true);
+    }
+    assert.deepEqual(positions, height > .05 ? [3,3,5,5] : [3,5]);
+    assert.equal(update.mock.callCount(),2);
+    composer.render = () => { throw new Error('main failed'); };
+    assert.throws(() => mirror.renderFrame(renderer,scene,camera,composer,.016), /main failed/);
+    assert.equal(scene.matrixWorldAutoUpdate,true);
+  });
+}
