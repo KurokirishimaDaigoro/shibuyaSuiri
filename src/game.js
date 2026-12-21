@@ -575,6 +575,7 @@ export class Game {
       else { u.screenM.color.setRGB(.2, 3.5, 1.2); u.beaconM.color.setRGB(.2, 3, .8); }
       ctx.dyn.push({ x: s.x, y: 2.2, z: s.z, r: s.broken ? 6 : 1, g: s.broken ? .5 : 4, b: s.broken ? .2 : 1.5, rad: 7, cut: -2 });
     }
+    this.routeUpdate(dt);
     for (const b of this.boxes) { const want = P.role === 'shiro' && !P.part && this.sites.some(s => s.broken); const bd = Math.hypot(b.x - P.x, b.z - P.z); const k = (want ? 2.6 + Math.sin(this.elapsed * 4) * 1.4 : 1.2) * Math.min(1, .3 + bd / 14); /* 目の前では白飛びしないよう抑える（遠くからは目立つまま） */ b.mesh.userData.signM.color.setRGB(.25 * k, 1.1 * k, 1.4 * k); if (Math.hypot(b.x - P.x, b.z - P.z) < 120) ctx.dyn.push({ x: b.x, y: 2.3, z: b.z, r: .4, g: 2.4, b: 3, rad: 6, cut: -2 }); }
     // 緊急ボタンのランプ
     this.koban.mesh.userData.lamp.material.color.setRGB(this.koban.used ? .4 : (Math.sin(this.elapsed * 4) > 0 ? 8 : 2), .3, .2);
@@ -1301,8 +1302,25 @@ export class Game {
     this.lockers.forEach((L, i) => { const t = this.tag('lk' + i, 'site'); this.place(t, L.x, 2.7, L.z, camera, 40, '<span class="lk">ロッカー</span>着替え'); });
   }
   // ミニマップの印
+  /* シロのプレイヤー：部品を持っていなければ一番近い部品箱、持っていれば部品が足りない一番近い障害まで、歩道沿いのルートを求める */
+  routeGoal() {
+    const P = this.player; if (P.role !== 'shiro' || P.dead || P.gone || P.ghost) return null;
+    const need = this.sites.filter(s => s.broken && s.parts < s.need && !this.isClosed(s.x, s.z)); if (!need.length) return null;
+    const near = (L) => L.reduce((b, o) => !b || Math.hypot(o.x - P.x, o.z - P.z) < Math.hypot(b.x - P.x, b.z - P.z) ? o : b, null);
+    if (P.part) return { x: near(need).x, z: near(need).z, site: true };
+    const box = near(this.boxes.filter(b => !this.isClosed(b.x, b.z))); return box && { x: box.x, z: box.z, site: false };
+  }
+  routeUpdate(dt) {
+    const g = this.routeGoal(), P = this.player, Rt = T.repair;
+    if (!g || Math.hypot(g.x - P.x, g.z - P.z) < Rt.routeHide) { this.route = null; return; }
+    this.routeT = (this.routeT ?? 0) - dt; const r = this.route;
+    if (r && r.gx === g.x && r.gz === g.z && this.routeT > 0) return;
+    this.routeT = Rt.routeEvery;
+    const pts = this.nav.path(P.x, P.z, g.x, g.z); this.route = { pts: [[P.x, P.z], ...pts], gx: g.x, gz: g.z, site: g.site };
+  }
   marks() {
     if (!this.active) return null; const P = this.player, out = [];
+    if (this.route) out.push({ route: this.route.pts, c: this.route.site ? '#ff6a4a' : '#29e6ff' });
     for (const i of this.closed) out.push({ cells: this.dcells[i], size: 30, c: 'rgba(255,40,40,.28)', cx: DISTRICTS[i].x, cz: DISTRICTS[i].z, label: '封鎖' });
     if (this.check) out.push({ cells: this.dcells[this.check.i], size: 30, c: 'rgba(255,70,90,.28)', blink: true, cx: DISTRICTS[this.check.i].x, cz: DISTRICTS[this.check.i].z, label: `検問 ${Math.ceil(this.check.t)}秒` });
     if (this.dark) out.push({ cells: this.dcells[this.dark.i], size: 30, c: 'rgba(110,120,255,.32)', blink: true, cx: DISTRICTS[this.dark.i].x, cz: DISTRICTS[this.dark.i].z, label: `停電 ${Math.ceil(this.dark.t)}秒` });

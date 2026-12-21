@@ -142,9 +142,11 @@ export class HUD {
     if (st.target) { const tx = (st.target.x - st.x) * k, tz = (st.target.z - st.z) * k; const r = S / 2 * zoom - 10; const d = Math.hypot(tx, tz); const f = d > r ? r / d : 1; g.fillStyle = '#ffd400'; g.shadowColor = '#ffd400'; g.shadowBlur = 12; g.beginPath(); g.arc(tx * f, tz * f, (7 + Math.sin(this.t * 8) * 2) * zoom, 0, 7); g.fill(); g.shadowBlur = 0; }
     // ゲームの印（障害・バス・恨みの相手・警察など）。edge:true は円の縁に貼り付けて方向を示す
     // 封鎖された地区（格子の塗り）
-    if (st.marks) for (const m of st.marks) { if (!m.cells || (m.blink && Math.sin(this.t * 6) < 0)) continue; g.fillStyle = m.c; const w = m.size * k; for (const [cx, cz] of m.cells) g.fillRect((cx - st.x) * k - w / 2, (cz - st.z) * k - w / 2, w + .5, w + .5); }
+    /* ルート（シロ：部品箱・障害まで）。点線を流して進む向きを見せる */
+    if (st.marks) for (const m of st.marks) { if (!m.route) continue; g.save(); g.strokeStyle = m.c; g.globalAlpha = .9; g.lineWidth = 3.2 * zoom; g.lineJoin = g.lineCap = 'round'; g.setLineDash([7 * zoom, 5 * zoom]); g.lineDashOffset = -this.t * 22 * zoom; g.shadowColor = m.c; g.shadowBlur = 6; g.beginPath(); m.route.forEach(([x, z], i) => { const px = (x - st.x) * k, pz = (z - st.z) * k; if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.stroke(); g.restore(); }
+    if (st.marks) for (const m of st.marks) { if (m.route || !m.cells || (m.blink && Math.sin(this.t * 6) < 0)) continue; g.fillStyle = m.c; const w = m.size * k; for (const [cx, cz] of m.cells) g.fillRect((cx - st.x) * k - w / 2, (cz - st.z) * k - w / 2, w + .5, w + .5); }
     if (st.marks) for (const m of st.marks) {
-      if (m.cells) continue;
+      if (m.cells || m.route) continue;
       if (m.blink && Math.sin(this.t * 10) < 0) continue;
       let tx = (m.x - st.x) * k, tz = (m.z - st.z) * k; const r = S / 2 * zoom - 12; const d = Math.hypot(tx, tz); if (d > r) { if (!m.edge) continue; tx *= r / d; tz *= r / d; }
       g.fillStyle = m.c; g.shadowColor = m.c; g.shadowBlur = 8; const z2 = zoom * (m.big ? 1.5 : 1);
@@ -159,15 +161,51 @@ export class HUD {
     // 方位
     g.save(); g.translate(S / 2, S / 2); g.rotate(st.camYaw); g.fillStyle = '#ff2d8a'; g.font = '700 13px "M PLUS 1p",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', 0, -S / 2 + 13); g.restore();
   }
-  drawBigMap(st) {
-    const cv = $('#bigmap'); const s = Math.min(innerWidth, innerHeight) * .86; cv.width = cv.height = Math.floor(s * Math.min(2, devicePixelRatio)); cv.style.width = cv.style.height = s + 'px';
-    const g = cv.getContext('2d'); const S = cv.width; const R = this.W.R;
-    g.drawImage(this.mapImg, 0, 0, S, S); const k = S / (2 * R);
-    g.font = `700 ${Math.round(S / 70)}px "M PLUS 1p",sans-serif`; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.85)';
-    for (const L of this.labels) { g.fillText(L.n, (L.x + R) * k, (L.z + R) * k); }
-    if (st.target) { g.fillStyle = '#ffd400'; g.beginPath(); g.arc((st.target.x + R) * k, (st.target.z + R) * k, S / 120, 0, 7); g.fill(); }
-    if (st.marks) for (const m of st.marks) { if (!m.cells) continue; g.fillStyle = m.c; const w = m.size * k; for (const [cx, cz] of m.cells) g.fillRect((cx + R) * k - w / 2, (cz + R) * k - w / 2, w + .5, w + .5); if (m.label) { const c0 = m.cells[Math.floor(m.cells.length / 2)]; g.fillStyle = '#fff'; g.fillText(m.label, (m.cx + R) * k, (m.cz + R) * k); } }
-    if (st.marks) for (const m of st.marks) { if (m.local || m.cells) continue; g.fillStyle = m.c; g.beginPath(); g.arc((m.x + R) * k, (m.z + R) * k, S / (m.big ? 90 : 140), 0, 7); g.fill(); if (m.label) { g.fillStyle = '#fff'; g.fillText(m.label, (m.x + R) * k, (m.z + R) * k - S / 60); } }
-    g.save(); g.translate((st.x + R) * k, (st.z + R) * k); g.rotate(-st.heading + Math.PI); g.fillStyle = '#29e6ff'; g.beginPath(); g.moveTo(0, -S / 80); g.lineTo(S / 120, S / 100); g.lineTo(-S / 120, S / 100); g.closePath(); g.fill(); g.restore();
+  /* 全体地図の表示範囲：zoom 1 で全体、ホイール・ピンチ・＋−ボタンで拡大、ドラッグで移動、ダブルクリックで全体に戻す */
+  bigView() { if (!this.bv) this.bv = { z: 2.2, cx: 0, cz: 0, follow: true } /* 開いた直後は自分のまわりを拡大して見せる */; return this.bv; }
+  bigZoom(f, px, pz) { /* px,pz：拡大の中心にする世界座標（省略時は今の中心） */
+    const v = this.bigView(), R = this.W.R, z0 = v.z; v.z = Math.max(1, Math.min(6, v.z * f));
+    if (px !== undefined && v.z !== z0) { v.cx = px + (v.cx - px) * z0 / v.z; v.cz = pz + (v.cz - pz) * z0 / v.z; v.follow = false; }
+    if (v.z === 1) { v.cx = v.cz = 0; v.follow = true; } this.bigClamp(); if (this.bigSt) this.drawBigMap(this.bigSt);
   }
+  bigClamp() { const v = this.bv, m = this.W.R * (1 - 1 / v.z); v.cx = Math.max(-m, Math.min(m, v.cx)); v.cz = Math.max(-m, Math.min(m, v.cz)); }
+  bindBigMap() {
+    const cv = $('#bigmap'), pts = new Map(); let last = null, pinch = 0, moved = 0;
+    const world = (e) => { const r = cv.getBoundingClientRect(), v = this.bigView(), R = this.W.R; return [v.cx + ((e.clientX - r.left) / r.width - .5) * 2 * R / v.z, v.cz + ((e.clientY - r.top) / r.height - .5) * 2 * R / v.z]; };
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); const [x, z] = world(e); this.bigZoom(e.deltaY < 0 ? 1.25 : 1 / 1.25, x, z); }, { passive: false });
+    cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); moved = 0; last = null; pinch = 0; });
+    cv.addEventListener('pointermove', (e) => {
+      if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, e); const v = this.bigView(), r = cv.getBoundingClientRect(), R = this.W.R;
+      const L = [...pts.values()];
+      if (L.length >= 2) { const d = Math.hypot(L[0].clientX - L[1].clientX, L[0].clientY - L[1].clientY); if (pinch) { const mid = { clientX: (L[0].clientX + L[1].clientX) / 2, clientY: (L[0].clientY + L[1].clientY) / 2 }; const [x, z] = world(mid); this.bigZoom(d / pinch, x, z); } pinch = d; moved = 99; return; }
+      if (last) { const dx = e.clientX - last.x, dy = e.clientY - last.y; moved += Math.abs(dx) + Math.abs(dy); if (v.z > 1) { v.cx -= dx / r.width * 2 * R / v.z; v.cz -= dy / r.height * 2 * R / v.z; v.follow = false; this.bigClamp(); if (this.bigSt) this.drawBigMap(this.bigSt); } }
+      last = { x: e.clientX, y: e.clientY };
+    });
+    const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; last = null; };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('dblclick', () => { const v = this.bigView(); v.z = 1; v.cx = v.cz = 0; v.follow = true; if (this.bigSt) this.drawBigMap(this.bigSt); });
+    cv.addEventListener('click', (e) => e.stopPropagation()); /* 地図の上のクリック・ドラッグでは閉じない */
+    $('#mapZin')?.addEventListener('click', (e) => { e.stopPropagation(); this.bigZoom(1.5); });
+    $('#mapZout')?.addEventListener('click', (e) => { e.stopPropagation(); this.bigZoom(1 / 1.5); });
+    $('#mapZme')?.addEventListener('click', (e) => { e.stopPropagation(); const v = this.bigView(); if (v.z < 2.5) v.z = 2.5; v.follow = true; if (this.bigSt) this.drawBigMap(this.bigSt); });
+  }
+  drawBigMap(st) {
+    this.bigSt = st; if (!this.bindDone) { this.bindDone = true; this.bindBigMap(); }
+    const cv = $('#bigmap'); const s = Math.min(innerWidth, innerHeight) * .86; const px = Math.floor(s * Math.min(2, devicePixelRatio)); if (cv.width !== px) { cv.width = cv.height = px; cv.style.width = cv.style.height = s + 'px'; }
+    const g = cv.getContext('2d'); const S = cv.width; const R = this.W.R; const v = this.bigView();
+    if (v.follow && v.z > 1) { v.cx = st.x; v.cz = st.z; this.bigClamp(); }
+    const k = S / (2 * R), Z = v.z, u = 1 / Math.sqrt(Z); /* 拡大しても印と文字は大きくなりすぎないよう縮める */
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#07070c'; g.fillRect(0, 0, S, S);
+    g.translate(S / 2, S / 2); g.scale(Z, Z); g.translate(-(v.cx + R) * k, -(v.cz + R) * k);
+    g.drawImage(this.mapImg, 0, 0, S, S);
+    g.font = `700 ${Math.round(S / 70 / Z * Math.min(1.6, Math.sqrt(Z)))}px "M PLUS 1p",sans-serif`; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.85)';
+    for (const L of this.labels) { g.fillText(L.n, (L.x + R) * k, (L.z + R) * k); }
+    if (st.target) { g.fillStyle = '#ffd400'; g.beginPath(); g.arc((st.target.x + R) * k, (st.target.z + R) * k, S / 120 * u, 0, 7); g.fill(); }
+    if (st.marks) for (const m of st.marks) { if (!m.cells) continue; g.fillStyle = m.c; const w = m.size * k; for (const [cx, cz] of m.cells) g.fillRect((cx + R) * k - w / 2, (cz + R) * k - w / 2, w + .5 / Z, w + .5 / Z); if (m.label) { g.fillStyle = '#fff'; g.fillText(m.label, (m.cx + R) * k, (m.cz + R) * k); } }
+    if (st.marks) for (const m of st.marks) { if (!m.route) continue; g.save(); g.strokeStyle = m.c; g.lineWidth = Math.max(2, S / 260) / Z * Math.sqrt(Z); g.lineJoin = g.lineCap = 'round'; g.setLineDash([S / 120 / Z, S / 200 / Z]); g.beginPath(); m.route.forEach(([x, z], i) => { const px = (x + R) * k, pz = (z + R) * k; if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.stroke(); g.restore(); }
+    if (st.marks) for (const m of st.marks) { if (m.local || m.cells || m.route) continue; g.fillStyle = m.c; g.beginPath(); g.arc((m.x + R) * k, (m.z + R) * k, S / (m.big ? 90 : 140) * u, 0, 7); g.fill(); if (m.label) { g.fillStyle = '#fff'; g.fillText(m.label, (m.x + R) * k, (m.z + R) * k - S / 60 * u); } }
+    g.save(); g.translate((st.x + R) * k, (st.z + R) * k); g.scale(u, u); g.rotate(-st.heading + Math.PI); g.fillStyle = '#29e6ff'; g.beginPath(); g.moveTo(0, -S / 80); g.lineTo(S / 120, S / 100); g.lineTo(-S / 120, S / 100); g.closePath(); g.fill(); g.restore();
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `700 ${Math.round(S / 45)}px "M PLUS 1p",sans-serif`; g.textAlign = 'right'; g.fillText(`×${Z.toFixed(1)}`, S - S / 40, S - S / 40);
+  }
+
 }

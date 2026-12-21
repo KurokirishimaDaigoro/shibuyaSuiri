@@ -18,7 +18,8 @@ export const T = {
   police: { droneSpeed: 14, droneH: 17, droneSight: 26, droneLose: .3, robotSpeed: 5.4, robotRange: 24, robotDmg: 8, robotCd: .55, robotSpread: .06 },
   repair: { sabCd: 30, /* クロのAIが同じ障害を続けて壊さない間隔（秒） */ install: 15, parts: 2, boxes: 6, skillMul: 1.6, rebreak: 4, tamper: 3, sites: 4,
     // 修理を助けるもの：工具セット（取り付けが速い）、部品ケース（部品箱で2個受け取れる）、整備Lv（取り付けた部品の数で上がる）、復旧ボーナス（直した障害1か所ごとにシロ全員が速くなる）
-    tools: 3, cases: 2, toolMul: 1.5, lvAt: [1, 3], lvMul: [1, 1.25, 1.5], teamBonus: .12, maxMul: 3, freeAfter: 12, brisk: 2.6 },
+    tools: 3, cases: 2, toolMul: 1.5, lvAt: [1, 3], lvMul: [1, 1.25, 1.5], teamBonus: .12, maxMul: 3, freeAfter: 12, brisk: 2.6,
+    routeEvery: .8, /* シロのプレイヤー用：部品箱・障害までのルートをミニマップに引く間隔（秒） */ routeHide: 12 /* 目的地までこの距離（m）になったらルートを消す */ },
   ai: { visibleRadius: 260, stuckLimit: 2, progressTimeout: 4, killMaxWitness: 2, stalkDist: 9, decide: .25, sightBody: 14,
     /* シロAIの反応：タレコミの色の服の人から離れる距離・覚えた目撃の疑いの重さ（着替えていたら重い）、居場所のタレコミを見回りに行く距離 */
     tipWary: 9, tipAway: 18, waryCd: 20, waryT: 5, tipShoutR: 30, tipShoutCd: 20, darkLeaveR: 80, darkLeaveStep: 8, tipSeen: .4, tipChanged: 1.5, patrolTip: 250, patrolKeep: 60 },
