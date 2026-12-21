@@ -24,6 +24,7 @@ import { Game } from './game.js';
 import { Input } from './input.js';
 import { CHARS, cssHex } from './chars.js';
 import titleLogo from './lloyd.svg';
+import { Settings } from './settings.js';
 
 const $ = (s) => document.querySelector(s);
 const setLoad = (p, t) => { $('#lbar').style.width = (p * 100).toFixed(0) + '%'; if (t) $('#lmsg').textContent = t; };
@@ -63,8 +64,8 @@ async function main() {
   setLoad(.34, '街を生成中…'); await tick();
   const world = new World(data); U.uR.value = world.R;
   const lights = [];
-  const MR = TOUCH ? .45 : .62;
-  const reflectionSize = size => Math.max(1, Math.floor(size * pr * MR));
+  const MR = TOUCH ? .45 : .62; let reflK = 1; /* reflK：設定の「路面の映り込み」（高 1・低 .5） */
+  const reflectionSize = size => Math.max(1, Math.floor(size * pr * MR * reflK));
   const mirror = new Mirror(reflectionSize(viewWidth), reflectionSize(viewHeight));
   setLoad(.45, '道路と信号を配置中…'); await tick();
   const streets = buildStreets(world, scene, lights, mirror);
@@ -121,13 +122,13 @@ async function main() {
   const bloom = new SceneBloom(new THREE.Vector2(viewWidth, viewHeight), TOUCH); composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFlash: { value: 0 }, uRain: { value: 0 } },
+    uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFlash: { value: 0 }, uRain: { value: 0 }, uFx: { value: 1 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uFlash, uRain; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uFlash, uRain, uFx; varying vec2 vUv;
       float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
-      void main(){ vec2 d=vUv-.5; float r=dot(d,d);
-        vec3 c; c.r=texture2D(tDiffuse,vUv+d*r*.012).r; c.g=texture2D(tDiffuse,vUv).g; c.b=texture2D(tDiffuse,vUv-d*r*.012).b;
-        c*=1.-r*.9; c+=(h(vUv*vec2(1920.,1080.)+fract(uT)*100.)-.5)*.035;
+      void main(){ vec2 d=vUv-.5; float r=dot(d,d); vec3 c;
+        if (uFx > .5) { c.r=texture2D(tDiffuse,vUv+d*r*.012).r; c.g=texture2D(tDiffuse,vUv).g; c.b=texture2D(tDiffuse,vUv-d*r*.012).b;
+          c*=1.-r*.9; c+=(h(vUv*vec2(1920.,1080.)+fract(uT)*100.)-.5)*.035; } else c=texture2D(tDiffuse,vUv).rgb;
         c=mix(c,vec3(1.,.95,.7),uFlash);
         gl_FragColor=vec4(c,1.); }`,
   });
@@ -136,11 +137,29 @@ async function main() {
   // 初期 writeBuffer は常に全画面の色変換専用で、深度を参照しない。
   composer.writeBuffer.depthBuffer = false;
 
+  /* 設定（画質・音量）：保存された値をここで反映し、設定画面で変えるたびに反映し直す */
+  const settings = new Settings(); let resMode = 'auto';
+  const prBase = () => Math.min(devicePixelRatio, PRMAX);
+  const setPR = (p) => { pr = p; renderer.setPixelRatio(pr); composer.setPixelRatio(pr); mirror.setSize(reflectionSize(viewWidth), reflectionSize(viewHeight)); };
+  const FAR = { far: 2200, mid: 900, near: 500 };
+  settings.onApply = (v) => {
+    resMode = v.res; setPR(v.res === 'auto' ? Math.min(pr, prBase()) : prBase() * (+v.res / 100));
+    reflK = v.refl === 'low' ? .5 : 1; mirror.enabled = v.refl !== 'off'; mirror.setSize(reflectionSize(viewWidth), reflectionSize(viewHeight));
+    camera.far = FAR[v.far] || 2200; camera.updateProjectionMatrix();
+    bloom.enabled = !!v.bloom; grade.uniforms.uFx.value = v.post ? 1 : 0; env.rainScale = v.rain; /* 画面効果は pass を止めずにシェーダーの中で切る（pass の数が変わると深度のないバッファに描いてしまうため） */
+    $('#fps').style.display = v.fps ? '' : 'none';
+    sound.setVolume(v.vol);
+  };
+
   // 入力
   let drag = null; let aimK = 0; let yaw = Math.PI * 0 + 0.0, pitch = .28, dist = 4.6, lastDrag = -9, fp = false, showMap = false, help = true;
   yaw = player.h + Math.PI;
   const input = new Input(); const keys = input.keys;
   addEventListener('keydown', () => sound.start());
+  settings.mount($('#settings')); settings.onApply(settings.v);
+  /* 設定画面：タイトルの「設定」、画面左上の ⚙、O キーで開く。Esc で閉じる */
+  for (const id of ['#tSettings', '#bSettings']) $(id)?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); sound.start(); settings.toggle(); });
+  addEventListener('keydown', (e) => { if (e.repeat || e.target?.closest?.('input,textarea')) return; if (e.key === 'o' || e.key === 'O') settings.toggle(); else if (e.key === 'Escape' && settings.isOpen) settings.close(); });
   const cv = renderer.domElement;
   cv.addEventListener('pointerdown', (e) => {
     sound.start();
@@ -362,7 +381,7 @@ async function main() {
   });
   // 描画せずにゲームの論理だけを進める（AIや勝敗の確認・自動テスト用）
   const simulate = (sec, step = .05) => { for (let k = 0; k < sec / step; k++) { if (game.meeting) { game.update(0, { dyn: [] }, step); continue; } traffic.update(step, sigT, { x: player.x, z: player.z }, [], true); crowd.update(step, sigT, { x: player.x, z: player.z }, env.rain, []); sigT += step; game.update(step, { dyn: [] }, step); police.update(step, [], { x: player.x, z: player.z }); combat.update(step, []); if (game.ended) break; } };
-  window.__G = { simulate, hud, game, combat, police, stealth, input, setMode: (m) => mode = m, mode: () => mode, stick, TOUCH, player, driver, traffic, crowd, env, mission, world, camera, keys, toggleCar, setYaw: (y, p, d) => { yaw = y; if (p != null) pitch = p; if (d != null) dist = d; }, setFP: (v) => fp = v, map: (v) => { showMap = v; $('#mapov').hidden = !v; }, stats: () => renderer.info.render };
+  window.__G = { simulate, hud, sound, settings, game, combat, police, stealth, input, setMode: (m) => mode = m, mode: () => mode, stick, TOUCH, player, driver, traffic, crowd, env, mission, world, camera, keys, toggleCar, setYaw: (y, p, d) => { yaw = y; if (p != null) pitch = p; if (d != null) dist = d; }, setFP: (v) => fp = v, map: (v) => { showMap = v; $('#mapov').hidden = !v; }, stats: () => renderer.info.render };
 
   // ---- タイトル画面 ----
   const sel = { side: 'random', char: 0, len: 'short' };
@@ -391,7 +410,7 @@ async function main() {
     const dt = frozen ? 0 : rawDt * slow * (combat.hitstop > 0 ? .06 : 1);
     U.uTime.value += dt;
     const t = U.uTime.value;
-    const inp = input.frame(driver.car ? null : stick);
+    let inp = input.frame(driver.car ? null : stick); if (settings.isOpen) inp = {}; /* 設定画面を開いている間は、キャラを動かさない */
     if (driver.car && input.touchHeld.b) inp.f = false;
     if (inp.view && driver.car) fp = !fp;
     if (inp.map) { showMap = !showMap; $('#mapov').hidden = !showMap; }
@@ -486,8 +505,8 @@ async function main() {
     if (fpsAcc > 2.5) {
       const fps = fpsN / fpsAcc;
       fpsAcc = fpsN = 0;
-      const ceiling = Math.min(devicePixelRatio, PRMAX);
-      const want = fps < 38 ? Math.max(Math.min(.6, ceiling), pr - .2)
+      const ceiling = prBase();
+      const want = resMode !== 'auto' ? pr : fps < 38 ? Math.max(Math.min(.6, ceiling), pr - .2)
         : fps > 57 ? Math.min(ceiling, pr + .1) : pr;
       if (Math.abs(want - pr) > .01) {
         pr = want;

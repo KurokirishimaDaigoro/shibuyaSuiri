@@ -9,7 +9,7 @@ export class Mirror {
     this.cam = new THREE.PerspectiveCamera(); this.texMat = new THREE.Matrix4();
     this.v = { n: new THREE.Vector3(0, 1, 0), cp: new THREE.Vector3(), view: new THREE.Vector3(), target: new THREE.Vector3(), look: new THREE.Vector3(), rot: new THREE.Matrix4(), plane: new THREE.Plane(), clip: new THREE.Vector4(), q: new THREE.Vector4() };
   }
-  setSize(w, h) { this.rt.setSize(w, h); }
+  setSize(w, h) { this.rt.setSize(w, h); this.cleared = false; }
   renderFrame(renderer, scene, camera, composer, dt) {
     // Neither pass moves scene objects. Update once even if the mirror is skipped.
     const auto = scene.matrixWorldAutoUpdate;
@@ -23,6 +23,9 @@ export class Mirror {
     }
   }
   render(renderer, scene, camera) {
+    /* 設定で「路面の映り込み：切」のとき：映り込みを描かない（一度だけ黒で塗っておく） */
+    if (this.enabled === false) { if (!this.cleared) { const prev = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(); renderer.setRenderTarget(this.rt); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.setClearColor(cc, ca); renderer.setRenderTarget(prev); this.cleared = true; } return; }
+    this.cleared = false;
     const v = this.v, cam = this.cam;
     // lookAt changes the quaternion after updating matrixWorld. Include late camera shake too.
     if (camera.matrixWorldAutoUpdate) camera.updateWorldMatrix(true, false);
@@ -257,7 +260,7 @@ export class Env {
       if (Math.fround(drops.getW(mid)) <= limit) lo = mid + 1;
       else hi = mid;
     }
-    geometry.instanceCount = lo;
+    geometry.instanceCount = Math.floor(lo * (this.rainScale ?? 1)); /* 設定の「雨粒の量」：描く粒の数だけ減らす */
     U.uDay.value = day; U.uRain.value = rain;
     U.uWet.value += (Math.min(1, rain * 1.6 + .25) - U.uWet.value) * Math.min(1, dt * .05);
     U.uNeon.value = lerp(1, .25, day);
