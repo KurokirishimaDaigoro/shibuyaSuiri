@@ -1328,7 +1328,9 @@ export class Game {
     const need = this.sites.filter(s => s.broken && s.parts < s.need && !this.isClosed(s.x, s.z)); if (!need.length) return null;
     const near = (L) => L.reduce((b, o) => !b || Math.hypot(o.x - P.x, o.z - P.z) < Math.hypot(b.x - P.x, b.z - P.z) ? o : b, null);
     if (P.part) return { x: near(need).x, z: near(need).z, site: true };
-    const box = near(this.boxes.filter(b => !this.isClosed(b.x, b.z))); return box && { x: box.x, z: box.z, site: false };
+    /* 部品箱は「自分→箱→その先の障害」の合計が短いものを選ぶ（一番近い箱が障害と逆方向だと遠回りになる） */
+    const via = (b) => Math.hypot(b.x - P.x, b.z - P.z) + Math.min(...need.map(s => Math.hypot(s.x - b.x, s.z - b.z))) * T.repair.routeVia;
+    const box = this.boxes.filter(b => !this.isClosed(b.x, b.z)).reduce((a, b) => !a || via(b) < via(a) ? b : a, null); return box && { x: box.x, z: box.z, site: false };
   }
   routeUpdate(dt) {
     const g = this.routeGoal(), P = this.player, Rt = T.repair;
