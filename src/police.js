@@ -29,7 +29,7 @@ function droneMesh() {
   return g;
 }
 
-function robotMesh() {
+export function robotMesh() {
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
   const plate = cityStd({ color: 0xc9d1dc, roughness: .3, metalness: .45 }, 1.6), navy = cityStd({ color: 0x1b2c5a, roughness: .4, metalness: .5 }, 1.4), joint = cityStd({ color: 0x111316, roughness: .5, metalness: .6 }, 1.2), stripe = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color(.1, .6, 2.6) });
   const visorM = new THREE.MeshBasicMaterial({ color: new THREE.Color(7, .4, .3), toneMapped: false });
