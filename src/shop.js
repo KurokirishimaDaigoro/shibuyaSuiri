@@ -31,7 +31,7 @@ export class Shop {
   /* 試合の始め：全員の所持金・ゴーグルを配り直す */
   reset() {
     for (const h of this.g.all) { h.money = T.money.start; h.goggle = 0; h.known = new Map(); h.goggleSaw = null; h.jobT = 0; h.shopT = 0; }
-    this.goggleStock = T.goggle.stock; this.log = []; for (const j of this.jobs) j.prog = 0; this.close();
+    this.goggleStock = T.goggle.stock; this.log = []; this.hinted = false; for (const j of this.jobs) j.prog = 0; this.close();
   }
   earn(h, n, why) {
     if (!h || !h.def || h.dead || h.gone || !n) return; h.money = (h.money || 0) + n;
@@ -112,6 +112,7 @@ export class Shop {
   update(dt) {
     const g = this.g, P = g.player;
     if (this.isOpen && (P.dead || P.ghost || g.meeting || g.ended || !this.at || Math.hypot(this.at.x - P.x, this.at.z - P.z) > 4)) this.close();
+    if (!this.hinted && g.elapsed > T.shop.hintAt && !P.ghost) { this.hinted = true; g.feed(P.role === 'kuro' ? '💴 金色の看板＝ショップ（拳銃・弾・変装）。ただし買うと店の記録に服の色が残る' : '💴 金色の看板＝ショップ（救急キット・識別ゴーグル）、水色の看板＝バイト。部品を付けてもお金が入る'); }
     if (!g.holding?.freeze) P.scanP = 0; /* 手を離すと調べ直し */
     for (const j of this.jobs) if (!g.holding || g.ctxAct?.label?.indexOf(j.name) < 0) j.prog = Math.max(0, j.prog - dt * .5); /* 手を離すと作業が少しずつ戻る */
     this.aiT = (this.aiT || 0) - dt; if (this.aiT > 0) return; this.aiT = 1;
