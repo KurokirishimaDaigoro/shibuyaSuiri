@@ -62,7 +62,7 @@ export class Arrest {
     const g = this.g, A = T.arrest, u = b.mesh.userData;
     let tx = h.x, tz = h.z;
     if (!sees) { if (!b.path || performance.now() - b.pathT > 2500) { b.path = g.nav.path(b.x, b.z, h.x, h.z); b.pi = 0; b.pathT = performance.now(); } const p = b.path[b.pi]; if (p) { if (Math.hypot(p[0] - b.x, p[1] - b.z) < 1.5 && b.pi < b.path.length - 1) b.pi++; tx = p[0]; tz = p[1]; } } else b.path = null;
-    const dx = tx - b.x, dz = tz - b.z; const want = d < A.grabR * .7 ? 0 : sees ? A.speed : A.search; /* 見失っている間は探しながら歩く */
+    const dx = tx - b.x, dz = tz - b.z; const want = d < A.grabR * .7 ? 0 : sees || h.ai?.arrestPlan === 'surrender' ? A.speed : A.search; /* 見失っている間は探しながら歩く。従って待っている人のところへは、まっすぐ急ぐ（待たせない） */
     b.speed += (want - b.speed) * Math.min(1, dt * 4); b.h += wrapH(Math.atan2(dx, dz) - b.h) * Math.min(1, dt * 6);
     let nx = b.x + Math.sin(b.h) * b.speed * dt, nz = b.z + Math.cos(b.h) * b.speed * dt;
     if (g.world.buildingAt(nx, nz)) { for (const o of [.8, -.8, 1.6, -1.6]) { const hh = b.h + o, ax = b.x + Math.sin(hh) * b.speed * dt, az = b.z + Math.cos(hh) * b.speed * dt; if (!g.world.buildingAt(ax, az)) { nx = ax; nz = az; break; } } }

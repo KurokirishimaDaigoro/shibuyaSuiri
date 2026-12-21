@@ -67,3 +67,26 @@ test('服と傘は変更枠だけ転送し、描画前に人数が減っても�
   tick();
   assert.deepEqual([aC1.version,aC2.version],versions);
 });
+
+test('車を避ける群衆も描画位置から170m未満の人だけを送る', () => {
+  const edge = {a:0,b:1,len:205,cls:'footway',pts:[0,0,0,205],w:2};
+  const world = {
+    nodeEdges:[[0],[0]], edges:[edge], buildingAt:()=>false,
+    edgePoint(e,s,o) { Object.assign(o,{x:0,z:s,dx:0,dz:1}); }
+  };
+  const crowd = new Crowd(world,new Scene(),920,0);
+  const focus = {x:10,z:0};
+  const car = {x:0,z:60,r:5.5,v:10};
+  for (let frame=0; frame<12; frame++) {
+    crowd.update(1/60,frame/60,focus,1,[car]);
+    const visible = crowd.peds.filter(p=>Math.hypot(p.rx-focus.x,p.rz-focus.z)<170);
+    assert.ok(visible.some(p=>p.dodge>0));
+    assert.ok(visible.length < crowd.N);
+    assert.equal(crowd.mesh.count,visible.length);
+    const matrices = crowd.mesh.instanceMatrix.array;
+    visible.forEach((p,i)=>{
+      assert.equal(matrices[i*16+12],Math.fround(p.rx));
+      assert.equal(matrices[i*16+14],Math.fround(p.rz));
+    });
+  }
+});

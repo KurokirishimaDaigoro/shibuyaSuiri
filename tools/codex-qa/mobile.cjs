@@ -18,6 +18,12 @@ const assert = require('node:assert/strict');
     });
     await page.goto('http://127.0.0.1:8130');
     await page.waitForFunction(()=>window.__G,null,{polling:200,timeout:120000});
+    const title = await page.locator('#title h1 img').evaluate(async logo => {
+      await logo.decode();
+      const {left, right, width} = logo.getBoundingClientRect();
+      return {name:logo.alt, tab:document.title, fits:left >= 0 && right <= innerWidth && width > 0};
+    });
+    assert.deepEqual(title, {name:'ロイドキラーロイド', tab:'ロイドキラーロイド', fits:true});
     const result = await page.evaluate(()=>{
       const q = s => document.querySelector(s);
       q('#tgo').click();

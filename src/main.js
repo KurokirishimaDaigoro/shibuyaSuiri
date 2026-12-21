@@ -23,6 +23,7 @@ import { T } from './tuning.js';
 import { Game } from './game.js';
 import { Input } from './input.js';
 import { CHARS, cssHex } from './chars.js';
+import titleLogo from './lloyd.svg';
 
 const $ = (s) => document.querySelector(s);
 const setLoad = (p, t) => { $('#lbar').style.width = (p * 100).toFixed(0) + '%'; if (t) $('#lmsg').textContent = t; };
@@ -41,6 +42,14 @@ async function load() {
 
 const TOUCH = matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
 async function main() {
+  document.title = 'ロイドキラーロイド';
+  for (const heading of document.querySelectorAll('#loading h1, #title h1')) {
+    const logo = new Image();
+    logo.src = titleLogo;
+    logo.alt = document.title;
+    logo.style.cssText = 'display:block;width:100%;max-width:560px;height:auto;aspect-ratio:1000/220';
+    heading.replaceChildren(logo);
+  }
   const data = await load();
   if (TOUCH) document.body.classList.add('touch');
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
