@@ -1,0 +1,66 @@
+// Exercise the real map gesture handlers, legend and city image with fixed game markers.
+const {chromium} = require('playwright');
+const {buildSync} = require('esbuild');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+
+(async () => {
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM});
+  try {
+    const page = await browser.newPage({deviceScaleFactor:2});
+    const html = fs.readFileSync('index.html','utf8').replace(/<script[^>]*>[\s\S]*?<\/script>|<link[^>]+>/gi,'');
+    await page.setContent(html);
+    const bundle = buildSync({bundle:true,write:false,stdin:{resolveDir:process.cwd(),contents:`
+      import { HUD } from './src/hud.js';
+      import { World } from './src/world.js';
+      import data from './data/shibuya.json';
+      const hud = new HUD(new World(data));
+      const host = document.querySelector('#mapov'), cv = document.querySelector('#bigmap');
+      document.body.replaceChildren(host);
+      host.hidden = false;
+      const marks = [
+        {x:-210,z:-48,s:'sq',c:'#ff4a3a',lg:'壊れた障害'},
+        {x:118,z:190,s:'sq',c:'#3aff9a',lg:'直った障害'},
+        {x:-70,z:106,s:'sq',c:'#29e6ff',lg:'部品箱'},
+        {x:200,z:54,s:'sq',c:'#ffd400',lg:'深夜バス'},
+        {x:-90,z:-132,s:'sq',c:'#ff8a1a',lg:'工具セット'},
+        {x:63,z:-184,s:'sq',c:'#b6ff3a',lg:'部品ケース'},
+        {route:[[0,0],[-12,30],[-70,106]],c:'#29e6ff',lg:'部品箱までの道'}
+      ];
+      window.preview = () => {
+        document.body.classList.toggle('touch',innerWidth<1000);
+        hud.pins=[]; hud.pinN=0;
+        hud.drawBigMap({x:0,z:0,heading:Math.PI,marks});
+        const legend = document.querySelector('#mapLegend');
+        legend.open = true;
+        legend.scrollTop = 0;
+      };
+      window.metrics = () => {
+        const rects = [cv,...host.querySelectorAll('#mapLegend,.mapz,.cap')].map(e=>e.getBoundingClientRect());
+        const inBounds=rects.every(r=>r.left>=0 && r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight);
+        const overlap=rects.some((a,i)=>rects.slice(i+1).some(b=>a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top));
+        const legend = document.querySelector('#mapLegend');
+        return {inBounds,overlap,pins:hud.pins.length,overflow:legend.scrollWidth>legend.clientWidth,
+          listed:legend.innerText.includes('部品箱') && legend.innerText.includes('ピン')};
+      };
+    `}});
+    await page.addScriptTag({content:bundle.outputFiles[0].text});
+    if (process.env.SHOTS) fs.mkdirSync(process.env.SHOTS,{recursive:true});
+    const failed=[];
+    for(const [width,height] of [[390,844],[844,390],[320,568],[568,320],[640,360],[768,1024],[1024,768],[1280,800]]) {
+      await page.setViewportSize({width,height});
+      await page.evaluate(()=>window.preview());
+      const box=await page.locator('#bigmap').boundingBox();
+      for(const [x,y] of [[.72,.38],[.25,.64],[.04,.025]]) {
+        await page.mouse.click(box.x+box.width*x,box.y+box.height*y);
+      }
+      const r=await page.evaluate(()=>window.metrics());
+      console.log(width,height,r);
+      if(process.env.SHOTS) await page.screenshot({path:process.env.SHOTS+'/'+width+'.png'});
+      if(!r.inBounds||r.overlap||r.overflow||r.pins!==3||!r.listed) failed.push(width);
+      await page.locator('#mapPinClr').click();
+      assert.equal(await page.evaluate(()=>window.metrics().pins),0);
+    }
+    assert.deepEqual(failed,[]);
+  } finally { await browser.close(); }
+})();
