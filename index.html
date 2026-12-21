@@ -102,6 +102,15 @@ kbd,#prompt b{font:700 12px/1 "M PLUS 1p",sans-serif;display:inline-block;paddin
 #toast{left:50%;top:18vh;transform:translateX(-50%);background:var(--panel);padding:7px 14px;border-radius:8px;font-size:14px;opacity:0;transition:.25s}
 #toast.show{opacity:1}
 /* 全体地図 */
+#bSettings{position:fixed;left:10px;top:10px;z-index:16;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(10,10,18,.7);color:#fff;font-size:18px;line-height:1;cursor:pointer}body.title #bSettings{display:none}
+#settings{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(3,3,8,.72);backdrop-filter:blur(4px)}#settings[hidden]{display:none}
+#settings .sp{width:min(560px,94vw);max-height:92vh;overflow:auto;background:#0d0d16;border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:14px 18px;color:#ddd;font:500 13px "M PLUS 1p",sans-serif}
+#settings .sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}#settings .sh b{font:400 20px "Dela Gothic One",sans-serif;color:#fff}#settings .sx{background:none;border:0;color:#aaa;font-size:20px;cursor:pointer}
+#settings .st{font-weight:700;color:#ff6ad5;margin:10px 0 4px}#settings .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0;border-top:1px solid rgba(255,255,255,.06)}
+#settings .slb{flex:1;color:#ddd}#settings .slb small{display:block;color:#888;font-size:11px}#settings .sseg{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+#settings .sseg button{min-width:44px;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:#181826;color:#ccc;font:600 13px "M PLUS 1p",sans-serif;cursor:pointer}#settings .sseg button.on{background:#ff2d8a;border-color:#ff2d8a;color:#fff}
+#settings .vol{display:flex;align-items:center;gap:8px}#settings .vol input{width:150px;accent-color:#ff2d8a}#settings .vol output{width:28px;text-align:right}
+#settings .note{color:#888;font-size:11px;margin:6px 0 0}#settings .sf{display:flex;justify-content:space-between;margin-top:12px}#settings .sf button{padding:8px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#181826;color:#fff;cursor:pointer;font:600 13px "M PLUS 1p",sans-serif}#settings .sf .sclose{background:#ff2d8a;border-color:#ff2d8a}
 #mapov{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(3,3,8,.78);backdrop-filter:blur(4px)}
 #mapov[hidden]{display:none}
 #bigmap{touch-action:none;cursor:grab}#mapov .mapz{position:absolute;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px}#mapov .mapz button{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(10,10,20,.8);color:#fff;font:700 20px "M PLUS 1p",sans-serif}
@@ -447,6 +456,7 @@ body.touch.crime #gobj .row.warning span:last-child:empty{display:none}
     <li><span><kbd>E</kbd></span><span>乗る・修理・通報・着替え</span></li>
     <li><span><kbd>V</kbd> <kbd>M</kbd></span><span>車内視点 ／ 地図</span></li>
     <li><span><kbd>T</kbd> <kbd>Y</kbd></span><span>時間の早送り ／ 天気</span></li>
+    <li><span><kbd>O</kbd></span><span>設定（画質・音量）</span></li>
   </ul>
   <div class="tip"><kbd>H</kbd> で案内をたたむ</div>
 </div>
@@ -464,6 +474,8 @@ body.touch.crime #gobj .row.warning span:last-child:empty{display:none}
 <div class="hud" id="prompt"></div>
 <div class="hud" id="banner"></div>
 <div class="hud" id="toast"></div>
+<button id="bSettings" type="button" aria-label="設定（画質・音量）" title="設定（O）">⚙</button>
+<div id="settings" hidden></div>
 <div id="mapov" hidden><div class="cap">渋谷 全体地図<small><span class="kb">M で閉じる・ホイールで拡大・ドラッグで移動・クリックでピン</span><span class="tc">外側をタップで閉じる・ピンチで拡大・タップでピン</span></small></div><canvas id="bigmap"></canvas><div class="mapz"><button id="mapZin" aria-label="拡大">＋</button><button id="mapZout" aria-label="縮小">−</button><button id="mapZme" aria-label="自分の位置">◎</button><button id="mapPinClr" aria-label="ピンを全部外す">📍✕</button></div><details id="mapLegend"><summary>凡例</summary><ul></ul></details></div>
 <div class="hud" id="credit">地図データ © OpenStreetMap contributors（Overture Maps 経由）</div>
 <div class="hud" id="tags"></div>
@@ -486,7 +498,7 @@ body.touch.crime #gobj .row.warning span:last-child:empty{display:none}
   <div class="panel"><h3>陣営</h3><div class="seg" id="tSide"><button data-v="shiro">シロ</button><button data-v="kuro">クロ</button><button data-v="random" class="on">ランダム</button></div>
     <h3>試合時間</h3><div class="seg" id="tLen"><button data-v="short" class="on">短め<small>7分半・封鎖が速い</small></button><button data-v="long">長め<small>10分・封鎖がゆっくり</small></button></div>
     <h3>キャラクター</h3><div class="chars" id="tChars"></div><div id="cdesc"></div>
-    <div class="go"><button id="tStart">はじめる</button><button id="tFree">フリーロード<small>追跡ミッション</small></button></div></div>
+    <div class="go"><button id="tStart">はじめる</button><button id="tSettings" type="button">設定<small>画質・音量</small></button><button id="tFree">フリーロード<small>追跡ミッション</small></button></div></div>
 </div></div>
 <div id="touch">
   <div id="szone"></div><div id="stick"><div id="knob"></div></div>
