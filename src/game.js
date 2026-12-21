@@ -22,10 +22,10 @@ const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す', 
 const WOUND = { gang: 'ギャングに殴られた跡', knife: '鋭い刃物の刺し傷', gun: '銃創', fist: '殴打の跡', car: '車にはねられた跡', police: '警備ロボの銃弾', closure: '封鎖区域のゲートの電撃', unknown: '原因不明' };
 // クロが獲物を狙う理由：[短い言葉, 役の発表で出す文（{t} に相手の名前）]
 const MOTIVES = [
-  /* [短い名前, 役の発表の文, 連行されたときの告白] */
-  ['借金', '{t}に貸した金を踏み倒された', '{t}が金を返してさえいれば、こんなことには'], ['手柄', '{t}に仕事の手柄を横取りされた', 'あの手柄は、本当は自分のものだった'], ['密告', '{t}の密告で店をつぶされた', 'あの店は、親父の代からの店だった'],
-  ['事故', '{t}の運転する車に弟がはねられた', '弟は、まだ目を覚まさない'], ['裏切り', '{t}に組の金を持ち逃げされた', '裏切り者を許すわけにはいかなかった'], ['秘密', '{t}に昔の秘密を握られ、ゆすられている', 'もう、ゆすられるのはごめんだった'],
-  ['解雇', '{t}の嘘のせいで会社をクビになった', '{t}の嘘ひとつで、全部なくした'], ['詐欺', '{t}の投資話で全財産を失った', '{t}に、全部持っていかれたんだ'],
+  /* [短い名前, 役の発表の文, 連行されたときの告白]。クロは狩人（人間）、獲物は人に紛れたアンドロイド（「ロイドキラーロイド」の世界） */
+  ['懸賞', '{t}の首には、回収センターの懸賞がかかっている', '懸賞金があれば、全部やり直せるはずだった'], ['暴走事件', '三年前の暴走事件の夜、{t}に家族を奪われた', 'あの夜のことを、一日も忘れたことはない'], ['借金', '港北ファイナンスへの借金を、{t}の懸賞金で返すつもりだ', '借金を返すには、これしかなかった'],
+  ['免許', '狩猟免許の更新に、あと一体の実績がいる', '免許の外で撃てば、ただの人殺しだと分かっていた'], ['ゴーグル', '識別ゴーグルが、{t}を見て緑に光った', 'ゴーグルは、確かに緑に光ったんだ'], ['誤射', '{t}のジャミングのせいで、相棒が人間を撃ってしまった', '相棒は免許を失って、街を出ていった'],
+  ['依頼', '{t}を始末してくれと、匿名の依頼が届いた', '依頼主の顔は、最後まで知らなかった'], ['特ダネ', '{t}の正体を暴けば、一生に一度の特ダネになる', 'スクープのためなら、何でもできると思っていた'],
 ];
 const ago = (s) => s < 50 ? '1分以内' : s < 100 ? '約1分半' : '約' + Math.round(s / 60) + '分';
 // 車の色の呼び名（cars.js の col: RGB 0〜1）
@@ -344,7 +344,7 @@ export class Game {
     const P = this.player, el = $('#reveal'); const k = P.role === 'kuro';
     const mates = this.all.filter(h => h.role === 'kuro' && !h.isPlayer).map(h => `<span style="color:${cssHex(h.def.accent)}">${esc(h.s)}</span>`).join('・');
     el.className = k ? 'kuro' : 'shiro';
-    el.innerHTML = `<div class="rv-sub">あなたは</div><div class="rv-role">${k ? 'クロ' : 'シロ'}</div><div class="rv-name">${esc(P.name)}　<small>${esc(P.def.sn)}：${esc(P.def.d)}</small></div>`
+    el.innerHTML = `<div class="rv-sub">あなたは</div><div class="rv-role">${k ? 'クロ' : 'シロ'}</div><div class="rv-name">${esc(P.name)}${P.def.r ? `<span class="rv-r">　${esc(P.def.r)}</span>` : ''}<small>${esc(P.def.sn)}：${esc(P.def.d)}</small></div>`
       + (k ? `<div class="rv-obj">${P.motive ? `<span class="rv-why">${esc(P.motive[1].replace('{t}', P.grudge.s))}。</span><br>` : ''}獲物 <b>${esc(P.grudge.name)}</b> を仕留め、渋谷駅前の<b>深夜バス</b>で逃げろ<br>仲間のクロ：${mates}</div>` : `<div class="rv-obj">街のどこかにクロが <b>${T.match.kuro}人</b> 紛れている<br>障害<b>4か所</b>を修理するか、クロを全員排除しろ</div>`);
     el.hidden = false; void el.offsetWidth; el.classList.add('go'); this.sound.ui('reveal'); this.pauseUntil = performance.now() + 3200;
     setTimeout(() => { el.classList.remove('go'); el.classList.add('out'); setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 700); }, 3000);
@@ -1103,10 +1103,10 @@ export class Game {
       if (Math.hypot(o.s.x - kPos.x, o.s.z - kPos.z) > 22 || !this.stealth.los(o.s.x, o.s.z, 1.6, kPos.x, kPos.z, 1.2)) continue; /* 建物越しには見えない */
       lines.push([o.h, `そのころ${o.s.zone === kPos.zone ? kPos.zone + 'で' : 'は' + o.s.zone + 'にいて、近くで'}${killer.s}を見かけた${kPos.car ? '。車に乗ってた' : ''}`]); add(killer, 1.2); sighted = true; o.done = true; if (!placedBy.has(killer)) placedBy.set(killer, o.h);
     }
-    /* ネネ（ハッキング）が防犯カメラを調べる：現場から50m以内に映っていた人。クロのネネは仲間を映像から外す（他の証言と食い違う）。停電中はカメラが止まっている */
+    /* 小森（ハッキング）が防犯カメラを調べる：現場から50m以内に映っていた人。クロの小森は仲間を映像から外す（他の証言と食い違う）。停電中はカメラが止まっている */
     /* 検問中の地区での事件：警察は服の色を見間違えない（通行人の目撃より確か） */
     if (k.check && killer) { lines.push([null, `検問の警察：事件のすぐあと、${k.zone}から走り去る「${k.kcw}の服」の人物を見た`]); for (const h of alive) if (h.cw === k.kcw) add(h, T.events.checkScore); }
-    const hk = alive.find(h => h.skill === 'hacker'); /* プレイヤーがネネなら、本当の映像を自分で見られる */
+    const hk = alive.find(h => h.skill === 'hacker'); /* プレイヤーが小森なら、本当の映像を自分で見られる */
     if (hk && (hk.isPlayer || this.R() < .7)) {
       if (k.dark) lines.push([hk, `防犯カメラを見たけど、${k.zone}は停電で止まってた`]);
       else { let cam = k.snap.filter(s => s.h !== hk && !s.h.dead && !s.h.gone && Math.hypot(s.x - k.x, s.z - k.z) < 50).map(s => s.h); if (hk.role === 'kuro' && !hk.isPlayer) cam = cam.filter(h => h.role !== 'kuro');
