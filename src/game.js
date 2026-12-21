@@ -1133,15 +1133,17 @@ export class Game {
       const pd = Math.hypot(ps.x - k.x, ps.z - k.z); let pz = ps.zone; if (pz !== k.zone && pd < 50) pz = `${pz}の、${k.zone}に近いあたり`;
       const far = k.snap.filter(s => Math.hypot(s.x - k.x, s.z - k.z) > 200 && s.zone !== k.zone && s.zone !== ps.zone);
       const fake = far.length ? far[Math.floor(this.R() * far.length)].zone : DISTRICTS[(this.districtAt(k.x, k.z) + 4) % DISTRICTS.length].n;
-      this.meetingFacts.alibi = { truth: pz, fake, near: pd < 40, by: placedBy.get(P), cam: !!hk && placedBy.get(P) === hk, zone: k.zone };
-      if (P.role === 'shiro') { lines.push([P, `そのころは${pz}にいた`]); if (pd < 40) add(P, .4); }
+      const buddy = k.snap.find(s => s.h !== P && s.h !== body.v && Math.hypot(s.x - ps.x, s.z - ps.z) < 15); /* NPCと同じく、一緒にいた人がいれば言う */
+      if (buddy && said.get(buddy.h) === buddy.zone) pz = buddy.zone; /* 一緒にいた人と同じ地名で話す */
+      this.meetingFacts.alibi = { truth: pz, fake, near: pd < 40 && !buddy, buddy: buddy?.h, by: placedBy.get(P), cam: !!hk && placedBy.get(P) === hk, zone: k.zone };
+      if (P.role === 'shiro') { lines.push([P, `そのころは${pz}にいた${buddy ? `。${buddy.h.s}と一緒` : ''}`]); if (buddy && buddy.h.role === 'shiro') { add(P, -0.4); add(buddy.h, -0.4); } else if (pd < 40 && !buddy) add(P, .4); }
     }
   }
   /* クロのプレイヤーが会議で居場所を話す（本当／嘘） */
   playerAlibi(lie) {
     const M = this.meeting, F = this.meetingFacts?.alibi, P = this.player; if (!M || !F || F.done || M.phase !== 'talk') return; F.done = true;
     const add = (h, n) => { if (M.score.has(h)) M.score.set(h, M.score.get(h) + n); };
-    if (!lie) { M.lines.push([P, `そのころは${F.truth}にいた`]); if (F.near) add(P, .4); return; }
+    if (!lie) { M.lines.push([P, `そのころは${F.truth}にいた${F.buddy ? `。${F.buddy.s}と一緒` : ''}`]); if (F.near) add(P, .4); return; }
     M.lines.push([P, `そのころは${F.fake}にいた`]);
     const w = F.by; if (w && !w.dead && !w.gone && w !== P && w.role === 'shiro') { M.lines.push([w, F.cam ? `……でも、カメラには${F.zone}の近くに${P.s}が映ってたよ` : `え？ ${P.s}は${F.zone}の近くで見かけたけど`]); add(P, T.vote.lieCaught); }
   }
@@ -1164,7 +1166,7 @@ export class Game {
     const M = this.meeting, el = $('#meet');
     if (M.phase === 'talk') {
       M.t -= dt; M.lineT -= dt;
-      if (M.lineT <= 0 && M.shown < M.lines.length) { M.lineT = Math.max(.55, Math.min(1.3, (T.match.meetingTime - 8) / M.lines.length)); /* 発言が多い会議でも投票前に全部出す */ const [h, txt] = M.lines[M.shown++]; const d = document.createElement('div'); d.className = 'ml' + (h ? '' : ' sys'); d.innerHTML = h ? `<i style="background:${cssHex(h.def.jacket)}"></i><b>${esc(h.s)}</b>「${esc(txt)}」` : esc(txt); el.querySelector('.mchat').appendChild(d); el.querySelector('.mchat').scrollTop = 1e5; }
+      if (M.lineT <= 0 && M.shown < M.lines.length) { M.lineT = Math.max(.55, Math.min(1.3, (T.match.meetingTime - 8) / M.lines.length)); /* 発言が多い会議でも投票前に全部出す */ const [h, txt] = M.lines[M.shown++]; const d = document.createElement('div'); d.className = 'ml' + (h ? '' : ' sys'); d.innerHTML = h ? `<i style="background:${cssHex(h.def.jacket)}"></i><b>${esc(h.s)}</b>「${esc(txt)}」` : esc(txt); el.querySelector('.mchat').appendChild(d); const ma = el.querySelector('.malib'); if (ma) el.querySelector('.mchat').appendChild(ma); /* まだ選んでいない居場所の選択肢は、いつも発言の一番下に置く（自動で下へ送られても見える） */ el.querySelector('.mchat').scrollTop = 1e5; }
       el.querySelector('.mtime').textContent = `投票まで ${Math.ceil(M.t)} 秒`;
       if (M.t <= 0 || (M.my !== undefined && M.shown >= M.lines.length && M.t < T.match.meetingTime - 6)) this.tally();
     } else { M.t -= dt; if (M.t <= 0) this.endMeeting(); }
