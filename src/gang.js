@@ -87,14 +87,14 @@ export class Gang {
         if (d > G.giveUp || (h.home === 'base' && hd > G.baseR + G.leash)) { h.foe = null; }
         else {
           wantH = Math.atan2(f.x - h.x, f.z - h.z);
-          if (h.boss) { sp = d > 14 ? 3.2 : 0; if (d < 26 && h.cd <= 0 && Math.abs(wrapH(wantH - h.h)) < .35 && g.stealth.los(h.x, h.z, 1.5, f.x, f.z, 1.2)) { h.cd = G.bossCd; h.attack('gun'); h.rec = 1; h.firing = 1; h.animate(0); const m = h.muzzle(new THREE.Vector3()); const dv = new THREE.Vector3(f.x - m.x, 1.15 - (f.crouch || 0) * .4 - m.y, f.z - m.z).normalize(); g.combat.shoot(h, m, dv, { dmg: G.bossDmg, spread: .03 }); g.heard(h.x, h.z, '銃声'); } }
-          else { sp = d > 1.4 ? G.run : 0; if (d < 1.7 && h.cd <= 0) { h.cd = G.hitCd; g.combat.melee(h, 'fist'); } }
+          if (h.boss) { sp = d > G.bossStop ? G.bossRun : 0; if (d < G.bossRange && h.cd <= 0 && Math.abs(wrapH(wantH - h.h)) < G.aimTol && g.stealth.los(h.x, h.z, 1.5, f.x, f.z, 1.2)) { h.cd = G.bossCd; h.attack('gun'); h.rec = 1; h.firing = 1; h.animate(0); const m = h.muzzle(new THREE.Vector3()); const dv = new THREE.Vector3(f.x - m.x, 1.15 - (f.crouch || 0) * .4 - m.y, f.z - m.z).normalize(); g.combat.shoot(h, m, dv, { dmg: G.bossDmg, spread: G.bossSpread }); g.heard(h.x, h.z, '銃声'); } }
+          else { sp = d > G.meleeStop ? G.run : 0; if (d < G.meleeR && h.cd <= 0) { h.cd = G.hitCd; g.combat.melee(h, 'fist'); } }
         }
       }
       if (!h.foe) { /* ふだん：持ち場のまわりをぶらつく */
         const dHome = Math.hypot(h.hx - h.x, h.hz - h.z);
-        if (dHome > 8) { wantH = Math.atan2(h.hx - h.x, h.hz - h.z); sp = 1.6; }
-        else { h.idleT -= dt; if (h.idleT <= 0) { h.idleT = 3 + g.R() * 5; const a = g.R() * 6.28; [h.wx, h.wz] = [h.hx + Math.cos(a) * 3, h.hz + Math.sin(a) * 3]; } const dw = Math.hypot(h.wx - h.x, h.wz - h.z); if (dw > .6) { wantH = Math.atan2(h.wx - h.x, h.wz - h.z); sp = 1.1; } }
+        if (dHome > G.homeR) { wantH = Math.atan2(h.hx - h.x, h.hz - h.z); sp = G.homeWalk; }
+        else { h.idleT -= dt; if (h.idleT <= 0) { h.idleT = G.idleT[0] + g.R() * G.idleT[1]; const a = g.R() * 6.28; [h.wx, h.wz] = [h.hx + Math.cos(a) * G.idleR, h.hz + Math.sin(a) * G.idleR]; } const dw = Math.hypot(h.wx - h.x, h.wz - h.z); if (dw > .6) { wantH = Math.atan2(h.wx - h.x, h.wz - h.z); sp = G.idleWalk; } }
       }
       h.move(dt, wantH, sp, g.world, near ? cars : null, 8);
       if (near) h.animate(dt); else h.root.position.set(h.x, 0, h.z);
@@ -103,7 +103,7 @@ export class Gang {
     this.door.userData.neon.material.color.setRGB(6, .5 + (this.alarmT > 0 ? Math.sin(g.elapsed * 14) * .5 + .5 : 0) * 3, 1.2);
   }
   /* 同行：近くの名前付きキャラに「ついて来て」と頼むと、しばらく後ろを歩く（クロかもしれない） */
-  follow(h) { const g = this.g; this.helper = h; h.ai.followT = T.gang.followT; g.feed(`${h.s}「${h.role === 'kuro' ? 'いいよ。……二人きりなら、ね' : 'わかった、ついていく'}」`, ''); g.sound.ui('pick'); }
+  follow(h) { const g = this.g; this.helper = h; h.ai.followT = T.gang.followT; h.ai.st = 'follow'; h.ai.path = null; h.ai.site = null; h.speed = 0; /* 前の行動（修理・移動）をやめて、すぐそばで待つ */ g.feed(`${h.s}「${h.role === 'kuro' ? 'いいよ。……二人きりなら、ね' : 'わかった、ついていく'}」`, ''); g.sound.ui('pick'); }
   vaultUpdate(dt) {
     const g = this.g, V = this.vault, P = g.player;
     if (this.alarmT > 0) this.alarmT -= dt;
@@ -144,7 +144,8 @@ export class Gang {
     if (h !== this.helper || !(h.ai.followT > 0)) return false;
     const g = this.g, P = g.player; h.ai.followT -= T.ai.decide;
     if (P.dead || P.ghost || this.vault.open) { this.helper = null; return false; }
-    if (Math.hypot(P.x - h.x, P.z - h.z) > 3) g.goTo(h, P.x - Math.sin(P.h) * 1.5, P.z - Math.cos(P.h) * 1.5, 'follow', Math.hypot(P.x - h.x, P.z - h.z) > 10);
+    const G = T.gang, d = Math.hypot(P.x - h.x, P.z - h.z);
+    if (d > G.followNear) g.goTo(h, P.x - Math.sin(P.h) * G.followBack, P.z - Math.cos(P.h) * G.followBack, 'follow', d > G.followRun); else { h.ai.st = 'follow'; h.ai.path = null; }
     return true;
   }
   marks(out) {

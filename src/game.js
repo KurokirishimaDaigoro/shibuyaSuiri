@@ -807,7 +807,6 @@ export class Game {
     const P = A.path; while (A.pi < P.length - 1) { const a = P[A.pi], b = P[A.pi + 1]; if (Math.hypot(b[0] - h.x, b[1] - h.z) < Math.hypot(b[0] - a[0], b[1] - a[1]) + .5) A.pi++; else break; }
     A.st = st; A.run = run; A.dest = [x, z]; A.pathT = this.elapsed; A.bestD = 1e9; A.dT = 0; }
   decide(h) {
-    if (this.gang.decide(h)) return; /* 金庫を開けるのを頼まれた人はプレイヤーについて行く */
     const A = h.ai, R = this.R; const named = this.all.filter(o => !o.dead && !o.gone);
     // 襲われた／暴力を見た → 戦うか逃げる
     const foes = [...h.hostile].filter(f => !f.dead && !f.gone && Math.hypot(f.x - h.x, f.z - h.z) < 28);
@@ -824,6 +823,7 @@ export class Game {
     // 封鎖（予告中・封鎖済み）の地区からは退避する
     { const di = this.districtAt(h.x, h.z); if (this.closed.has(di) || (this.pending && this.pending.i === di && this.pending.t < T.match.closeWarn - 3)) { if (A.st !== 'evac' || !A.path) { const [x, z] = this.evacPoint(h); if (h.inCar) this.driveTo(h, x, z, 'evac'); else this.goTo(h, x, z, 'evac', true); } return; } }
     if (A.st === 'fight') A.st = 'idle';
+    if (this.gang.decide(h)) return; /* 金庫を開けるのを頼まれた人はプレイヤーについて行く（戦う・逃げる・封鎖からの退避は、ついて行くより先） */
     // 遺体を見つけたら通報
     if (h.role === 'shiro' || R() < .15) for (const b of this.bodies) { if (b.reported || b.v === h) continue; if (Math.hypot(b.x - h.x, b.z - h.z) < T.ai.sightBody && this.stealth.los(h.x, h.z, 1.6, b.x, b.z, .3)) { if (this.meetCd <= 0) { this.startMeeting(h, b); return; } } }
     if (h.role === 'shiro' && !this.sudden && this.shiroReact(h)) return; /* タレコミ・停電への反応は、道具や銃を拾いに行くより先 */
