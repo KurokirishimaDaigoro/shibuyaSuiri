@@ -3,6 +3,7 @@ import * as THREE from 'three';
 export const NL = 40; // シェーダーに渡す近傍ライト数
 // すべての自前マテリアルで共有するuniform
 export const U = {
+  uMirror: { value: true },
   uTime: { value: 0 }, uDay: { value: 0 }, uNeon: { value: 1 }, uRain: { value: 0.7 }, uWet: { value: 1 },
   uFogColor: { value: new THREE.Color(0.05, 0.05, 0.08) }, uFogDensity: { value: 0.006 },
   uAmb: { value: new THREE.Color(0.05, 0.05, 0.08) }, uSkyCol: { value: new THREE.Color(0.1, 0.1, 0.15) },
@@ -68,7 +69,7 @@ export function groundMaterial(maskTex, reflTex, texMat, paint = false) {
         #endif
         gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: COMMON + /* glsl */`
-      uniform sampler2D uMask, uRefl; varying vec3 vW; varying vec4 vRP;
+      uniform bool uMirror; uniform sampler2D uMask, uRefl; varying vec3 vW; varying vec4 vRP;
       #ifdef PAINT
       varying vec3 vCol;
       #endif
@@ -115,11 +116,14 @@ export function groundMaterial(maskTex, reflTex, texMat, paint = false) {
         vec2 stepUV=vec2(.05,1.)*spread;
         // Symmetric Gaussian, exp(-.18*k*k). The weights and divisor are constant.
         const float w1=.8352702114, w2=.4867522560, w3=.1978986991;
-        vec3 refl=texture2D(uRefl,ruv).rgb;
+        vec3 refl=vec3(0.);
+        if(uMirror){
+        refl=texture2D(uRefl,ruv).rgb;
         refl+=(texture2D(uRefl,ruv-stepUV).rgb+texture2D(uRefl,ruv+stepUV).rgb)*w1;
         refl+=(texture2D(uRefl,ruv-2.*stepUV).rgb+texture2D(uRefl,ruv+2.*stepUV).rgb)*w2;
         refl+=(texture2D(uRefl,ruv-3.*stepUV).rgb+texture2D(uRefl,ruv+3.*stepUV).rgb)*w3;
         refl/=1.+2.*(w1+w2+w3);
+        }
         float fres=.04+.96*pow(1.-max(dot(N,V),0.),5.);
         float ra=wet*mix(.1,.9,puddle)*mix(.5,1.,fres);
         // 路面標示のコントラストを保ち、濡れた舗装に空の青みを足す。
@@ -127,6 +131,7 @@ export function groundMaterial(maskTex, reflTex, texMat, paint = false) {
           ra+=sheen*(.22-.12*puddle)*(.65+.7*n2);
           alb+=vec3(.012,.045,.10)*sheen;
         #endif
+        if(!uMirror) ra=0.;
         alb*=mix(1.,.5,wet);
         vec3 dif=uAmb*1.6+lightMap(vW.xz)+uSunCol*max(uSunDir.y,0.)*.9; vec3 spe=vec3(0.);
         #ifdef PAINT

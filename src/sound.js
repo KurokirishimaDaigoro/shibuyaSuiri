@@ -1,18 +1,26 @@
 // WebAudioで合成する環境音：雨音・街のざわめき・エンジン・衝突音
 export class Sound {
+  setVolume(percent) {
+    this.volume = percent / 100;
+    if (this.master) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, .01);
+  }
   start() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
-    const c = this.ctx; const len = c.sampleRate * 3; const buf = c.createBuffer(2, len, c.sampleRate);
+    const c = this.ctx;
+    this.master = c.createGain();
+    this.master.gain.value = this.volume ?? 1;
+    this.master.connect(c.destination);
+    const len = c.sampleRate * 3; const buf = c.createBuffer(2, len, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); let b0 = 0, b1 = 0, b2 = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b0 = .99765 * b0 + w * .099; b1 = .963 * b1 + w * .2965; b2 = .57 * b2 + w * 1.0526; d[i] = (b0 + b1 + b2 + w * .1848) * .2 + (Math.random() < .0008 ? (Math.random() - .5) * 1.2 : 0); } }
     const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
     const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 400;
-    this.rainG = c.createGain(); this.rainG.gain.value = 0; src.connect(hp).connect(this.rainG).connect(c.destination); src.start();
+    this.rainG = c.createGain(); this.rainG.gain.value = 0; src.connect(hp).connect(this.rainG).connect(this.master); src.start();
     const src2 = c.createBufferSource(); src2.buffer = buf; src2.loop = true; src2.playbackRate.value = .5;
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 300; this.humG = c.createGain(); this.humG.gain.value = .12; src2.connect(lp).connect(this.humG).connect(c.destination); src2.start();
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 300; this.humG = c.createGain(); this.humG.gain.value = .12; src2.connect(lp).connect(this.humG).connect(this.master); src2.start();
     this.osc = c.createOscillator(); this.osc.type = 'sawtooth'; this.osc2 = c.createOscillator(); this.osc2.type = 'square';
     const ef = c.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 500; this.ef = ef;
-    this.engG = c.createGain(); this.engG.gain.value = 0; this.osc.connect(ef); this.osc2.connect(ef); ef.connect(this.engG).connect(c.destination); this.osc.start(); this.osc2.start();
+    this.engG = c.createGain(); this.engG.gain.value = 0; this.osc.connect(ef); this.osc2.connect(ef); ef.connect(this.engG).connect(this.master); this.osc.start(); this.osc2.start();
     this.noise = buf;
   }
   update(rain, v, inCar, thr) {
@@ -25,18 +33,18 @@ export class Sound {
   engine() { }
   crash(v) {
     if (!this.ctx) return; const c = this.ctx; const s = c.createBufferSource(); s.buffer = this.noise; const g = c.createGain(); const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
-    g.gain.setValueAtTime(Math.min(.8, v / 15), c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + .5); s.connect(lp).connect(g).connect(c.destination); s.start(); s.stop(c.currentTime + .6);
+    g.gain.setValueAtTime(Math.min(.8, v / 15), c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + .5); s.connect(lp).connect(g).connect(this.master); s.start(); s.stop(c.currentTime + .6);
   }
   // ---- 戦闘・警察の音（聞き手からの距離で音量とこもり具合を変える）----
   att(x, z, ref = 25) { const l = this.lis || { x: 0, z: 0 }; const d = Math.hypot(x - l.x, z - l.z); return { g: 1 / (1 + d / ref), lp: 18000 / (1 + d / 12) }; }
   burst(gain, f, dur, x, z, type = 'lowpass', q = .7) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime; const a = x == null ? { g: 1, lp: 20000 } : this.att(x, z);
     const s = c.createBufferSource(); s.buffer = this.noise; s.playbackRate.value = .8 + Math.random() * .4; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = Math.min(f, a.lp); fl.Q.value = q;
-    const g = c.createGain(); g.gain.setValueAtTime(gain * a.g, t); g.gain.exponentialRampToValueAtTime(.0005, t + dur); s.connect(fl).connect(g).connect(c.destination); s.start(t, Math.random() * 2); s.stop(t + dur + .05);
+    const g = c.createGain(); g.gain.setValueAtTime(gain * a.g, t); g.gain.exponentialRampToValueAtTime(.0005, t + dur); s.connect(fl).connect(g).connect(this.master); s.start(t, Math.random() * 2); s.stop(t + dur + .05);
   }
   tone(f0, f1, gain, dur, type = 'sine', x, z) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime; const a = x == null ? { g: 1 } : this.att(x, z); const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    const g = c.createGain(); g.gain.setValueAtTime(gain * a.g, t); g.gain.exponentialRampToValueAtTime(.0005, t + dur); o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + .02);
+    const g = c.createGain(); g.gain.setValueAtTime(gain * a.g, t); g.gain.exponentialRampToValueAtTime(.0005, t + dur); o.connect(g).connect(this.master); o.start(t); o.stop(t + dur + .02);
   }
   shot(x, z, robot) {
     if (robot) { this.tone(1800, 300, .25, .12, 'square', x, z); this.burst(.5, 5000, .12, x, z, 'bandpass', 2); return; }
@@ -58,8 +66,8 @@ export class Sound {
   // サイレン（手配度に応じて）とドローンの羽音
   police(stars, droneD) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime;
-    if (!this.sir) { this.sir = c.createOscillator(); this.sir.type = 'triangle'; this.sirG = c.createGain(); this.sirG.gain.value = 0; this.sir.connect(this.sirG).connect(c.destination); this.sir.start();
-      this.dr = c.createOscillator(); this.dr.type = 'sawtooth'; this.dr.frequency.value = 180; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 3; this.drG = c.createGain(); this.drG.gain.value = 0; this.dr.connect(f).connect(this.drG).connect(c.destination); this.dr.start(); }
+    if (!this.sir) { this.sir = c.createOscillator(); this.sir.type = 'triangle'; this.sirG = c.createGain(); this.sirG.gain.value = 0; this.sir.connect(this.sirG).connect(this.master); this.sir.start();
+      this.dr = c.createOscillator(); this.dr.type = 'sawtooth'; this.dr.frequency.value = 180; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 3; this.drG = c.createGain(); this.drG.gain.value = 0; this.dr.connect(f).connect(this.drG).connect(this.master); this.dr.start(); }
     this.sir.frequency.setTargetAtTime((Math.floor(t * 1.6) % 2) ? 760 : 590, t, .03);
     this.sirG.gain.setTargetAtTime(stars >= 2 ? .015 + stars * .006 : 0, t, .3);
     this.dr.frequency.setTargetAtTime(170 + Math.sin(t * 7) * 8, t, .05); this.drG.gain.setTargetAtTime(droneD < 60 ? .05 / (1 + droneD / 10) : 0, t, .2);

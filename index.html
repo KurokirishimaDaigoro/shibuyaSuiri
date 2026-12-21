@@ -8,6 +8,24 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+1p:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
+#qualityOpen,#quality button{font-size:14px;font-family:inherit;font-weight:700;border:1px solid #586782;border-radius:9px;padding:10px 14px;background:#11182a;color:#fff;cursor:pointer}
+#qualityOpen{position:fixed;z-index:26;right:14px;bottom:14px}
+body.touch:not(.title) #qualityOpen{display:none}
+#qualityFPS{float:right;color:#72e6ff;font-size:15px}
+#tguide #guideQuality{background:#233148}
+#quality{background:#0c1120;color:#eff5ff;border:1px solid #43536f;border-radius:18px;width:min(440px,94vw);padding:22px;max-height:92dvh;overflow:auto;box-shadow:0 20px 80px #000b}
+#quality::backdrop{background:#020611bc}
+#quality h2{margin:0 0 18px;font-size:22px}
+#qualityModes{display:grid;grid-template-columns:1fr 1fr 1fr 1.65fr;gap:5px}
+#qualityModes button{padding:11px 0}
+#quality button[aria-pressed=true],#quality footer button{background:#72e6ff;color:#071123;border-color:#72e6ff}
+#quality p,#quality footer span{font-size:13px;color:#bdcce5}
+#quality label,#quality footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid #2a354e;font-size:15px}
+#quality output{color:#72e6ff;font-weight:700}
+#quality input{accent-color:#50dbff;cursor:pointer;width:21px;height:21px}
+#quality input[type=range]{width:100%;margin:6px 0 0}
+#quality footer{padding-bottom:0}
+#quality button:hover,#qualityOpen:hover{border-color:white}
 :root{--pink:#ff2d8a;--cyan:#29e6ff;--yel:#ffd400;--ink:#f3f1f7;--panel:rgba(8,8,14,.58)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#05050a;color:var(--ink);font:15px/1.4 "M PLUS 1p","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}

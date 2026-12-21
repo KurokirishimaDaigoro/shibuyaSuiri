@@ -1,3 +1,4 @@
+import {readSettings, mountSettings, presets} from './quality.js';
 import { createHeadlightSelector, findExit, nearestBoardable } from './vehicleProximity.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -55,7 +56,10 @@ async function main() {
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   let viewWidth = Math.max(1, innerWidth), viewHeight = Math.max(1, innerHeight);
-  const PRMAX = TOUCH ? 1 : 1.5; let pr = Math.min(devicePixelRatio, PRMAX); renderer.setPixelRatio(pr); renderer.setSize(viewWidth, viewHeight);
+  const settings = readSettings(()=>localStorage, TOUCH);
+  const ratio = p => Math.min(devicePixelRatio, TOUCH ? 1 : 1.5) * p.resolution / 100;
+  let quality = presets[settings.mode] || settings.custom;
+  let pr = ratio(quality); renderer.setPixelRatio(pr); renderer.setSize(viewWidth, viewHeight);
   $('#app').appendChild(renderer.domElement);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x05050a);
   const camera = new THREE.PerspectiveCamera(62, viewWidth / viewHeight, .1, 2200); camera.layers.enable(1); camera.layers.enable(2);
@@ -382,9 +386,24 @@ async function main() {
 
   let lastPrompt = null;
   const selectLights = createHeadlightSelector();
+  mountSettings(settings, p => { quality = p; }, sound, resetInput);
   function frame() {
     requestAnimationFrame(frame);
     if (resizePending) syncViewport();
+    const want = ratio(quality);
+    if (pr !== want) {
+      pr = want;
+      renderer.setPixelRatio(pr);
+      composer.setPixelRatio(pr);
+      mirror.setSize(reflectionSize(viewWidth), reflectionSize(viewHeight));
+      fpsAcc = fpsN = 0;
+    }
+    if (camera.far !== quality.distance) {
+      camera.far = quality.distance;
+      camera.updateProjectionMatrix();
+    }
+    bloom.enabled = quality.bloom;
+    U.uMirror.value = quality.reflection;
     const elapsed = clock.getDelta(); const rawDt = Math.min(.05, elapsed); const slow = fx.update(rawDt);
     // ヒットストップ・会議中・役職発表中は世界を止める
     const frozen = mode === 'crime' && (game.meeting || game.paused > 0);
@@ -486,21 +505,13 @@ async function main() {
     if (fpsAcc > 2.5) {
       const fps = fpsN / fpsAcc;
       fpsAcc = fpsN = 0;
-      const ceiling = Math.min(devicePixelRatio, PRMAX);
-      const want = fps < 38 ? Math.max(Math.min(.6, ceiling), pr - .2)
-        : fps > 57 ? Math.min(ceiling, pr + .1) : pr;
-      if (Math.abs(want - pr) > .01) {
-        pr = want;
-        renderer.setPixelRatio(pr);
-        composer.setPixelRatio(pr);
-        mirror.setSize(reflectionSize(viewWidth), reflectionSize(viewHeight));
-      }
-      $('#fps').textContent = Math.round(fps) + ' fps';
+      $('#qualityFPS').textContent = $('#fps').textContent = Math.round(fps) + ' fps';
     }
 
     // 反射 → 本描画
     grade.uniforms.uT.value = t; grade.uniforms.uFlash.value = Math.max(0, (fx.slow - 1.15)) * 2.4;
-    mirror.renderFrame(renderer, scene, camera, composer, rawDt);
+    if (quality.reflection) mirror.renderFrame(renderer, scene, camera, composer, rawDt);
+    else composer.render(rawDt);
 
     // HUD
     const kmh = car ? Math.abs(driver.v) * 3.6 : player.speed * 3.6;
