@@ -158,10 +158,13 @@ async function main() {
   // ---- タッチ操作 ----
   const stick = { x: 0, y: 0, id: null, cx: 0, cy: 0 };
   const releases = [];
-  function resetInput() {
+  function releaseControls() {
     drag = null;
-    input.reset();
     for (const release of releases) release();
+  }
+  function resetInput() {
+    input.reset();
+    releaseControls();
   }
   addEventListener('blur', resetInput);
   document.addEventListener('visibilitychange', () => { if (document.hidden) resetInput(); });
@@ -180,10 +183,7 @@ async function main() {
     addEventListener('resize', () => {
       const next = innerWidth > innerHeight;
       // 回転時に pointercancel が届かなくても、旧座標での移動を残さない。
-      if (landscape !== next) {
-        drag = null;
-        for (const release of releases) release();
-      }
+      if (landscape !== next) releaseControls();
       if (stick.id === null) home();
       landscape = next;
     });
@@ -482,7 +482,8 @@ async function main() {
     } else {
       const actions = $('#touch');
       if (actions.classList.contains('driving') !== !!car) {
-        resetInput();
+        // 乗降で消えるボタンだけ解除。物理キーは keyup またはフォーカス喪失まで維持。
+        releaseControls();
         actions.classList.toggle('driving', !!car);
       }
       const crouch = $('#bCrouch');
