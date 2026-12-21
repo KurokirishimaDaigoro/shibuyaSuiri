@@ -24,6 +24,19 @@ const assert = require('node:assert/strict');
       return [input.aim, input.held('attack'), !!input.frame().attack];
     });
     await page.mouse.move(400,225);
+    // Escape can unlock the canvas without a blur or a mouseup.
+    await page.mouse.down({button:'right'});
+    await page.waitForFunction(() => document.pointerLockElement === document.querySelector('#app canvas'),
+      null, {polling:100,timeout:3000});
+    await page.mouse.down();
+    assert.deepEqual(await state(), [true,true,true]);
+    await page.evaluate(() => new Promise(resolve => {
+      document.addEventListener('pointerlockchange', () => resolve(), {once:true});
+      document.exitPointerLock();
+    }));
+    assert.deepEqual(await state(), [false,false,false], 'ロック解除で構えと攻撃の長押しを終了');
+    await page.mouse.up();
+    await page.mouse.up({button:'right'});
     for (const first of ['left','right']) {
       await page.mouse.down({button:'right'});
       assert.deepEqual(await state(), [true,false,false]);
