@@ -294,7 +294,7 @@ export class Game {
     const placed = [];
     for (const h of shuffle([...this.all], R)) { let best = null, bd = -1; for (let t = 0; t < 24; t++) { const p = this.nav.randomPoint(R, 0, 0, h.isPlayer ? 260 : 340); const d = placed.reduce((m, q) => Math.min(m, Math.hypot(q[0] - p[0], q[1] - p[1])), 1e9); if (d > bd) { bd = d; best = p; } if (d > 30) break; } h.x = best[0]; h.z = best[1]; h.h = R() * 6.28; placed.push(best); if (!h.isPlayer) h.inCar = null; }
     P.y = 0; P.vy = 0; this.clearGhost();
-    for (const s of this.sites) { s.broken = true; s.prog = 0; s.parts = 0; s.need = T.repair.parts; s.worker = null; s.sab = 0; }
+    for (const s of this.sites) { s.broken = true; s.prog = 0; s.parts = 0; s.need = T.repair.parts; s.worker = null; s.sab = 0; s.sabT = undefined; }
     for (const h of this.all) { if (!h.partMesh) { h.partMesh = partMesh(); h.root.add(h.partMesh); } h.part = 0; }
     for (const p of this.pickups) { p.drop = false; p.holder = null; p.freeAt = null; this.placePickup(p); }
     this.koban.used = false; this.bodies = []; this.log = []; this.feedList = []; this.time = T.match.time; this.elapsed = 0; this.sudden = false; this.suddenT = 0; this.meetCd = 25; this.meeting = null; this.ended = false;
@@ -866,7 +866,7 @@ export class Game {
     if (!h.grudgeDone && !this.sudden && g && !g.dead && !g.gone) {
       const d = Math.hypot(g.x - h.x, g.z - h.z);
       if (A.st === 'sab' && A.goal) { if (Math.hypot(A.goal.x - h.x, A.goal.z - h.z) < 2.5) { this.aiSab(h, A.goal); A.st = 'idle'; A.path = null; } else if (A.path) return; }
-      if (d > 120 && R() < .04) { const s = this.sites.find(s => (!s.broken || s.parts > 0) && !(s.worker && this.elapsed - s.workT < 1) && Math.hypot(s.x - h.x, s.z - h.z) < 100); if (s && !this.stealth.witnesses(s.x, s.z, h, named).named.length) { this.goTo(h, s.x, s.z, 'sab'); A.goal = s; return; } }
+      if (d > 120 && R() < .04) { const s = this.sites.find(s => (!s.broken || s.parts > 0) && this.elapsed - (s.sabT ?? -1e9) > T.repair.sabCd && !(s.worker && this.elapsed - s.workT < 1) && Math.hypot(s.x - h.x, s.z - h.z) < 100); if (s && !this.stealth.witnesses(s.x, s.z, h, named).named.length) { this.goTo(h, s.x, s.z, 'sab'); A.goal = s; return; } }
       // 車：遠ければ近くの車に乗って近づき、道路沿いにいる相手なら体当たり
       if (h.inCar) {
         if (A.st === 'getaway') { if (A.path) return; this.aiExitCar(h); return; }
@@ -911,7 +911,7 @@ export class Game {
     }
     if (h.inCar) { this.aiExitCar(h); return; }
     // 修理済みの障害をこっそり壊し直す
-    if (R() < .12) { const s = this.sites.find(s => (!s.broken || s.parts > 0) && !(s.worker && this.elapsed - s.workT < 1) && Math.hypot(s.x - h.x, s.z - h.z) < 150); if (s) { const w = this.stealth.witnesses(s.x, s.z, h, named); if (!w.named.length) { this.goTo(h, s.x, s.z, 'sab'); A.goal = s; return; } } }
+    if (R() < .12) { const s = this.sites.find(s => (!s.broken || s.parts > 0) && this.elapsed - (s.sabT ?? -1e9) > T.repair.sabCd && !(s.worker && this.elapsed - s.workT < 1) && Math.hypot(s.x - h.x, s.z - h.z) < 150); if (s) { const w = this.stealth.witnesses(s.x, s.z, h, named); if (!w.named.length) { this.goTo(h, s.x, s.z, 'sab'); A.goal = s; return; } } }
     if (A.st === 'sab' && A.goal && Math.hypot(A.goal.x - h.x, A.goal.z - h.z) < 2.5) { this.aiSab(h, A.goal); A.st = 'idle'; A.path = null; return; }
     if (A.st === 'leave' && !A.path) { const a = R() * 6.28; this.goTo(h, h.x + Math.cos(a) * 70, h.z + Math.sin(a) * 70, 'wander'); return; }
     if (!A.path) this.wander(h);
@@ -965,7 +965,7 @@ export class Game {
       const a = this.R() * 6.28; const [x, z] = this.openPoint(c.x + Math.sin(c.h) * 80, c.z + Math.cos(c.h) * 80, 50); this.driveTo(h, x, z, 'getaway');
     }
   }
-  aiSab(h, s) { if (s.worker && s.worker !== h && this.elapsed - s.workT < 1) return; if (!s.broken || s.parts > 0) this.sabotage(s, h); }
+  aiSab(h, s) { if (s.worker && s.worker !== h && this.elapsed - s.workT < 1) return; if (this.elapsed - (s.sabT ?? -1e9) <= T.repair.sabCd) return; /* 壊したばかりの障害は続けて壊さない（「再び故障」「部品が壊された」が続けて出て、同じ妨害が2回に見えた） */ if (!s.broken || s.parts > 0) { this.sabotage(s, h); s.sabT = this.elapsed; } }
   /* シロAIの反応：タレコミと停電を聞いて動く。反応して動いたら true */
   shiroReact(h) {
     const A = h.ai, E = T.events, I = T.ai;
