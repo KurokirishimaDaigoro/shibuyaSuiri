@@ -9,6 +9,7 @@ import { CHARS, cssHex } from './chars.js';
 import { Human, weaponMesh } from './human.js';
 import { Nav } from './nav.js';
 import { Gang } from './gang.js';
+import { Arrest } from './arrest.js';
 import { cityStd } from './stdmat.js';
 
 const $ = (s) => document.querySelector(s);
@@ -159,6 +160,7 @@ export class Game {
     this.combat.on(e => this.onCombat(e));
     this.buildProps();
     this.gang = new Gang(this);
+    this.arrest = new Arrest(this);
     this.player.kind = 'human'; this.player.isPlayer = true; this.player.r = .38; this.player.top = 1.8;
     this.player.onEvade = () => { this.feed('手配が解除された', 'ok'); };
     this.npcs = [];
@@ -301,7 +303,7 @@ export class Game {
     for (const p of this.pickups) { p.drop = false; p.holder = null; p.freeAt = null; this.placePickup(p); }
     this.koban.used = false; this.bodies = []; this.log = []; this.feedList = []; this.time = T.match.time; this.elapsed = 0; this.sudden = false; this.suddenT = 0; this.meetCd = 25; this.meeting = null; this.meetLog = []; this.ended = false;
     this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = []; this.evT = T.events.first; this.tips = []; this.dark = null; this.check = null; this.evN = 0; this.evBag = null; this.lastEv = null; this.lastHeard = null;
-    this.police.reset(); this.combat.clearEffects(); this.repairT = 0; this.changeT = 0; this.active = true; this.watch = { mobs: 0, named: 0 }; this.wT = 0;
+    this.police.reset(); this.arrest.reset(); this.combat.clearEffects(); this.repairT = 0; this.changeT = 0; this.active = true; this.watch = { mobs: 0, named: 0 }; this.wT = 0;
     $('#ghud').hidden = false; $('#feed').innerHTML = '';
     /* 恨みの理由（世界観の味付け。役の発表と結果画面に出る。仲間どうしで重ならない） */
     const mot = shuffle([...MOTIVES], this.R); this.all.filter(h => h.role === 'kuro').forEach((k, i) => { k.motive = mot[i % mot.length]; });
@@ -589,6 +591,7 @@ export class Game {
     // NPC
     for (const h of this.all) if (!h.isPlayer) this.aiUpdate(h, dt, ctx);
     this.gang.update(dt);
+    this.arrest.update(dt);
     // 勝敗
     this.winCheck();
   }
@@ -809,12 +812,13 @@ export class Game {
     A.st = st; A.run = run; A.dest = [x, z]; A.pathT = this.elapsed; A.bestD = 1e9; A.dT = 0; }
   decide(h) {
     const A = h.ai, R = this.R; const named = this.all.filter(o => !o.dead && !o.gone);
+    if (this.arrest.decide(h)) return; /* 連行に従う人は、その場で待つ */
     // 襲われた／暴力を見た → 戦うか逃げる
-    const foes = [...h.hostile].filter(f => !f.dead && !f.gone && Math.hypot(f.x - h.x, f.z - h.z) < 28);
+    const foes = [...h.hostile].filter(f => !f.dead && !f.gone && !(f.arrestBot && A.arrestPlan === 'surrender') && Math.hypot(f.x - h.x, f.z - h.z) < 28); /* 連行に従う人は、ロボから逃げない（封鎖からの退避はする） */
     { const L = h.lastHit; if (L && L.src && !L.src.police && !L.src.dead && !L.src.gone && performance.now() - L.t < 4000) foes.push(L.src); }
     if (foes.length && !this.isClosed(h.x, h.z)) { // 封鎖区域の中では、逃げるより退避を優先
       const f = foes.sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
-      const canFight = (h.hasGun && (h.mag + h.ammo) > 0) || (h.role === 'kuro' && h.hasKnife && Math.hypot(f.x - h.x, f.z - h.z) < 6);
+      const canFight = !f.arrestBot && ((h.hasGun && (h.mag + h.ammo) > 0) || (h.role === 'kuro' && h.hasKnife && Math.hypot(f.x - h.x, f.z - h.z) < 6)); /* 連行ロボは頑丈なので、AIは撃ち合わずに逃げる */
       if (canFight && h.hp > 30) { A.st = 'fight'; A.foe = f; if (h.hasGun && h.ammo > 0) h.weapon = 'gun'; A.path = null; return; }
       // 道路沿いに、相手と反対側へ走って逃げる
       if (A.st !== 'flee' || !A.path) { let ax = h.x - f.x, az = h.z - f.z; const l = Math.hypot(ax, az) || 1; let fx = h.x + ax / l * 60, fz = h.z + az / l * 60; if (this.avoid(fx, fz)) [fx, fz] = this.openPoint((h.x + DISTRICTS[0].x) / 2, (h.z + DISTRICTS[0].z) / 2, 40); this.goTo(h, fx, fz, 'flee', true); }
@@ -1033,7 +1037,7 @@ export class Game {
     setTimeout(() => { el.hidden = false; $('#rsAgain').onclick = () => { el.hidden = true; this.start(this.lastSel); }; $('#rsTitle').onclick = () => { el.hidden = true; this.toTitle(); }; }, P.dead ? 1800 : 900);
     this.fx.banner(mine ? '勝利' : '敗北', reason, mine ? 'win' : 'lose');
   }
-  toTitle() { this.gang.hide(); this.clearGhost(); this.active = false; for (const w of this.walls) w.count = 0; $("#ghud").hidden = true; for (const h of this.npcs) h.root.visible = false; this.police.reset(); this.cleanup(); this.onTitle?.(); }
+  toTitle() { this.gang.hide(); this.clearGhost(); this.active = false; this.arrest.reset(); for (const w of this.walls) w.count = 0; $("#ghud").hidden = true; for (const h of this.npcs) h.root.visible = false; this.police.reset(); this.cleanup(); this.onTitle?.(); }
 
   // ---- 緊急会議 ----
   startMeeting(by, body) {
@@ -1202,7 +1206,7 @@ export class Game {
     const out = document.createElement('div'); out.className = 'mout';
     const short = top !== -1 && top !== null && !tie && tv > skip && tv < Math.ceil(M.votes.size * T.vote.minShare); /* 票が割れて少数の票だけで決まるのを防ぐ */
     if (top === -1 || top === null || tie || tv <= skip || short) { out.textContent = short ? '票が足りず、誰も連行されなかった' : '誰も連行されなかった'; M.out = null; }
-    else { const h = this.all.find(o => o.cid === top); M.out = h; out.innerHTML = `<b>${esc(h.name)}</b> は連行された。<br>${esc(h.s)}は <span class="${h.role}">${h.role === 'kuro' ? 'クロ' : 'シロ'}</span> だった。`; }
+    else { const h = this.all.find(o => o.cid === top); M.out = h; out.innerHTML = `<b>${esc(h.name)}</b> の連行が決まった。<br>連行ロボが向かう。つかまるまでは、正体は分からない。`; }
     el.querySelector('.mc').appendChild(out); el.querySelector('.mskip').disabled = true;
   }
   /* 会議の要約：ここまでに出た発言を、名前が挙がった人ごとにまとめる（疑いの強さは発言から付いた点数の目安）。名前の出ない目撃・タレコミは「手がかり」に。前の会議の結果も下に残す */
@@ -1228,13 +1232,19 @@ export class Game {
   }
   endMeeting() {
     const M = this.meeting; this.meeting = null; $('#meet').hidden = true;
-    { const D = this.summaryData(M, M.lines.length); const left = Math.max(0, this.time); this.meetLog.push({ n: this.meetLog.length + 1, at: `残り${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, reason: M.reason, out: M.out ? `${M.out.s}を連行（${M.out.role === 'kuro' ? 'クロ' : 'シロ'}だった）` : '誰も連行されなかった', top: D.people.filter(r => r.sc > 0).slice(0, 3).map(r => r.h.s) }); }
+    { const D = this.summaryData(M, M.lines.length); const left = Math.max(0, this.time); this.meetLog.push({ n: this.meetLog.length + 1, at: `残り${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, reason: M.reason, out: M.out ? `${M.out.s}の連行が決まった` : '誰も連行されなかった', top: D.people.filter(r => r.sc > 0).slice(0, 3).map(r => r.h.s) }); }
     // 遺体は片付けられる（Among Usと同じ）
     for (const b of this.bodies) { b.reported = true; if (b.v.dead) b.v.root.visible = false; if (b.corpse) b.corpse.visible = false; b.cleared = true; }
-    if (M.out) { const h = M.out; h.gone = 'arrested'; for (const k of this.all) if (k.role === 'kuro' && k.grudge === h && !k.grudgeDone) k.grudgeLost = 'arrested'; /* 恨みの相手が連行されても恨みは晴れない */ h.root.visible = false; this.combat.remove(h); this.police.clear(h); if (h.isPlayer) this.toGhost('あなたは連行された'); else { const kuro = h.role === 'kuro'; const said = kuro ? (h.motive ? h.motive[2].replace('{t}', h.grudge?.s || 'あいつ') : 'ばれたか') : (h.def.inno || 'おれじゃない……');
-      this.feed(`${h.s}（${kuro ? 'クロ' : 'シロ'}）が連行された：「${said}」`, kuro ? 'ok' : 'bad');
-      this.fx.banner(kuro ? 'クロを連行' : '無実の連行', `${h.s}は${kuro ? 'クロだった' : 'シロだった'}。「${said}」`, (kuro === (this.player.role === 'shiro')) ? 'win' : 'lose'); /* 連行の瞬間に正体と最後のひと言（告白・抗議）を見せる */ } }
+    if (M.out) this.arrest.start(M.out, this.meetLog[this.meetLog.length - 1]); /* 連行が決まっても、すぐには退場しない。連行ロボがつかまえたときに退場（kawa さんの方針） */
     for (const h of this.all) { h.mem = h.mem.filter(m => !m.who?.gone); }
+    this.winCheck();
+  }
+  /* 連行ロボにつかまった（arrest.js から）。ここで初めて退場し、正体が分かる */
+  arrestNow(h) {
+    h.gone = 'arrested'; for (const k of this.all) if (k.role === 'kuro' && k.grudge === h && !k.grudgeDone) k.grudgeLost = 'arrested'; /* 恨みの相手が連行されても恨みは晴れない */ h.root.visible = false; this.combat.remove(h); this.police.clear(h); if (h.isPlayer) this.toGhost('あなたは連行された'); else { const kuro = h.role === 'kuro'; const said = kuro ? (h.motive ? h.motive[2].replace('{t}', h.grudge?.s || 'あいつ') : 'ばれたか') : (h.def.inno || 'おれじゃない……');
+      this.feed(`${h.s}（${kuro ? 'クロ' : 'シロ'}）が連行された：「${said}」`, kuro ? 'ok' : 'bad');
+      this.fx.banner(kuro ? 'クロを連行' : '無実の連行', `${h.s}は${kuro ? 'クロだった' : 'シロだった'}。「${said}」`, (kuro === (this.player.role === 'shiro')) ? 'win' : 'lose'); /* 連行の瞬間に正体と最後のひと言（告白・抗議）を見せる */ }
+    for (const o of this.all) { o.mem = o.mem.filter(m => !m.who?.gone); }
     this.winCheck();
   }
 
@@ -1254,6 +1264,7 @@ export class Game {
       const html = `<div class="role ${P.role}">${P.role === 'kuro' ? 'クロ' : 'シロ'}</div><div class="who">${esc(P.name)}</div><ul>${obj}</ul>
         <div class="row"><span>${this.sudden ? '<b class="red">サドンデス</b>' : '残り ' + fmt(this.time)}</span><span>${bc.txt} <b>${fmt(bc.t)}</b></span></div>
         ${this.pending ? `<div class="row small warning${this.pending.t <= 10 ? ' urgent' : ''}"><span class="red">⚠ ${DISTRICTS[this.pending.i].n} <strong>封鎖まで ${Math.ceil(this.pending.t)}秒</strong></span><span>${this.districtAt(P.x, P.z) === this.pending.i ? '<b class="red">ここ！</b>' : ''}</span></div>` : ''}
+        ${P.ghost ? '' : this.arrest.hudRow(P)}
         ${this.check && !P.ghost && this.districtAt(P.x, P.z) === this.check.i ? `<div class="row small warning"><span class="red">🚓 ここは検問中 <strong>${Math.ceil(this.check.t)}秒</strong></span><span>${P.role === 'kuro' ? '手を出すと即手配' : '警察が見ている'}</span></div>` : ''}
         <div class="row small"><span>生存 ${this.all.filter(h => !h.dead && !h.gone).length}/12</span><span>クロ残り ${kAct}${this.escaped.length ? '（逃亡' + this.escaped.length + '）' : ''}</span></div>
         <div class="sites">${this.sites.map(s => `<i class="${s.broken ? 'br' : 'ok'}" title="${esc(s.name)}"></i>`).join('')}</div>`;
@@ -1308,7 +1319,7 @@ export class Game {
     t.el.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${sy}px)`; t.el.style.opacity = opa * Math.min(1, (maxD - Math.sqrt(d2)) / 10) * Math.max(0, Math.min(1, (sy - 70) / 50));
   }
   tagsUpdate(camera) {
-    const P = this.player; this.gang.tags(camera);
+    const P = this.player; this.arrest.tags(camera); this.gang.tags(camera);
     for (const h of this.all) {
       if (h.isPlayer) continue; const t = this.tag('h' + h.cid, 'name');
       if (h.gone || (h.dead && !this.bodies.find(b => b.v === h && !b.cleared))) { hideTag(t); continue; }
@@ -1370,6 +1381,7 @@ export class Game {
     for (const p of this.pickups) if (!p.taken && (p.unique || p.supply || Math.hypot(p.x - P.x, p.z - P.z) < T.pickups.mapR)) out.push(p.unique ? { x: p.x, z: p.z, c: p.kind === 'tool' ? '#ff8a1a' : '#b6ff3a', s: 'sq', label: P.role === 'shiro' ? (p.kind === 'tool' ? '工具' : 'ケース') : '', lg: p.kind === 'tool' ? '工具セット' : '部品ケース' } : p.supply ? { x: p.x, z: p.z, c: '#29e6ff', s: 'sq', edge: true, big: true, blink: true, label: '補給', lg: '補給物資' } : { x: p.x, z: p.z, c: p.kind === 'gun' ? '#29e6ff' : '#ff6ad5', local: true }); /* 補給物資は全体地図にも、ミニマップの端にも出す */
     out.push({ x: this.koban.x, z: this.koban.z, c: '#ff8060', local: true });
     this.gang.marks(out);
+    this.arrest.marks(out);
     return out;
   }
 }
