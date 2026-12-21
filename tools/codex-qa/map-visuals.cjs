@@ -43,6 +43,32 @@ const fs = require('node:fs');
         }
         fillText(text,x,y,...args);
       };
+      window.checkIcons = () => {
+        // Sample actual pixels on both canvases. A house widens at its base,
+        // while a diamond narrows again. Rotation must leave the icons upright.
+        const results=[];
+        for (const lg of ['ギャングのアジト','補給物資']) {
+          const mark={...marks.find(m=>m.lg===lg),x:0,z:0,label:''};
+          const st={x:0,z:64,heading:0,camYaw:Math.PI/2,marks:[mark]};
+          hud.drawBigMap(st);
+          hud.drawMini(st);
+          for (const g of [ctx,hud.mg]) {
+            const size=g.canvas.width, pixels=g.getImageData(0,0,size,size).data;
+            const color=parseInt(mark.c.slice(1),16), rows=new Map();
+            // The player arrow at the centre shares the supply colour.
+            for(let i=0;i<pixels.length;i+=4){
+              if((pixels[i]<<16 | pixels[i+1]<<8 | pixels[i+2])!==color) continue;
+              const y=Math.floor(i/4/size);
+              if (g===ctx ? y>=size*.46 : (i/4)%size<=size*.6) continue;
+              rows.set(y,(rows.get(y)||0)+1);
+            }
+            const widths=[...rows.values()], mid=widths[Math.floor(widths.length/2)];
+            results.push(widths.length>6 && widths[0]<mid &&
+              (lg==='補給物資' ? widths.at(-1)<mid/2 : widths.at(-1)>=mid-1));
+          }
+        }
+        return results;
+      };
       window.edgeCheck = () => {
         const tests = [];
         for (const z of [1,2.5,5]) {
@@ -94,6 +120,7 @@ const fs = require('node:fs');
     const failed=[];
     for(const [width,height] of [[390,844],[844,390],[320,568],[568,320],[640,360],[480,320],[412,412],[360,640],[768,1024],[1024,768],[1280,800]]) {
       await page.setViewportSize({width,height});
+      if(width===390) assert.deepEqual(await page.evaluate(()=>window.checkIcons()),[true,true,true,true]);
       await page.evaluate(()=>window.preview());
       const box=await page.locator('#bigmap').boundingBox();
       const shift=await page.evaluate(()=>{
