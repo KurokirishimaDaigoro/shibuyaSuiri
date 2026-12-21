@@ -135,9 +135,32 @@ async function main() {
   const cv = renderer.domElement;
   cv.addEventListener('pointerdown', (e) => {
     sound.start();
-    if (e.pointerType === 'mouse' && e.button === 2) { input.aim = true; try { cv.requestPointerLock(); } catch (_) { } return; }
-    if (e.pointerType === 'mouse' && e.button === 0 && input.aim) { input.press('attack'); input.hold('attack', true); return; }
+    if (e.pointerType === 'mouse' && (e.button === 2 || input.aim)) return;
     if (drag) return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId, sx: e.clientX, sy: e.clientY, t: performance.now(), mouse: e.pointerType === 'mouse' && e.button === 0 }; try { cv.setPointerCapture(e.pointerId); } catch (_) { }
+  });
+  // Pointer events only emit down/up for the first/last mouse button.
+  const stopAim = () => {
+    input.aim = false;
+    input.hold('attack', false);
+    if (document.pointerLockElement === cv) document.exitPointerLock();
+  };
+  // A quick release can precede completion of the lock request.
+  document.addEventListener('pointerlockchange', () => {
+    if (!input.aim && document.pointerLockElement === cv) document.exitPointerLock();
+  });
+  cv.addEventListener('mousedown', e => {
+    if (e.button === 2) {
+      if (drag?.mouse) drag = null;
+      input.aim = true;
+      try { cv.requestPointerLock()?.catch(() => {}); } catch (_) {}
+    } else if (e.button === 0 && input.aim) {
+      input.press('attack');
+      input.hold('attack', true);
+    }
+  });
+  addEventListener('mouseup', e => {
+    if (e.button === 2 && input.aim) stopAim();
+    if (e.button === 0) input.hold('attack', false);
   });
   const look = (dx, dy, k) => { yaw -= dx * .0055 * k; pitch = Math.max(input.aim ? -.55 : -.15, Math.min(1.25, pitch + dy * .004 * k)); lastDrag = clock.elapsedTime; };
   cv.addEventListener('pointermove', (e) => {
@@ -145,8 +168,7 @@ async function main() {
     if (!drag || e.pointerId !== drag.id) return; look(e.clientX - drag.x, e.clientY - drag.y, e.pointerType === 'touch' ? 1.5 : 1); drag.x = e.clientX; drag.y = e.clientY;
   });
   const endDrag = (e) => {
-    if (e.pointerType === 'mouse' && e.button === 2) { input.aim = false; if (document.pointerLockElement) document.exitPointerLock(); return; }
-    input.hold('attack', false);
+    if (e.pointerType === 'mouse' && e.type === 'pointercancel') stopAim();
     if (drag && e.pointerId === drag.id) { if (e.type === 'pointerup' && drag.mouse && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6 && performance.now() - drag.t < 350) input.press('attack'); drag = null; }
   };
   cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
@@ -163,6 +185,7 @@ async function main() {
     for (const release of releases) release();
   }
   function resetInput() {
+    stopAim();
     input.reset();
     releaseControls();
   }
