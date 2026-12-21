@@ -122,13 +122,13 @@ async function main() {
   const bloom = new SceneBloom(new THREE.Vector2(viewWidth, viewHeight), TOUCH); composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFlash: { value: 0 }, uRain: { value: 0 } },
+    uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFlash: { value: 0 }, uRain: { value: 0 }, uFx: { value: 1 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uFlash, uRain; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uFlash, uRain, uFx; varying vec2 vUv;
       float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
-      void main(){ vec2 d=vUv-.5; float r=dot(d,d);
-        vec3 c; c.r=texture2D(tDiffuse,vUv+d*r*.012).r; c.g=texture2D(tDiffuse,vUv).g; c.b=texture2D(tDiffuse,vUv-d*r*.012).b;
-        c*=1.-r*.9; c+=(h(vUv*vec2(1920.,1080.)+fract(uT)*100.)-.5)*.035;
+      void main(){ vec2 d=vUv-.5; float r=dot(d,d); vec3 c;
+        if (uFx > .5) { c.r=texture2D(tDiffuse,vUv+d*r*.012).r; c.g=texture2D(tDiffuse,vUv).g; c.b=texture2D(tDiffuse,vUv-d*r*.012).b;
+          c*=1.-r*.9; c+=(h(vUv*vec2(1920.,1080.)+fract(uT)*100.)-.5)*.035; } else c=texture2D(tDiffuse,vUv).rgb;
         c=mix(c,vec3(1.,.95,.7),uFlash);
         gl_FragColor=vec4(c,1.); }`,
   });
@@ -146,7 +146,7 @@ async function main() {
     resMode = v.res; setPR(v.res === 'auto' ? Math.min(pr, prBase()) : prBase() * (+v.res / 100));
     reflK = v.refl === 'low' ? .5 : 1; mirror.enabled = v.refl !== 'off'; mirror.setSize(reflectionSize(viewWidth), reflectionSize(viewHeight));
     camera.far = FAR[v.far] || 2200; camera.updateProjectionMatrix();
-    bloom.enabled = !!v.bloom; grade.enabled = !!v.post; env.rainScale = v.rain;
+    bloom.enabled = !!v.bloom; grade.uniforms.uFx.value = v.post ? 1 : 0; env.rainScale = v.rain; /* 画面効果は pass を止めずにシェーダーの中で切る（pass の数が変わると深度のないバッファに描いてしまうため） */
     $('#fps').style.display = v.fps ? '' : 'none';
     sound.setVolume(v.vol);
   };
@@ -410,7 +410,7 @@ async function main() {
     const dt = frozen ? 0 : rawDt * slow * (combat.hitstop > 0 ? .06 : 1);
     U.uTime.value += dt;
     const t = U.uTime.value;
-    const inp = input.frame(driver.car ? null : stick);
+    let inp = input.frame(driver.car ? null : stick); if (settings.isOpen) inp = {}; /* 設定画面を開いている間は、キャラを動かさない */
     if (driver.car && input.touchHeld.b) inp.f = false;
     if (inp.view && driver.car) fp = !fp;
     if (inp.map) { showMap = !showMap; $('#mapov').hidden = !showMap; }

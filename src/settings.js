@@ -44,7 +44,7 @@ export class Settings {
     this.render();
   }
   render() {
-    const r = this.root; if (!r) return; const v = this.v;
+    const r = this.root; if (!r) return; const v = this.v; const fk = document.activeElement?.closest?.('#settings') ? [document.activeElement.dataset.k, document.activeElement.dataset.v, document.activeElement.dataset.vol, document.activeElement.className] : null;
     const btn = (k, val, label) => `<button type="button" data-k="${k}" data-v="${String(val)}" class="${v[k] === val ? 'on' : ''}">${label}</button>`;
     r.innerHTML = `<div class="sp" role="dialog" aria-label="設定"><div class="sh"><b>設定</b><button type="button" class="sx" aria-label="閉じる">✕</button></div>
       <div class="sg"><div class="st">処理の重さ</div>
@@ -59,6 +59,8 @@ export class Settings {
     r.querySelectorAll('input[data-vol]').forEach(el => el.addEventListener('input', () => { el.nextElementSibling.textContent = el.value; this.setVol(el.dataset.vol, el.value / 100); }));
     r.querySelector('.sx').addEventListener('click', () => this.close()); r.querySelector('.sclose').addEventListener('click', () => this.close());
     r.querySelector('.sreset').addEventListener('click', () => { this.v = { ...DEFAULT, vol: { ...DEFAULT.vol } }; this.save(); this.onApply?.(this.v); this.render(); });
+    /* 作り直したあと、押したボタンに焦点を戻す（焦点が外れると、矢印キーやスペースでキャラが動いてしまう） */
+    if (fk && !r.hidden) { const el = (fk[0] && r.querySelector(`[data-k="${fk[0]}"][data-v="${fk[1]}"]`)) || (fk[2] && r.querySelector(`[data-vol="${fk[2]}"]`)) || (fk[3] && r.querySelector('.' + fk[3].split(' ')[0])) || r.querySelector('.sclose'); el?.focus(); }
   }
   get isOpen() { return this.root && !this.root.hidden; }
   open() { if (!this.root) return; this.render(); this.root.hidden = false; this.root.querySelector('.sclose')?.focus(); }
