@@ -166,7 +166,20 @@ export class HUD {
     // 封鎖された地区（格子の塗り）
     /* ルート（シロ：部品箱・障害まで）。点線を流して進む向きを見せる */
     if (st.marks) for (const m of st.marks) { if (!m.route) continue; g.save(); g.strokeStyle = m.c; g.globalAlpha = .9; g.lineWidth = 3.2 * zoom; g.lineJoin = g.lineCap = 'round'; g.setLineDash([7 * zoom, 5 * zoom]); g.lineDashOffset = -this.t * 22 * zoom; g.shadowColor = m.c; g.shadowBlur = 6; g.beginPath(); m.route.forEach(([x, z], i) => { const px = (x - st.x) * k, pz = (z - st.z) * k; if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.stroke(); g.restore(); }
-    if (st.marks) for (const m of st.marks) { if (m.route || !m.cells || (m.blink && Math.sin(this.t * 6) < 0)) continue; g.fillStyle = m.c; const w = m.size * k; for (const [cx, cz] of m.cells) g.fillRect((cx - st.x) * k - w / 2, (cz - st.z) * k - w / 2, w + .5, w + .5); }
+    if (st.marks) for (const m of st.marks) {
+      if (!m.cells || (m.blink && Math.sin(this.t * 6) < 0)) continue;
+      g.fillStyle = m.c;
+      const w = m.size * k;
+      // Distance from the circle centre to the nearest cell edge, including seam padding.
+      const reach = S * .5 * zoom;
+      for (const [cx, cz] of m.cells) {
+        const dx = (cx - st.x) * k, dz = (cz - st.z) * k;
+        const ax = Math.max(0, Math.abs(dx) - w/2 - .5);
+        const az = Math.max(0, Math.abs(dz) - w/2 - .5);
+        if (ax * ax + az * az > reach * reach) continue;
+        g.fillRect(dx - w / 2, dz - w / 2, w + .5, w + .5);
+      }
+    }
     if (st.marks) for (const m of st.marks) {
       if (m.cells || m.route) continue;
       if (m.blink && Math.sin(this.t * 10) < 0) continue;
