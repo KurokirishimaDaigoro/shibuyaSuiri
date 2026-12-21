@@ -78,3 +78,43 @@ test('駐車バスの角度を変え、予測位置の前後1mmで車体の重�
     }
   }
 });
+
+test('同じセル内の移動ではグリッドを再構築せず、入替や駐車変更を反映する',()=>{
+  const a={x:1,z:1,h:0,wid:1.76,len:4.7};
+  const b={x:6,z:11,h:Math.PI/2,wid:2.4,len:10.5};
+  const t=Object.assign(Object.create(Traffic.prototype),{cars:[a,b],grid:new Map()});
+  t.buildGrid();
+  assert.equal(t.ahead(a,[]),40);
+  let clears=0;
+  t.grid.clear=function(){clears++; Map.prototype.clear.call(this);};
+  b.parked=true;
+  b.z+=1;
+  t.buildGrid();
+  assert.equal(clears,0);
+  assert.ok(t.ahead(a,[])<10);
+  t.cars[1]={...b,hidden:true};
+  t.buildGrid();
+  assert.equal(t.ahead(a,[]),40);
+  t.cars.length=1;
+  t.buildGrid();
+  assert.deepEqual([...t.grid.values()],[[a]]);
+});
+
+test('区画をまたぐ移動と並べ替えでも古い参照を残さず空の区画を回収する',()=>{
+  const cars=[0,1,2,70].map(x=>({x,z:0,h:0,len:4}));
+  const t=Object.assign(Object.create(Traffic.prototype),{cars,grid:new Map()});
+  t.buildGrid();
+  const stable=t.grid.get(0);
+  cars[1].x=71;
+  t.buildGrid();
+  assert.equal(t.grid.get(0),stable);
+  assert.equal(stable.length,2);
+  cars.reverse();
+  cars.pop();
+  t.buildGrid();
+  assert.deepEqual(new Set([...t.grid.values()].flat()),new Set(cars));
+  cars.length=0;
+  t.buildGrid();
+  assert.equal(t.grid.size,0);
+  assert.ok(t.cellPool.every(bucket=>bucket.length===0));
+});
