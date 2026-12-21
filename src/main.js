@@ -163,7 +163,7 @@ async function main() {
   settings.mount($('#settings')); settings.onApply(settings.v);
   /* 設定画面：タイトルの「設定」、画面左上の ⚙、O キーで開く。Esc で閉じる */
   for (const id of ['#tSettings', '#bSettings']) $(id)?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); sound.start(); settings.toggle(); });
-  addEventListener('keydown', (e) => { if (e.repeat || e.target?.closest?.('input,textarea')) return; if (e.key === 'o' || e.key === 'O') settings.toggle(); else if (e.key === 'Escape' && settings.isOpen) settings.close(); });
+  addEventListener('keydown', (e) => { if (e.repeat || e.target?.closest?.('input,textarea')) return; if (e.key === 'o' || e.key === 'O') settings.toggle(); else if (e.key === 'Escape' && settings.isOpen) settings.close(); else if (e.key === 'Escape' && game.shop?.isOpen) game.shop.close(); });
   const cv = renderer.domElement;
   cv.addEventListener('pointerdown', (e) => {
     sound.start();
@@ -414,7 +414,8 @@ async function main() {
     const dt = frozen ? 0 : rawDt * slow * (combat.hitstop > 0 ? .06 : 1);
     U.uTime.value += dt;
     const t = U.uTime.value;
-    let inp = input.frame(driver.car ? null : stick); if (settings.isOpen) inp = {}; /* 設定画面を開いている間は、キャラを動かさない */
+    let inp = input.frame(driver.car ? null : stick); if (settings.isOpen || game.shop?.isOpen) inp = {}; /* 設定画面・ショップを開いている間は、キャラを動かさない */
+    if (game.holding?.freeze) { inp.f = inp.b = inp.l = inp.r = false; inp.ax = inp.ay = 0; } /* 識別ゴーグルを使っている間は動けない */
     if (driver.car && input.touchHeld.b) inp.f = false;
     if (inp.view && driver.car) fp = !fp;
     if (inp.map) { showMap = !showMap; $('#mapov').hidden = !showMap; }

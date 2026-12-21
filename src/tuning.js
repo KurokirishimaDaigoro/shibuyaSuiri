@@ -41,6 +41,13 @@ export const T = {
   // 会議の投票：camSolo＝防犯カメラに1人だけ映ったときの疑い（強いが単独では連行に届かない）、camEach＝複数映ったときの1人あたり、
   // kuroFollow＝クロのAIが他人への疑いに乗って票を合わせる最低の疑い、kuroSkip＝乗らないときに投票をスキップする確率、minShare＝連行に必要な得票の割合（投票した人数のうち）
   vote: { sumStrong: 3, sumMid: 1.5, /* 会議の要約で「疑い：強い／中くらい」と出す点数の目安 */ camSolo: 2, camEach: .5, kuroFollow: 2, kuroSkip: .5, minShare: .45, witnessMergeT: 30 /* 同じ場所・色・行為の目撃を1行にまとめる時間（秒） */, lieCaught: 1.5 /* プレイヤーのクロの嘘のアリバイが、見かけた人・カメラと食い違ったときの疑い */, selfDefSeen: .5 /* 正当防衛を見ていた人の証言で向く疑い（殺人の目撃は3） */ },
+  /* お金（2026-12-21 kawa さんの依頼）。入り方：通行人の財布・部品の取り付け（シロ）・妨害（クロ）・獲物の懸賞・バイト（jobTime 秒の作業、jobCd 秒ごと） */
+  money: { start: 1000, mob: 800, part: 1000, sabotage: 1500, prey: 5000, job: 1500, jobTime: 10, jobCd: 40,
+    jobs: [[-30, 40, 'コンビニの品出し'], [110, -60, 'ティッシュ配り'], [-130, -150, '自動運転タクシーの洗車']] },
+  /* ショップ：置き場所・値段。aiR＝AI が通りがかりに買う距離。logWindow＝店の記録が会議に出る秒数 */
+  shop: { at: [[20, -20, '回収センター直営店'], [-95, -60, '闇の自販機'], [60, -120, '駅裏の質屋']], price: { gun: 6000, ammo: 1500, knife: 2500, med: 2000, disguise: 3000, goggle: 6000 }, gunAmmo: 12, aiR: 14, aiKeep: 0, logWindow: 150 },
+  /* 識別ゴーグル：1試合に stock 個まで売る。range m 以内の前方の1人を time 秒で調べる。voteWeight＝AI の証言の疑いの重み */
+  goggle: { stock: 2, range: 9, time: 2, voteWeight: 2.5 }, /* 2.5＝防犯カメラの「1人だけ映った」（camSolo 2）より少し強いが、それだけで連行が決まるほどではない */
   ghost: { walk: 6, run: 16, height: 2.4 }, // 死後の幽霊観戦：移動の速さ（m/秒）と目線の高さ
   under: { car: 5.5, walk: 3.5, minThick: 3, pillarGap: 6, roadClear: 2.5, walkClear: 1.2, pillarW: .9 },
   car: { dmgPerMps: 10, minSpeed: 5, aiSpeed: 12, aiRam: 15, aiTakeDist: 140, aiFrom: 60, aiRetry: 45 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
