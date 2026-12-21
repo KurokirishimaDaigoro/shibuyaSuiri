@@ -100,6 +100,18 @@ const fs = require('node:fs');
     assert.deepEqual(await read(),['f']);
     await touch('touchEnd');
     assert.deepEqual(await read(),[]);
+    await touch('touchStart',left);
+    await touch('touchStart',left,gas);
+    assert.deepEqual(await read(),['l','f']);
+    await page.keyboard.down('d');
+    await page.evaluate(() => { window.__G.toggleCar(true); window.nextFrame(); });
+    assert.deepEqual(await read(),['r'], 'タッチ対応端末でも降車をまたいで物理キーを維持');
+    await page.keyboard.up('d');
+    assert.deepEqual(await read(),[], '降車直後にハンドルとアクセルが徒歩移動に残らない');
+    assert.equal(await page.locator('#drivePad .down').count(),0);
+    await touch('touchMove',right,brake);
+    assert.deepEqual(await read(),[], '降車後は以前の指で再入力しない');
+    await touch('touchEnd');
     assert.deepEqual(errors,[]);
     console.log('乗車・左折加速・右折制動・入力解除 OK');
   } finally {
