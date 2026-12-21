@@ -1,6 +1,8 @@
 // HUD：ミニマップ、速度・時刻・天気、地名、操作案内、全体地図、浮かぶ地名ラベル
 import * as THREE from 'three';
 import { MAJOR } from './world.js';
+import { T } from './tuning.js';
+const PIN = '#c77dff'; /* ピンの色（ほかの印と重ならない色） */
 
 const $ = (s) => document.querySelector(s);
 const ALIAS = { '渋谷センター街': 'センター街', '松涛文化村ストリート': '文化村通り', '青山通り(金王坂)': '青山通り（金王坂）', 'Tamagawa-dori': '玉川通り' };
@@ -27,6 +29,7 @@ function setLabelOpacity(label, opacity) {
 
 export class HUD {
   constructor(world) {
+    this.pins = []; this.pinN = 0;
     this.W = world; this.mini = $('#mini'); this.mg = this.mini.getContext('2d');
     this.buildMapImage();
     this.areaEl = $('#area'); this.area = ''; this.areaT = 0;
@@ -154,6 +157,9 @@ export class HUD {
       if (m.s === 'sq') g.rect(-5 * z2, -5 * z2, 10 * z2, 10 * z2); else if (m.s === 'tri') { g.moveTo(0, -7 * z2); g.lineTo(6 * z2, 5 * z2); g.lineTo(-6 * z2, 5 * z2); g.closePath(); } else if (m.s === 'x') { g.lineWidth = 3 * zoom; g.strokeStyle = m.c; g.moveTo(-5 * z2, -5 * z2); g.lineTo(5 * z2, 5 * z2); g.moveTo(5 * z2, -5 * z2); g.lineTo(-5 * z2, 5 * z2); g.stroke(); } else g.arc(0, 0, 4.5 * z2, 0, 7);
       if (m.s !== 'x') g.fill(); g.restore(); g.shadowBlur = 0;
     }
+    /* ピン：範囲の外なら円の縁に出して方向を示す */
+    for (const p of this.pins) { let tx = (p.x - st.x) * k, tz = (p.z - st.z) * k; const r = S / 2 * zoom - 12, d = Math.hypot(tx, tz); if (d > r) { tx *= r / d; tz *= r / d; }
+      g.save(); g.translate(tx, tz); g.rotate(-st.camYaw); g.scale(zoom, zoom); g.fillStyle = PIN; g.shadowColor = PIN; g.shadowBlur = 8; g.beginPath(); g.moveTo(0, 0); g.lineTo(-4, -9); g.arc(0, -10.5, 4.6, Math.PI * .8, Math.PI * .2); g.closePath(); g.fill(); g.restore(); }
     g.restore();
     // 自分
     g.save(); g.translate(S / 2, S / 2); g.rotate(-st.heading + st.camYaw + Math.PI);
@@ -173,7 +179,7 @@ export class HUD {
     const cv = $('#bigmap'), pts = new Map(); let last = null, pinch = 0, moved = 0;
     const world = (e) => { const r = cv.getBoundingClientRect(), v = this.bigView(), R = this.W.R; return [v.cx + ((e.clientX - r.left) / r.width - .5) * 2 * R / v.z, v.cz + ((e.clientY - r.top) / r.height - .5) * 2 * R / v.z]; };
     cv.addEventListener('wheel', (e) => { e.preventDefault(); const [x, z] = world(e); this.bigZoom(e.deltaY < 0 ? 1.25 : 1 / 1.25, x, z); }, { passive: false });
-    cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); moved = 0; last = null; pinch = 0; });
+    cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); moved = 0; last = { x: e.clientX, y: e.clientY }; pinch = 0; }); /* 押した位置から動いた量を数える（すばやいドラッグでピンが置かれないように） */
     cv.addEventListener('pointermove', (e) => {
       if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, e); const v = this.bigView(), r = cv.getBoundingClientRect(), R = this.W.R;
       const L = [...pts.values()];
@@ -183,11 +189,30 @@ export class HUD {
     });
     const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; last = null; };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-    cv.addEventListener('dblclick', () => { const v = this.bigView(); v.z = 1; v.cx = v.cz = 0; v.follow = true; if (this.bigSt) this.drawBigMap(this.bigSt); });
-    cv.addEventListener('click', (e) => e.stopPropagation()); /* 地図の上のクリック・ドラッグでは閉じない */
+    /* クリック（タップ）でピンを置く。近くのピンをもう一度押すと外す。ドラッグ・ピンチのあとは置かない */
+    cv.addEventListener('click', (e) => { e.stopPropagation(); if (moved > 6) return; const [x, z] = world(e); const r = cv.getBoundingClientRect(); this.togglePin(x, z, T.map.pinTap / r.width * 2 * this.W.R / this.bigView().z); });
+    { const L = $('#mapLegend'); if (L) { L.addEventListener('click', (e) => e.stopPropagation()); L.open = !document.body.classList.contains('touch') && innerWidth > 700; } } /* スマホでは畳んでおき、押すと開く */
+    $('#mapPinClr')?.addEventListener('click', (e) => { e.stopPropagation(); this.pins = []; if (this.bigSt) this.drawBigMap(this.bigSt); });
     $('#mapZin')?.addEventListener('click', (e) => { e.stopPropagation(); this.bigZoom(1.5); });
     $('#mapZout')?.addEventListener('click', (e) => { e.stopPropagation(); this.bigZoom(1 / 1.5); });
     $('#mapZme')?.addEventListener('click', (e) => { e.stopPropagation(); const v = this.bigView(); if (v.z < 2.5) v.z = 2.5; v.follow = true; if (this.bigSt) this.drawBigMap(this.bigSt); });
+  }
+  /* プレイヤーが置くピン（最大 T.map.pins 本。あふれたら古い順に外す） */
+  togglePin(x, z, near) {
+    const i = this.pins.findIndex(p => Math.hypot(p.x - x, p.z - z) < near);
+    if (i >= 0) this.pins.splice(i, 1); else { this.pins.push({ x, z, n: ++this.pinN }); while (this.pins.length > T.map.pins) this.pins.shift(); }
+    if (this.bigSt) this.drawBigMap(this.bigSt);
+  }
+  /* 凡例：今の地図に出ている印から作る（lg を持つ印だけ）。ミニマップだけの印は固定で添える */
+  legend(st) {
+    const seen = new Map(); const add = (k, c, s) => { if (!seen.has(k)) seen.set(k, { c, s }); };
+    add('自分', '#29e6ff', 'me'); if (this.pins.length) add('ピン（押すと外す）', PIN, 'pin');
+    if (st.target) add('追う車', '#ffd400', 'dot');
+    if (st.marks) for (const m of st.marks) if (m.lg) add(m.lg, m.c, m.cells ? 'area' : m.route ? 'line' : m.s || 'dot');
+    const sh = (o) => o.s === 'area' ? `<i class="lgA" style="background:${o.c}"></i>` : o.s === 'line' ? `<i class="lgL" style="border-color:${o.c}"></i>` : `<i class="lg-${o.s}" style="--c:${o.c}"></i>`;
+    let h = [...seen].map(([k, o]) => `<li>${sh(o)}${k}</li>`).join('');
+    if (st.marks) h += `<li class="lgH">ミニマップだけ</li><li><i class="lg-dot" style="--c:#ff9a3a"></i>人（服の色）</li><li><i class="lg-x" style="--c:#fff"></i>遺体</li><li><i class="lg-tri" style="--c:#ff3030"></i>警察（赤）</li><li><i class="lg-dot" style="--c:#ff8060"></i>交番</li><li><i class="lg-dot" style="--c:#8a2030"></i>ギャング</li>`;
+    if (h !== this.lgHtml) { this.lgHtml = h; const el = $('#mapLegend ul'); if (el) el.innerHTML = h; }
   }
   drawBigMap(st) {
     this.bigSt = st; if (!this.bindDone) { this.bindDone = true; this.bindBigMap(); }
@@ -203,9 +228,13 @@ export class HUD {
     if (st.target) { g.fillStyle = '#ffd400'; g.beginPath(); g.arc((st.target.x + R) * k, (st.target.z + R) * k, S / 120 * u, 0, 7); g.fill(); }
     if (st.marks) for (const m of st.marks) { if (!m.cells) continue; g.fillStyle = m.c; const w = m.size * k; for (const [cx, cz] of m.cells) g.fillRect((cx + R) * k - w / 2, (cz + R) * k - w / 2, w + .5 / Z, w + .5 / Z); if (m.label) { g.fillStyle = '#fff'; g.fillText(m.label, (m.cx + R) * k, (m.cz + R) * k); } }
     if (st.marks) for (const m of st.marks) { if (!m.route) continue; g.save(); g.strokeStyle = m.c; g.lineWidth = Math.max(2, S / 260) / Z * Math.sqrt(Z); g.lineJoin = g.lineCap = 'round'; g.setLineDash([S / 120 / Z, S / 200 / Z]); g.beginPath(); m.route.forEach(([x, z], i) => { const px = (x + R) * k, pz = (z + R) * k; if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.stroke(); g.restore(); }
-    if (st.marks) for (const m of st.marks) { if (m.local || m.cells || m.route) continue; g.fillStyle = m.c; g.beginPath(); g.arc((m.x + R) * k, (m.z + R) * k, S / (m.big ? 90 : 140) * u, 0, 7); g.fill(); if (m.label) { g.fillStyle = '#fff'; g.fillText(m.label, (m.x + R) * k, (m.z + R) * k - S / 60 * u); } }
+    if (st.marks) for (const m of st.marks) { if (m.local || m.cells || m.route) continue; const px = (m.x + R) * k, pz = (m.z + R) * k, q = S / (m.big ? 90 : 140) * u; g.fillStyle = m.c; g.beginPath(); /* 形はミニマップ・凡例と揃える */
+      if (m.s === 'sq') g.rect(px - q * .85, pz - q * .85, q * 1.7, q * 1.7); else if (m.s === 'tri') { g.moveTo(px, pz - q * 1.2); g.lineTo(px + q, pz + q * .8); g.lineTo(px - q, pz + q * .8); g.closePath(); } else g.arc(px, pz, q, 0, 7);
+      g.fill(); if (m.label) { g.fillStyle = '#fff'; g.fillText(m.label, px, pz - S / 60 * u); } }
+    for (const p of this.pins) { const px = (p.x + R) * k, pz = (p.z + R) * k, q = S / 70 * u; g.fillStyle = PIN; g.strokeStyle = '#000'; g.lineWidth = q * .18; g.beginPath(); g.moveTo(px, pz); g.lineTo(px - q * .55, pz - q * 1.3); g.arc(px, pz - q * 1.5, q * .6, Math.PI * .8, Math.PI * .2); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.fillText(`ピン${p.n}　${Math.round(Math.hypot(p.x - st.x, p.z - st.z))}m`, px, pz - q * 2.4); }
     g.save(); g.translate((st.x + R) * k, (st.z + R) * k); g.scale(u, u); g.rotate(-st.heading + Math.PI); g.fillStyle = '#29e6ff'; g.beginPath(); g.moveTo(0, -S / 80); g.lineTo(S / 120, S / 100); g.lineTo(-S / 120, S / 100); g.closePath(); g.fill(); g.restore();
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `700 ${Math.round(S / 45)}px "M PLUS 1p",sans-serif`; g.textAlign = 'right'; g.fillText(`×${Z.toFixed(1)}`, S - S / 40, S - S / 40);
+    this.legend(st);
   }
 
 }
