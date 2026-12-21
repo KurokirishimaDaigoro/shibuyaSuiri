@@ -142,7 +142,11 @@ async function main() {
   const prBase = () => Math.min(devicePixelRatio, PRMAX);
   const setPR = (p) => { pr = p; renderer.setPixelRatio(pr); composer.setPixelRatio(pr); mirror.setSize(reflectionSize(viewWidth), reflectionSize(viewHeight)); };
   const FAR = { far: 2200, mid: 900, near: 500 };
+  /* 設定を変えたら FPS を測り直す（変更前のフレームが混ざると、効いたかどうか分からない）。Codex の codex/quality-check から取り込み */
+  let fpsRestart = false; const fmtFPS = (f) => (f < 10 ? f.toFixed(1) : Math.round(f)) + ' fps';
+  const showFPS = (t) => { $('#fps').textContent = t; const e = $('#settingFPS'); if (e && settings.v.fps) e.textContent = t; };
   settings.onApply = (v) => {
+    fpsRestart = true; showFPS('計測中…');
     resMode = v.res; setPR(v.res === 'auto' ? Math.min(pr, prBase()) : prBase() * (+v.res / 100));
     reflK = v.refl === 'low' ? .5 : 1; mirror.enabled = v.refl !== 'off'; mirror.setSize(reflectionSize(viewWidth), reflectionSize(viewHeight));
     camera.far = FAR[v.far] || 2200; camera.updateProjectionMatrix();
@@ -501,6 +505,7 @@ async function main() {
     city.beacon.color.setRGB(Math.sin(t * 2.5) > .3 ? 6 : .3, .15, .08);
 
     // キャンバスのサイズ変更は描画内容を消すので、必ず描画前に行う。
+    if (fpsRestart) { fpsRestart = false; fpsAcc = fpsN = 0; }
     if (elapsed > 0) { fpsAcc += elapsed; fpsN++; }
     if (fpsAcc > 2.5) {
       const fps = fpsN / fpsAcc;
@@ -514,7 +519,7 @@ async function main() {
         composer.setPixelRatio(pr);
         mirror.setSize(reflectionSize(viewWidth), reflectionSize(viewHeight));
       }
-      $('#fps').textContent = Math.round(fps) + ' fps';
+      showFPS(fmtFPS(fps));
     }
 
     // 反射 → 本描画
