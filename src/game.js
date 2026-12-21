@@ -1346,22 +1346,22 @@ export class Game {
   }
   marks() {
     if (!this.active) return null; const P = this.player, out = [];
-    if (this.route) out.push({ route: this.route.pts, c: this.route.site ? '#ff6a4a' : '#29e6ff' });
-    for (const i of this.closed) out.push({ cells: this.dcells[i], size: 30, c: 'rgba(255,40,40,.28)', cx: DISTRICTS[i].x, cz: DISTRICTS[i].z, label: '封鎖' });
-    if (this.check) out.push({ cells: this.dcells[this.check.i], size: 30, c: 'rgba(255,70,90,.28)', blink: true, cx: DISTRICTS[this.check.i].x, cz: DISTRICTS[this.check.i].z, label: `検問 ${Math.ceil(this.check.t)}秒` });
-    if (this.dark) out.push({ cells: this.dcells[this.dark.i], size: 30, c: 'rgba(110,120,255,.32)', blink: true, cx: DISTRICTS[this.dark.i].x, cz: DISTRICTS[this.dark.i].z, label: `停電 ${Math.ceil(this.dark.t)}秒` });
-    if (this.pending) out.push({ cells: this.dcells[this.pending.i], size: 30, c: 'rgba(255,170,0,.30)', blink: true, cx: DISTRICTS[this.pending.i].x, cz: DISTRICTS[this.pending.i].z, label: `封鎖まで${Math.ceil(this.pending.t)}秒` });
-    for (const s of this.sites) out.push({ x: s.x, z: s.z, c: s.broken ? '#ff4a3a' : '#3aff9a', s: 'sq', edge: s.broken && P.role === 'shiro' && P.part, big: s.broken && P.part, label: s.broken ? '障害' : '' });
-    for (const b of this.boxes) out.push({ x: b.x, z: b.z, c: '#29e6ff', s: 'sq', edge: P.role === 'shiro' && !P.part && this.sites.some(s => s.broken), label: P.role === 'shiro' && !P.part ? '部品' : '' });
-    const B = this.bus; out.push({ x: B.x, z: B.z, c: '#ffd400', s: 'sq', big: B.state === 'wait', edge: P.role === 'kuro' && (P.grudgeDone || this.sudden), blink: B.state === 'wait', label: 'バス' });
-    if (P.role === 'kuro' && P.grudge && !P.grudge.dead && !P.grudge.gone) out.push({ x: P.grudge.x, z: P.grudge.z, c: '#ff2d8a', s: 'tri', edge: true, big: true, label: '恨み' });
+    if (this.route) out.push({ route: this.route.pts, c: this.route.site ? '#ff6a4a' : '#29e6ff', lg: this.route.site ? '障害までの道' : '部品箱までの道' });
+    for (const i of this.closed) out.push({ cells: this.dcells[i], size: 30, c: 'rgba(255,40,40,.28)', cx: DISTRICTS[i].x, cz: DISTRICTS[i].z, label: '封鎖', lg: '封鎖された地区' });
+    if (this.check) out.push({ cells: this.dcells[this.check.i], size: 30, c: 'rgba(255,70,90,.28)', blink: true, cx: DISTRICTS[this.check.i].x, cz: DISTRICTS[this.check.i].z, label: `検問 ${Math.ceil(this.check.t)}秒`, lg: '検問中の地区' });
+    if (this.dark) out.push({ cells: this.dcells[this.dark.i], size: 30, c: 'rgba(110,120,255,.32)', blink: true, cx: DISTRICTS[this.dark.i].x, cz: DISTRICTS[this.dark.i].z, label: `停電 ${Math.ceil(this.dark.t)}秒`, lg: '停電中の地区' });
+    if (this.pending) out.push({ cells: this.dcells[this.pending.i], size: 30, c: 'rgba(255,170,0,.30)', blink: true, cx: DISTRICTS[this.pending.i].x, cz: DISTRICTS[this.pending.i].z, label: `封鎖まで${Math.ceil(this.pending.t)}秒`, lg: 'もうすぐ封鎖' });
+    for (const s of this.sites) out.push({ x: s.x, z: s.z, c: s.broken ? '#ff4a3a' : '#3aff9a', s: 'sq', edge: s.broken && P.role === 'shiro' && P.part, big: s.broken && P.part, label: s.broken ? '障害' : '', lg: s.broken ? '壊れた障害' : '直った障害' });
+    for (const b of this.boxes) out.push({ x: b.x, z: b.z, c: '#29e6ff', s: 'sq', edge: P.role === 'shiro' && !P.part && this.sites.some(s => s.broken), label: P.role === 'shiro' && !P.part ? '部品' : '', lg: '部品箱' });
+    const B = this.bus; out.push({ x: B.x, z: B.z, c: '#ffd400', s: 'sq', big: B.state === 'wait', edge: P.role === 'kuro' && (P.grudgeDone || this.sudden), blink: B.state === 'wait', label: 'バス', lg: '深夜バス' });
+    if (P.role === 'kuro' && P.grudge && !P.grudge.dead && !P.grudge.gone) out.push({ x: P.grudge.x, z: P.grudge.z, c: '#ff2d8a', s: 'tri', edge: true, big: true, label: '恨み', lg: '恨みの相手' });
     for (const h of this.all) { if (h.isPlayer || h.dead || h.gone) continue; if (P.role === 'kuro' && h.role === 'kuro') out.push({ x: h.x, z: h.z, c: '#ff5050', local: true }); else if (Math.hypot(h.x - P.x, h.z - P.z) < 35 && h.tagVis) out.push({ x: h.x, z: h.z, c: cssHex(h.def.accent), local: true }); }
     for (const b of this.bodies) if (!b.cleared && Math.hypot(b.x - P.x, b.z - P.z) < 40) out.push({ x: b.x, z: b.z, c: '#fff', s: 'x', local: true });
     for (const d of this.police.drones) if (d.active && !d.dead) out.push({ x: d.x, z: d.z, c: Math.sin(this.elapsed * 12) > 0 ? '#ff3030' : '#3060ff', local: true });
     for (const r of this.police.robots) if (r.active && !r.dead) out.push({ x: r.x, z: r.z, c: '#ff3030', s: 'tri', local: true });
     const hs = this.police.info(P); if (hs && hs.flash) out.push({ x: hs.x, z: hs.z, c: 'rgba(255,60,60,.5)', big: true, local: true, blink: true });
     if (this.ping && (this.ping.t -= 1 / 60) > 0) out.push({ x: this.ping.x, z: this.ping.z, c: '#ffae00', edge: true, blink: true, local: true });
-    for (const p of this.pickups) if (!p.taken && (p.unique || p.supply || Math.hypot(p.x - P.x, p.z - P.z) < T.pickups.mapR)) out.push(p.unique ? { x: p.x, z: p.z, c: p.kind === 'tool' ? '#ff8a1a' : '#b6ff3a', s: 'sq', label: P.role === 'shiro' ? (p.kind === 'tool' ? '工具' : 'ケース') : '' } : p.supply ? { x: p.x, z: p.z, c: '#29e6ff', s: 'sq', edge: true, big: true, blink: true, label: '補給' } : { x: p.x, z: p.z, c: p.kind === 'gun' ? '#29e6ff' : '#ff6ad5', local: true }); /* 補給物資は全体地図にも、ミニマップの端にも出す */
+    for (const p of this.pickups) if (!p.taken && (p.unique || p.supply || Math.hypot(p.x - P.x, p.z - P.z) < T.pickups.mapR)) out.push(p.unique ? { x: p.x, z: p.z, c: p.kind === 'tool' ? '#ff8a1a' : '#b6ff3a', s: 'sq', label: P.role === 'shiro' ? (p.kind === 'tool' ? '工具' : 'ケース') : '', lg: p.kind === 'tool' ? '工具セット' : '部品ケース' } : p.supply ? { x: p.x, z: p.z, c: '#29e6ff', s: 'sq', edge: true, big: true, blink: true, label: '補給', lg: '補給物資' } : { x: p.x, z: p.z, c: p.kind === 'gun' ? '#29e6ff' : '#ff6ad5', local: true }); /* 補給物資は全体地図にも、ミニマップの端にも出す */
     out.push({ x: this.koban.x, z: this.koban.z, c: '#ff8060', local: true });
     return out;
   }

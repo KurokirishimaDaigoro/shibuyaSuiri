@@ -105,6 +105,8 @@ kbd,#prompt b{font:700 12px/1 "M PLUS 1p",sans-serif;display:inline-block;paddin
 #mapov{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(3,3,8,.78);backdrop-filter:blur(4px)}
 #mapov[hidden]{display:none}
 #bigmap{touch-action:none;cursor:grab}#mapov .mapz{position:absolute;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px}#mapov .mapz button{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(10,10,20,.8);color:#fff;font:700 20px "M PLUS 1p",sans-serif}
+#mapPinClr{font-size:14px!important;letter-spacing:-2px}#mapLegend{position:absolute;left:16px;bottom:16px;max-height:calc(100% - 90px);overflow:auto;padding:10px 12px;border-radius:12px;background:rgba(10,10,18,.82);border:1px solid rgba(255,255,255,.14);font:500 12px "M PLUS 1p",sans-serif;color:#ddd;min-width:150px}#mapLegend summary{font-weight:700;font-size:13px;color:#fff;cursor:pointer}#mapLegend[open] summary{margin-bottom:4px}#mapLegend ul{list-style:none;margin:0;padding:0}#mapLegend li{display:flex;align-items:center;gap:8px;line-height:1.75}#mapLegend .lgH{margin-top:6px;color:#999;font-size:11px}
+#mapLegend i{flex:0 0 12px;width:12px;height:12px;display:inline-block;background:var(--c)}#mapLegend .lg-dot{border-radius:50%}#mapLegend .lg-tri{clip-path:polygon(50% 0,100% 100%,0 100%)}#mapLegend .lg-me{clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%)}#mapLegend .lg-pin{border-radius:50% 50% 50% 0;transform:rotate(-45deg)}#mapLegend .lg-x{background:none;position:relative}#mapLegend .lg-x::before,#mapLegend .lg-x::after{content:"";position:absolute;left:5px;top:0;width:2px;height:12px;background:var(--c);transform:rotate(45deg)}#mapLegend .lg-x::after{transform:rotate(-45deg)}#mapLegend .lgA{border-radius:2px;outline:1px solid rgba(255,255,255,.25)}#mapLegend .lgL{background:none;height:0;border-top:3px dashed}
 #mapov .cap{position:absolute;top:14px;left:0;right:0;text-align:center;font:400 22px "Dela Gothic One",sans-serif}
 #mapov .cap small{font:500 13px "M PLUS 1p",sans-serif;color:#aaa;margin-left:10px}
 #bigmap{border-radius:10px;box-shadow:0 0 0 2px rgba(255,45,138,.4),0 20px 60px #000}
@@ -462,7 +464,7 @@ body.touch.crime #gobj .row.warning span:last-child:empty{display:none}
 <div class="hud" id="prompt"></div>
 <div class="hud" id="banner"></div>
 <div class="hud" id="toast"></div>
-<div id="mapov" hidden><div class="cap">渋谷 全体地図<small><span class="kb">M で閉じる・ホイールで拡大・ドラッグで移動</span><span class="tc">外側をタップで閉じる・ピンチで拡大</span></small></div><canvas id="bigmap"></canvas><div class="mapz"><button id="mapZin" aria-label="拡大">＋</button><button id="mapZout" aria-label="縮小">−</button><button id="mapZme" aria-label="自分の位置">◎</button></div></div>
+<div id="mapov" hidden><div class="cap">渋谷 全体地図<small><span class="kb">M で閉じる・ホイールで拡大・ドラッグで移動・クリックでピン</span><span class="tc">外側をタップで閉じる・ピンチで拡大・タップでピン</span></small></div><canvas id="bigmap"></canvas><div class="mapz"><button id="mapZin" aria-label="拡大">＋</button><button id="mapZout" aria-label="縮小">−</button><button id="mapZme" aria-label="自分の位置">◎</button><button id="mapPinClr" aria-label="ピンを全部外す">📍✕</button></div><details id="mapLegend"><summary>凡例</summary><ul></ul></details></div>
 <div class="hud" id="credit">地図データ © OpenStreetMap contributors（Overture Maps 経由）</div>
 <div class="hud" id="tags"></div>
 <div class="hud" id="ghud" hidden>
