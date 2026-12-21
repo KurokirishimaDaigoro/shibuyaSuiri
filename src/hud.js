@@ -265,6 +265,7 @@ export class HUD {
     // Keep mission labels readable as the viewport shrinks, without enlarging street names.
     const displaySize = cv.clientWidth || S;
     const cssPixel = S / displaySize / Z;
+    const labelBounds = this.pins.length ? [] : null;
     const fontSize = Math.max(11 * cssPixel, S / 70 / Z * Math.min(1.6, Math.sqrt(Z)));
     g.font = `700 ${fontSize}px "M PLUS 1p",sans-serif`;
     g.lineJoin = 'round'; g.lineWidth = 2.5 * cssPixel; g.strokeStyle = '#080919';
@@ -275,11 +276,17 @@ export class HUD {
       g.fill();
       if (m.label) {
         const y = pz - Math.max(q * 1.25, 5 * cssPixel) - 3 * cssPixel;
+        if (labelBounds) {
+          const half = g.measureText(m.label).width / cssPixel / 2 + 2;
+          const x = displaySize / 2 + (m.x - v.cx) * k / cssPixel;
+          const base = displaySize / 2 + (y - (v.cz + R) * k) / cssPixel;
+          labelBounds.push({left:x-half, right:x+half, top:base-fontSize/cssPixel-2, bottom:base+3});
+        }
         g.strokeText(m.label, px, y);
         g.fillStyle = '#fff'; g.fillText(m.label, px, y);
       }
     }
-    drawMapPins(g, this.pins, st, R, k, PIN, displaySize);
+    drawMapPins(g, this.pins, st, R, k, PIN, displaySize, labelBounds);
     g.save(); g.translate((st.x + R) * k, (st.z + R) * k); g.scale(u, u); g.rotate(-st.heading + Math.PI); g.fillStyle = '#29e6ff'; g.beginPath(); g.moveTo(0, -S / 80); g.lineTo(S / 120, S / 100); g.lineTo(-S / 120, S / 100); g.closePath(); g.fill(); g.restore();
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `700 ${Math.round(S / 45)}px "M PLUS 1p",sans-serif`; g.textAlign = 'right'; g.fillText(`×${Z.toFixed(1)}`, S - S / 40, S - S / 40);
     this.legend(st);

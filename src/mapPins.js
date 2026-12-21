@@ -3,7 +3,7 @@
 let head;
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
-export function drawMapPins(g, pins, player, R, k, color, size) {
+export function drawMapPins(g, pins, player, R, k, color, size, labelBounds) {
   if (!pins.length) return;
   head ??= new Path2D('M0 0C-2 -3 -8 -8 -8 -13A8 8 0 1 1 8 -13C8 -8 2 -3 0 0Z');
   const ratio = g.canvas.width / size;
@@ -37,7 +37,7 @@ export function drawMapPins(g, pins, player, R, k, color, size) {
     const left = clamp(cx - width / 2, 4, size - width - 4);
     const positions = [[left,cy-34], [left,cy+16], [cx+13,cy-10], [cx-width-13,cy-10]];
     for (const offset of [24,48,72]) positions.push([left,cy-34-offset], [left,cy+16+offset]);
-    let fallback;
+    let fallback, clearOfMarkers;
     for (const [x,y] of positions) {
       if (x < 4 || x + width > size - 4 || y < 4 || y + 21 > size - 4) continue;
       const covers = (px,py,r) => px > x-r && px < x+width+r && py > y-r && py < y+21+r;
@@ -45,12 +45,13 @@ export function drawMapPins(g, pins, player, R, k, color, size) {
       if (tags.some(t => t.x < x+width+2 && t.x+t.width > x-2 && Math.abs(y-t.y)<23)) continue;
       const tag = {x,y,width,text};
       fallback ??= tag;
-      if (!markers.some(m => covers(mapX(m.x),mapY(m.z),radius))) {
-        fallback = tag;
-        break;
-      }
+      if (markers.some(m => covers(mapX(m.x),mapY(m.z),radius))) continue;
+      clearOfMarkers ??= tag;
+      if (labelBounds.some(b => b.left<x+width && b.right>x && b.top<y+21 && b.bottom>y)) continue;
+      clearOfMarkers = tag;
+      break;
     }
-    if (fallback) tags.push(fallback);
+    if (fallback) tags.push(clearOfMarkers ?? fallback);
   }
   for (const {x,y,width,text} of tags) {
     g.beginPath();
