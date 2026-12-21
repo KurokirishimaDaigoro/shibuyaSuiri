@@ -32,8 +32,9 @@ const fs = require('node:fs');
       ];
       const ctx = cv.getContext('2d');
       const fillText = ctx.fillText.bind(ctx);
-      let captions = [];
+      let captions = [], labelPx;
       ctx.fillText = (text,x,y,...args) => {
+        if (text==='アジト') labelPx=parseFloat(ctx.font.match(/[0-9.]+px/)[0])*ctx.getTransform().a*cv.clientWidth/cv.width;
         if (/m$/.test(text)) {
           const t=ctx.getTransform(), m=ctx.measureText(text);
           const left=t.a*(x-m.actualBoundingBoxLeft)+t.e, right=t.a*(x+m.actualBoundingBoxRight)+t.e;
@@ -84,7 +85,7 @@ const fs = require('node:fs');
         const icon = name => [...legend.querySelectorAll('li')].find(li=>li.textContent===name)?.querySelector('i');
         const shape = name => getComputedStyle(icon(name)).clipPath;
         const distinct = shape('補給物資')!==shape('部品箱') && shape('ギャングのアジト')!==shape('恨みの相手');
-        return {distinct,inBounds,overlap,pins:hud.pins.length,overflow:legend.scrollWidth>legend.clientWidth,
+        return {labelPx,distinct,inBounds,overlap,pins:hud.pins.length,overflow:legend.scrollWidth>legend.clientWidth,
           listed:legend.innerText.includes('部品箱') && legend.innerText.includes('ピン')};
       };
     `}});
@@ -111,6 +112,7 @@ const fs = require('node:fs');
       }
       const r=await page.evaluate(()=>window.metrics());
       console.log(width,height,r);
+      if(!(r.labelPx>=10.9)) failed.push('label-'+width);
       if(!r.distinct) failed.push('symbols-'+width);
       if(process.env.SHOTS) await page.screenshot({path:process.env.SHOTS+'/'+width+'.png'});
       if(!r.inBounds||r.overlap||r.overflow||r.pins!==3||!r.listed) failed.push(width);

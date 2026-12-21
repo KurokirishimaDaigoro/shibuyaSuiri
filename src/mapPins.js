@@ -3,11 +3,9 @@
 let head;
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
-export function drawMapPins(g, pins, player, R, k, color) {
+export function drawMapPins(g, pins, player, R, k, color, size) {
   if (!pins.length) return;
   head ??= new Path2D('M0 0C-2 -3 -8 -8 -8 -13A8 8 0 1 1 8 -13C8 -8 2 -3 0 0Z');
-  const size = g.canvas.getBoundingClientRect().width;
-  if (!size) return;
   const ratio = g.canvas.width / size;
   const view = g.getTransform();
   const mapX = x => ((x + R) * k * view.a + view.e) / ratio;

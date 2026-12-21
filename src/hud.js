@@ -249,18 +249,24 @@ export class HUD {
     if (st.target) { g.fillStyle = '#ffd400'; g.beginPath(); g.arc((st.target.x + R) * k, (st.target.z + R) * k, S / 120 * u, 0, 7); g.fill(); }
     if (st.marks) for (const m of st.marks) { if (!m.cells) continue; g.fillStyle = m.c; const w = m.size * k; for (const [cx, cz] of m.cells) g.fillRect((cx + R) * k - w / 2, (cz + R) * k - w / 2, w + .5 / Z, w + .5 / Z); if (m.label) { g.fillStyle = '#fff'; g.fillText(m.label, (m.cx + R) * k, (m.cz + R) * k); } }
     if (st.marks) for (const m of st.marks) { if (!m.route) continue; g.save(); g.strokeStyle = m.c; g.lineWidth = Math.max(2, S / 260) / Z * Math.sqrt(Z); g.lineJoin = g.lineCap = 'round'; g.setLineDash([S / 120 / Z, S / 200 / Z]); g.beginPath(); m.route.forEach(([x, z], i) => { const px = (x + R) * k, pz = (z + R) * k; if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.stroke(); g.restore(); }
-    const cssPixel = S / (cv.clientWidth || S) / Z;
+    // Keep mission labels readable as the viewport shrinks, without enlarging street names.
+    const displaySize = cv.clientWidth || S;
+    const cssPixel = S / displaySize / Z;
+    const fontSize = Math.max(11 * cssPixel, S / 70 / Z * Math.min(1.6, Math.sqrt(Z)));
+    g.font = `700 ${fontSize}px "M PLUS 1p",sans-serif`;
+    g.lineJoin = 'round'; g.lineWidth = 2.5 * cssPixel; g.strokeStyle = '#080919';
     if (st.marks) for (const m of st.marks) { if (m.local || m.cells || m.route) continue; const px = (m.x + R) * k, pz = (m.z + R) * k, q = S / (m.big ? 90 : 140) * u; g.fillStyle = m.c; g.beginPath(); /* 形はミニマップ・凡例と揃える */
       const shape = markShape(m);
       if (shape === 'house' || shape === 'diamond') placeIcon(g, shape, px, pz, Math.max(q*1.15, 5*cssPixel));
       else if (m.s === 'sq') g.rect(px - q * .85, pz - q * .85, q * 1.7, q * 1.7); else if (m.s === 'tri') { g.moveTo(px, pz - q * 1.2); g.lineTo(px + q, pz + q * .8); g.lineTo(px - q, pz + q * .8); g.closePath(); } else g.arc(px, pz, q, 0, 7);
       g.fill();
       if (m.label) {
-        const y = pz - Math.max(S / 60 * u, 8 * cssPixel);
+        const y = pz - Math.max(q * 1.25, 5 * cssPixel) - 3 * cssPixel;
+        g.strokeText(m.label, px, y);
         g.fillStyle = '#fff'; g.fillText(m.label, px, y);
       }
     }
-    drawMapPins(g, this.pins, st, R, k, PIN);
+    drawMapPins(g, this.pins, st, R, k, PIN, displaySize);
     g.save(); g.translate((st.x + R) * k, (st.z + R) * k); g.scale(u, u); g.rotate(-st.heading + Math.PI); g.fillStyle = '#29e6ff'; g.beginPath(); g.moveTo(0, -S / 80); g.lineTo(S / 120, S / 100); g.lineTo(-S / 120, S / 100); g.closePath(); g.fill(); g.restore();
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `700 ${Math.round(S / 45)}px "M PLUS 1p",sans-serif`; g.textAlign = 'right'; g.fillText(`×${Z.toFixed(1)}`, S - S / 40, S - S / 40);
     this.legend(st);
