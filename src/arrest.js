@@ -89,7 +89,7 @@ export class Arrest {
     return `<div class="row small warning${c.grab > 0 ? ' urgent' : ''}"><span class="red">🚨 連行ロボ ${Math.round(d)}m${c.grab > 0 ? ` <strong>つかまれている ${Math.round(c.grab / A.grabTime * 100)}%</strong>` : ''}</span><span>${c.lost > 0 ? `見失わせて <b>${Math.ceil(A.giveUp - c.lost)}秒</b>` : '見られている'}</span></div>`;
   }
   marks(out) {
-    for (const c of this.chases) { out.push({ x: c.h.x, z: c.h.z, c: '#ffffff', s: 'tri', edge: true, blink: true, big: c.h.isPlayer, label: c.h.isPlayer ? '' : '連行対象' }); if (c.bot && !c.bot.dead) out.push({ x: c.bot.x, z: c.bot.z, c: '#4aa8ff', s: 'sq', edge: c.h.isPlayer, big: true, label: '連行ロボ' }); }
+    for (const c of this.chases) { out.push({ x: c.h.x, z: c.h.z, c: '#ffffff', s: 'tri', edge: true, blink: true, big: c.h.isPlayer, label: c.h.isPlayer ? '' : '連行対象', lg: '連行の対象' }); if (c.bot && !c.bot.dead) out.push({ x: c.bot.x, z: c.bot.z, c: '#4aa8ff', s: 'sq', edge: c.h.isPlayer, big: true, label: '連行ロボ', lg: '連行ロボ' }); }
   }
   tags(camera) {
     const g = this.g;
