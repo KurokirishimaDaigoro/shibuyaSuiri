@@ -48,7 +48,7 @@ export class Arrest {
       if (sees) c.seen = true; c.lost = sees || !c.seen ? 0 : c.lost + dt; /* 一度見つけてから見失った時間で数える（まだ見つけていない間は探し続ける） */
       if (c.lost > A.giveUp) { g.feed(h.isPlayer ? '連行ロボを振り切った（まだ疑われている）' : `連行ロボは${h.s}を見失った`, h.isPlayer ? 'ok' : 'warn'); if (c.log) c.log.out += '→ 逃げ切った'; this.release(c); continue; }
       /* つかまる：すぐそばに grabTime 秒。車の中では無理 */
-      if (d < A.grabR && !h.inCar) { c.grab += dt; if (h.isPlayer && c.grab - dt <= 0) g.feed('連行ロボにつかまれている！ 振りほどけ', 'bad'); } else c.grab = Math.max(0, c.grab - dt * 2);
+      if (d < A.grabR && !h.inCar && sees) { c.grab += dt; /* 建物の角越しにはつかめない（見通せるときだけ） */ if (h.isPlayer && c.grab - dt <= 0) g.feed('連行ロボにつかまれている！ 振りほどけ', 'bad'); } else c.grab = Math.max(0, c.grab - dt * 2);
       if (c.grab >= A.grabTime) { this.release(c, true); if (c.log) c.log.out += `→ 連行（${h.role === 'kuro' ? 'クロ' : 'シロ'}だった）`; g.arrestNow(h); continue; }
       this.move(b, h, sees, d, dt);
     }
