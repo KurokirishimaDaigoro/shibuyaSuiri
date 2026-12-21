@@ -25,6 +25,9 @@ const fs = require('node:fs');
         {x:200,z:54,s:'sq',c:'#ffd400',lg:'深夜バス'},
         {x:-90,z:-132,s:'sq',c:'#ff8a1a',lg:'工具セット'},
         {x:63,z:-184,s:'sq',c:'#b6ff3a',lg:'部品ケース'},
+        {x:235,z:-218,s:'sq',c:'#29e6ff',big:true,label:'補給',lg:'補給物資'},
+        {x:-242,z:42,s:'tri',c:'#ff3a5a',label:'アジト',lg:'ギャングのアジト'},
+        {x:174,z:237,s:'tri',c:'#ff2d8a',big:true,label:'恨み',lg:'恨みの相手'},
         {route:[[0,0],[-12,30],[-70,106]],c:'#29e6ff',lg:'部品箱までの道'}
       ];
       const ctx = cv.getContext('2d');
@@ -78,7 +81,10 @@ const fs = require('node:fs');
         const inBounds=rects.every(r=>r.left>=0 && r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight);
         const overlap=rects.some((a,i)=>rects.slice(i+1).some(b=>a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top));
         const legend = document.querySelector('#mapLegend');
-        return {inBounds,overlap,pins:hud.pins.length,overflow:legend.scrollWidth>legend.clientWidth,
+        const icon = name => [...legend.querySelectorAll('li')].find(li=>li.textContent===name)?.querySelector('i');
+        const shape = name => getComputedStyle(icon(name)).clipPath;
+        const distinct = shape('補給物資')!==shape('部品箱') && shape('ギャングのアジト')!==shape('恨みの相手');
+        return {distinct,inBounds,overlap,pins:hud.pins.length,overflow:legend.scrollWidth>legend.clientWidth,
           listed:legend.innerText.includes('部品箱') && legend.innerText.includes('ピン')};
       };
     `}});
@@ -105,6 +111,7 @@ const fs = require('node:fs');
       }
       const r=await page.evaluate(()=>window.metrics());
       console.log(width,height,r);
+      if(!r.distinct) failed.push('symbols-'+width);
       if(process.env.SHOTS) await page.screenshot({path:process.env.SHOTS+'/'+width+'.png'});
       if(!r.inBounds||r.overlap||r.overflow||r.pins!==3||!r.listed) failed.push(width);
       const dense=await page.evaluate(()=>window.denseCheck());
