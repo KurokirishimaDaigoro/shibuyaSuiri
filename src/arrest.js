@@ -11,7 +11,7 @@ export class Arrest {
   constructor(game) {
     this.g = game; this.chases = []; this.bots = [];
     for (let i = 0; i < 2; i++) {
-      const m = robotMesh(); m.scale.setScalar(T.arrest.scale); m.visible = false; game.scene.add(m);
+      const m = robotMesh(true); m.scale.setScalar(T.arrest.scale); m.visible = false; game.scene.add(m);
       const b = { kind: 'robot', police: true, arrestBot: true, mesh: m, x: 0, z: 0, h: 0, hp: T.arrest.hp, dead: true, active: false, r: .45 * T.arrest.scale, top: 2.05 * T.arrest.scale, ph: 0, speed: 0, path: null, pathT: 0, pi: 0, deadT: 0, id: 'arrest' + i };
       b.die = () => { b.dead = true; b.deadT = 0; game.combat.spark(b.x, 1.8, b.z, 0, 1, 0, 40, [6, 4, 1.5]); const c = this.chases.find(c => c.bot === b); if (c) { c.bot = null; c.wait = T.arrest.respawn; if (c.h.isPlayer || c.h.ai) game.feed(`連行ロボが壊された。${T.arrest.respawn}秒後に次のロボが来る`, 'warn'); } };
       this.bots.push(b);
