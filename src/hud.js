@@ -180,7 +180,7 @@ export class HUD {
     const cv = $('#bigmap'), pts = new Map(); let last = null, pinch = 0, moved = 0;
     const world = (e) => { const r = cv.getBoundingClientRect(), v = this.bigView(), R = this.W.R; return [v.cx + ((e.clientX - r.left) / r.width - .5) * 2 * R / v.z, v.cz + ((e.clientY - r.top) / r.height - .5) * 2 * R / v.z]; };
     cv.addEventListener('wheel', (e) => { e.preventDefault(); const [x, z] = world(e); this.bigZoom(e.deltaY < 0 ? 1.25 : 1 / 1.25, x, z); }, { passive: false });
-    cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); moved = 0; last = null; pinch = 0; });
+    cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); moved = 0; last = { x: e.clientX, y: e.clientY }; pinch = 0; }); /* 押した位置から動いた量を数える（すばやいドラッグでピンが置かれないように） */
     cv.addEventListener('pointermove', (e) => {
       if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, e); const v = this.bigView(), r = cv.getBoundingClientRect(), R = this.W.R;
       const L = [...pts.values()];
