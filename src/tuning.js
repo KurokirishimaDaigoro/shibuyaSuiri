@@ -3,7 +3,7 @@ export const T = {
   driving: { roadMin: .3, blockedSeconds: 3, cornerLookahead: 14, integrationHz: 120, maxSteps: 6 },
   // 試合の長さ（タイトル画面で選ぶ）：short＝7分半・封鎖速め、long＝これまでの10分・封鎖ゆっくり
   lengths: { short: { time: 450, closeFirst: 90, closeEvery: 75 }, long: { time: 600, closeFirst: 120, closeEvery: 100 } },
-  match: { time: 450, closeFirst: 90, closeEvery: 75, closeWarn: 70, closedDps: 22, kuro: 4, total: 12, busEvery: 120, busWait: 25, suddenDeath: 30, guardR: 6, meetingCooldown: 45, meetingTime: 22 },
+  match: { time: 450, closeFirst: 90, closeEvery: 75, closeWarn: 70, closedDps: 22, kuro: 4, total: 12, busEvery: 120, busWait: 25, suddenDeath: 30, guardR: 6, meetingCooldown: 45, meetingTime: 22, parity: 1 /* シロの人数がクロ×この値より少なくなるとクロの勝ち */ },
   hp: { human: 100, robot: 120, regenDelay: 6, regen: 4, healerRegen: 9 },
   weapons: {
     fist: { name: '素手', dmg: 22, range: 1.4, cd: .45, noise: 0 },

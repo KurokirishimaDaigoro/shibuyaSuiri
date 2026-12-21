@@ -1016,7 +1016,7 @@ export class Game {
     if (this.sites.every(s => !s.broken)) return this.endGame('shiro', '障害4か所をすべて修理した');
     if (kAct === 0) return this.endGame(esc2 >= 2 ? 'kuro' : 'shiro', esc2 >= 2 ? 'クロが逃げ切った' : esc2 ? `バスで逃げたクロは${esc2}人だけ（勝つには2人）。残りのクロは全員排除した` : 'クロを全員排除した'); /* 1人逃げた直後に「全員排除」と出ると矛盾して見える */
     if (esc2 >= 2) return this.endGame('kuro', 'クロが2人、深夜バスで逃げ切った');
-    if (sAlive <= kAct) return this.endGame('kuro', 'シロが減りすぎた');
+    if (sAlive < kAct * T.match.parity) return this.endGame('kuro', 'シロが減りすぎた'); /* シロがクロより少なくなったら（同数ではまだ続く。2026-12-21 kawa さんの判断で「以下」から変更） */
     if (this.sudden && this.escaped.some(h => h.escT === undefined)) { }
   }
   endGame(win, reason) {
