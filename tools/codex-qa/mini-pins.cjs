@@ -20,6 +20,24 @@ const assert = require('node:assert/strict');
         hud.drawMini({...st,inCar:true,kmh:100});
         return cv.toDataURL();
       };
+      window.checkDrive = () => {
+        const labels=[];
+        const text=g.fillText.bind(g);
+        g.fillText=(s,x,y,...args)=>{
+          if (/^[0-9]+$/.test(s)) labels.push(g.getTransform().transformPoint({x,y}));
+          text(s,x,y,...args);
+        };
+        const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+        hud.pins=[1,2,3].map(n=>({x:0,z:-300-n*50,n}));
+        hud.drawMini(st);
+        const separation=Math.min(gap(labels[0],labels[1]),gap(labels[1],labels[2]),gap(labels[0],labels[2]));
+        labels.length=0;
+        hud.pins=[{x:0,z:0,n:1}];
+        for(let i=200;i>=10;i--) hud.drawMini({...st,z:i*.8/hud.mapK});
+        const jump=Math.max(...labels.slice(1).map((p,i)=>gap(p,labels[i])));
+        const playerGap=Math.min(...labels.map(p=>gap(p,{x:200,y:200})));
+        return {separation,jump,playerGap};
+      };
       window.measurePins = () => {
         const stats=[];
         for(const kmh of [null,0,100]){
@@ -45,6 +63,9 @@ const assert = require('node:assert/strict');
     if(process.env.SHOT) fs.writeFileSync(process.env.SHOT,Buffer.from((await page.evaluate(()=>showPins())).split(',')[1],'base64'));
     const stats=await page.evaluate(()=>measurePins());
     console.table(stats);
+    const drive=await page.evaluate(()=>checkDrive());
+    console.log(drive);
+    assert.ok(drive.separation>=30 && drive.jump<=3 && drive.playerGap>=24);
     for(const s of stats) assert.ok(s.min >= s.max*.85 && s.min>0, '方角でピンが欠ける '+s.kmh);
   } finally {await browser.close();}
 })();

@@ -86,6 +86,7 @@ export function drawMiniPins(g, pins, st, k, zoom, size, color) {
   const scale = k / zoom;
   g.save();
   g.scale(zoom, zoom);
+  const heads = [];
   g.font = 'bold 18px sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -93,10 +94,27 @@ export function drawMiniPins(g, pins, st, k, zoom, size, color) {
   for (const p of pins) {
     const x = (p.x - st.x) * scale, y = (p.z - st.z) * scale;
     const d = Math.hypot(x, y);
-    const f = d > limit ? limit / d : 1;
-    const angle = d > limit - 30 ? Math.atan2(-x, y) : -st.camYaw;
+    // Swing the head away from the player on approach, without a one-frame flip.
+    const angle = Math.atan2(-x, y) + Math.PI * clamp((100 - d) / 68, 0, 1);
+    let tx = x, ty = y;
+    if (d > limit) {
+      // Off-map destinations on the same bearing share a ray. Stack them
+      // inwards, keeping the direction and all on-map coordinates intact.
+      const ux = x / d, uy = y / d;
+      let distance = limit - 18;
+      for (const head of heads) {
+        const lateral = ux * head.y - uy * head.x;
+        if (Math.abs(lateral) >= 32) continue;
+        const along = ux * head.x + uy * head.y;
+        const clearance = Math.sqrt(32 * 32 - lateral * lateral);
+        if (Math.abs(distance - along) < clearance) distance = along - clearance;
+      }
+      tx = ux * (distance + 18);
+      ty = uy * (distance + 18);
+    }
+    heads.push({x:tx + 18 * Math.sin(angle), y:ty - 18 * Math.cos(angle)});
     g.save();
-    g.translate(x*f, y*f);
+    g.translate(tx, ty);
     g.rotate(angle);
     g.beginPath();
     g.moveTo(0, 0);
