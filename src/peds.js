@@ -16,6 +16,11 @@ function part(g, p, joint = 0, jy = 0) {
   g.setAttribute('aJ', new THREE.BufferAttribute(a, 3));
   return g;
 }
+function distanceSq(x, z, focus) {
+  const dx = x - focus.x, dz = z - focus.z;
+  return dx * dx + dz * dz;
+}
+
 export function pedGeometry() {
   const B = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
   const ps = [
@@ -119,10 +124,10 @@ export class Crowd {
       let moving = true;
       if (p.dead) {
         // 倒れた人：しばらく残り、見えない所で起き上がって別の場所へ
-        p.deadT += dt; const far = Math.hypot(p.x - focus.x, p.z - focus.z) > 140;
+        p.deadT += dt; const far = distanceSq(p.x, p.z, focus) > 140 * 140;
         if (p.deadT > 120 || (p.deadT > 40 && far)) { p.dead = false; p.hp = 40; p.free = false; p.panic = 0; if (p.scr) { p.scr = false; } this.spawn(p, focus.x, focus.z, 120, 220); p.rx = p.x; p.rz = p.z; }
         else {
-          if (Math.hypot(p.x - focus.x, p.z - focus.z) >= 170) continue;
+          if (distanceSq(p.x, p.z, focus) >= 170 * 170) continue;
           const k = Math.min(1, p.deadT / .45);
           const slot = this.drawSlot(p, 0, 0);
           ob.position.set(p.x, .1 * k, p.z); ob.rotation.set(-p.fall * 1.45 * k * k, p.rh, 0, 'YXZ'); ob.scale.setScalar(1); ob.updateMatrix(); this.mesh.setMatrixAt(slot, ob.matrix); continue;
@@ -134,10 +139,10 @@ export class Crowd {
         if (p.panic > 0) { let dh = p.fleeH - p.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.h += dh * Math.min(1, dt * 5); }
         const nx = p.x + Math.sin(p.h) * sp * dt, nz = p.z + Math.cos(p.h) * sp * dt;
         if (this.W.buildingAt(nx, nz)) { p.h += 1.6 + this.R(); p.fleeH = p.h; } else { p.x = nx; p.z = nz; }
-        if (p.panic <= 0 && Math.hypot(p.x - focus.x, p.z - focus.z) > 70) { p.free = false; p.scr = false; this.spawn(p, focus.x, focus.z, 90, 200); p.rx = p.x; p.rz = p.z; }
+        if (p.panic <= 0 && distanceSq(p.x, p.z, focus) > 70 * 70) { p.free = false; p.scr = false; this.spawn(p, focus.x, focus.z, 90, 200); p.rx = p.x; p.rz = p.z; }
         p.rx = p.x; p.rz = p.z; let dh = p.h - (p.rh ?? p.h); dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.rh = (p.rh ?? p.h) + dh * Math.min(1, dt * 10);
         p.ph += dt * sp * (p.panic > 0 ? 2.4 : 4.2);
-        if (Math.hypot(p.rx - focus.x, p.rz - focus.z) >= 170) continue;
+        if (distanceSq(p.rx, p.rz, focus) >= 170 * 170) continue;
         const slot = this.drawSlot(p, p.panic > 0 ? 1 : .55, p.panic <= 0 && p.um < rain * 1.1 - .1 ? 1 : 0);
         ob.position.set(p.rx, 0, p.rz); ob.rotation.set(p.panic > 0 ? .2 : 0, p.rh, 0, 'YXZ'); const sc = .93 + (p.i % 7) * .025; ob.scale.set(sc, sc, sc); ob.updateMatrix(); this.mesh.setMatrixAt(slot, ob.matrix); continue;
       }
@@ -155,8 +160,7 @@ export class Crowd {
           else { p.x += dx / d * sp * dt; p.z += dz / d * sp * dt; p.h = Math.atan2(dx, dz); }
         }
       } else {
-        const dF = Math.hypot(p.x - focus.x, p.z - focus.z);
-        if (dF > 230) { this.spawn(p, focus.x, focus.z, 90, 200); }
+        if (distanceSq(p.x, p.z, focus) > 230 * 230) { this.spawn(p, focus.x, focus.z, 90, 200); }
         p.s += p.sp * dt;
         if (p.s >= p.e.len) {
           const n = p.dir > 0 ? p.e.b : p.e.a; const opts = this.W.nodeEdges[n].filter(i => this.W.edges[i] !== p.e && !this.W.edges[i].elev && (this.W.edges[i].drive || this.W.edges[i].cls === 'footway' || this.W.edges[i].cls === 'pedestrian'));
@@ -177,7 +181,7 @@ export class Crowd {
       if (p.dodge > 0 && !p.scr) { p.rx = p.x; p.rz = p.z; }
       let dh = p.h - (p.rh ?? p.h); dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.rh = (p.rh ?? p.h) + dh * Math.min(1, dt * 8);
       if (moving) p.ph += dt * p.sp * 4.2 * (p.dodge > 0 ? 2 : 1);
-      if (Math.hypot(p.rx - focus.x, p.rz - focus.z) >= 170) continue;
+      if (distanceSq(p.rx, p.rz, focus) >= 170 * 170) continue;
       const slot = this.drawSlot(p, moving ? .55 : 0, p.um < rain * 1.1 - .1 ? 1 : 0);
       ob.position.set(p.rx, 0, p.rz); ob.rotation.set(0, p.rh, 0, 'YXZ'); const sc = .93 + (p.i % 7) * .025; ob.scale.set(sc, sc, sc); ob.updateMatrix(); this.mesh.setMatrixAt(slot, ob.matrix);
     }
