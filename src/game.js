@@ -297,7 +297,7 @@ export class Game {
     for (const s of this.sites) { s.broken = true; s.prog = 0; s.parts = 0; s.need = T.repair.parts; s.worker = null; s.sab = 0; s.sabT = undefined; }
     for (const h of this.all) { if (!h.partMesh) { h.partMesh = partMesh(); h.root.add(h.partMesh); } h.part = 0; }
     for (const p of this.pickups) { p.drop = false; p.holder = null; p.freeAt = null; this.placePickup(p); }
-    this.koban.used = false; this.bodies = []; this.log = []; this.feedList = []; this.time = T.match.time; this.elapsed = 0; this.sudden = false; this.suddenT = 0; this.meetCd = 25; this.meeting = null; this.ended = false;
+    this.koban.used = false; this.bodies = []; this.log = []; this.feedList = []; this.time = T.match.time; this.elapsed = 0; this.sudden = false; this.suddenT = 0; this.meetCd = 25; this.meeting = null; this.meetLog = []; this.ended = false;
     this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = []; this.evT = T.events.first; this.tips = []; this.dark = null; this.check = null; this.evN = 0; this.evBag = null; this.lastEv = null; this.lastHeard = null;
     this.police.reset(); this.combat.clearEffects(); this.repairT = 0; this.changeT = 0; this.active = true; this.watch = { mobs: 0, named: 0 }; this.wT = 0;
     $('#ghud').hidden = false; $('#feed').innerHTML = '';
@@ -1152,11 +1152,12 @@ export class Game {
     const M = this.meeting, el = $('#meet'), P = this.player;
     if (first) {
       el.hidden = false;
-      el.innerHTML = `<div class="mc"><div class="mh">緊急会議</div><div class="mr">${esc(M.reason)}</div><div class="mg">${this.all.map(h => {
+      el.innerHTML = `<div class="mc"><div class="mh">緊急会議</div><div class="mr">${esc(M.reason)}<button class="msum">要約を見る</button></div><div class="msumm" hidden></div><div class="mg">${this.all.map(h => {
         const dead = h.dead || h.gone; const mate = P.role === 'kuro' && h.role === 'kuro' && !h.isPlayer;
         return `<button class="mp${dead ? ' dead' : ''}${h.isPlayer ? ' me' : ''}${mate ? ' mate' : ''}" data-i="${h.cid}" ${dead || h.isPlayer || P.dead || P.ghost ? 'disabled' : ''}><i style="background:${cssHex(h.def.jacket)};box-shadow:0 0 0 2px ${cssHex(h.def.accent)}"></i><b>${esc(h.s)}</b><small>${dead ? (h.gone === 'escaped' ? '逃亡' : h.gone === 'arrested' ? '連行' : '死亡') : h.isPlayer ? 'あなた' : mate ? 'クロ仲間' : ''}</small><span class="vt"></span></button>`; }).join('')}</div>
         <div class="mchat"></div><div class="mf"><span class="mtime"></span><button class="mskip">投票をスキップ</button></div></div>`;
       el.querySelectorAll('.mp').forEach(b => b.onclick = () => { if (M.phase !== 'talk' || M.my !== undefined) return; M.my = this.all.find(h => h.cid === +b.dataset.i); b.classList.add('pick'); el.querySelector('.mskip').disabled = true; this.sound.ui('pick'); });
+      el.querySelector('.msum').onclick = () => { const on = !el.querySelector('.mc').classList.toggle('sum'); el.querySelector('.msumm').hidden = on; el.querySelector('.msum').textContent = on ? '要約を見る' : '発言に戻る'; if (!on) this.renderSummary(); this.sound.ui('pick'); };
       el.querySelector('.mskip').onclick = () => { if (M.phase !== 'talk' || M.my !== undefined || P.ghost) return; M.my = null; el.querySelector('.mskip').classList.add('pick'); };
       const F = this.meetingFacts?.alibi;
       if (F && P.role === 'kuro' && !P.ghost && !P.dead) { const d = document.createElement('div'); d.className = 'ml sys malib'; d.innerHTML = `あなたの居場所を話す：<button data-l="0">本当：${esc(F.truth)}</button><button data-l="1">嘘：${esc(F.fake)}</button>`;
@@ -1168,6 +1169,7 @@ export class Game {
     if (M.phase === 'talk') {
       M.t -= dt; M.lineT -= dt;
       if (M.lineT <= 0 && M.shown < M.lines.length) { M.lineT = Math.max(.55, Math.min(1.3, (T.match.meetingTime - 8) / M.lines.length)); /* 発言が多い会議でも投票前に全部出す */ const [h, txt] = M.lines[M.shown++]; const d = document.createElement('div'); d.className = 'ml' + (h ? '' : ' sys'); d.innerHTML = h ? `<i style="background:${cssHex(h.def.jacket)}"></i><b>${esc(h.s)}</b>「${esc(txt)}」` : esc(txt); el.querySelector('.mchat').appendChild(d); const ma = el.querySelector('.malib'); if (ma) el.querySelector('.mchat').appendChild(ma); /* まだ選んでいない居場所の選択肢は、いつも発言の一番下に置く（自動で下へ送られても見える） */ el.querySelector('.mchat').scrollTop = 1e5; }
+      if (el.querySelector('.mc.sum') && M.sumShown !== M.shown) this.renderSummary();
       el.querySelector('.mtime').textContent = `投票まで ${Math.ceil(M.t)} 秒`;
       if (M.t <= 0 || (M.my !== undefined && M.shown >= M.lines.length && M.t < T.match.meetingTime - 6)) this.tally();
     } else { M.t -= dt; if (M.t <= 0) this.endMeeting(); }
@@ -1197,8 +1199,26 @@ export class Game {
     else { const h = this.all.find(o => o.cid === top); M.out = h; out.innerHTML = `<b>${esc(h.name)}</b> は連行された。<br>${esc(h.s)}は <span class="${h.role}">${h.role === 'kuro' ? 'クロ' : 'シロ'}</span> だった。`; }
     el.querySelector('.mc').appendChild(out); el.querySelector('.mskip').disabled = true;
   }
+  /* 会議の要約：ここまでに出た発言を、名前が挙がった人ごとにまとめる（疑いの強さは発言から付いた点数の目安）。名前の出ない目撃・タレコミは「手がかり」に。前の会議の結果も下に残す */
+  summaryData(M, upto) {
+    const shown = M.lines.slice(0, upto), P = this.player, V = T.vote;
+    const people = M.alive.map(h => ({ h, says: shown.filter(([s, t]) => s !== h && t.includes(h.s)).map(([s, t]) => [s, t]), sc: M.score.get(h) || 0 })).filter(r => r.says.length).sort((a, b) => b.sc - a.sc);
+    const lvl = (sc) => sc >= V.sumStrong ? ['強い', 'hi'] : sc >= V.sumMid ? ['中くらい', 'mid'] : sc > 0 ? ['弱い', 'lo'] : sc < 0 ? ['かばわれている', 'ok'] : ['ほぼなし', 'lo'];
+    return { people: people.map(r => ({ ...r, lvl: upto < M.lines.length ? ['発言の途中', 'lo'] : lvl(r.sc) })), /* 点数は全発言から付くので、全部出るまでは強さを出さない（先の発言がばれないように） */ clues: shown.filter(([s]) => !s).map(([, t]) => t), me: P };
+  }
+  renderSummary() {
+    const M = this.meeting, el = $('#meet .msumm'); if (!M || !el) return; M.sumShown = M.shown; const D = this.summaryData(M, M.shown);
+    const who = (h) => `<i style="background:${cssHex(h.def.jacket)}"></i><b>${esc(h.s)}</b>${h.isPlayer ? '（あなた）' : ''}`;
+    let s = `<div class="sm-h">疑われている人</div>`;
+    s += D.people.length ? D.people.map(r => `<div class="sm-p"><div class="sm-n">${who(r.h)}<span class="sm-l ${r.lvl[1]}">疑い：${r.lvl[0]}</span></div>${r.says.map(([s, t]) => `<div class="sm-q">${s ? esc(s.s) + '：' : ''}${esc(t)}</div>`).join('')}</div>`).join('') : `<div class="sm-q">まだ誰の名前も挙がっていない</div>`;
+    if (D.clues.length) s += `<div class="sm-h">手がかり（目撃・タレコミ）</div>` + D.clues.map(t => `<div class="sm-q">${esc(t)}</div>`).join('');
+    if (M.shown < M.lines.length) s += `<div class="sm-q sm-w">発言はまだ続いています（${M.shown}/${M.lines.length}）</div>`;
+    if (this.meetLog.length) s += `<div class="sm-h">これまでの会議</div>` + this.meetLog.map(L => `<div class="sm-q">${L.n}回目（${esc(L.at)}）：${esc(L.reason)} → ${esc(L.out)}${L.top.length ? `。名前が挙がった：${esc(L.top.join('、'))}` : ''}</div>`).join('');
+    el.innerHTML = s;
+  }
   endMeeting() {
     const M = this.meeting; this.meeting = null; $('#meet').hidden = true;
+    { const D = this.summaryData(M, M.lines.length); const left = Math.max(0, this.time); this.meetLog.push({ n: this.meetLog.length + 1, at: `残り${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, reason: M.reason, out: M.out ? `${M.out.s}を連行（${M.out.role === 'kuro' ? 'クロ' : 'シロ'}だった）` : '誰も連行されなかった', top: D.people.filter(r => r.sc > 0).slice(0, 3).map(r => r.h.s) }); }
     // 遺体は片付けられる（Among Usと同じ）
     for (const b of this.bodies) { b.reported = true; if (b.v.dead) b.v.root.visible = false; if (b.corpse) b.corpse.visible = false; b.cleared = true; }
     if (M.out) { const h = M.out; h.gone = 'arrested'; for (const k of this.all) if (k.role === 'kuro' && k.grudge === h && !k.grudgeDone) k.grudgeLost = 'arrested'; /* 恨みの相手が連行されても恨みは晴れない */ h.root.visible = false; this.combat.remove(h); this.police.clear(h); if (h.isPlayer) this.toGhost('あなたは連行された'); else { const kuro = h.role === 'kuro'; const said = kuro ? (h.motive ? h.motive[2].replace('{t}', h.grudge?.s || 'あいつ') : 'ばれたか') : (h.def.inno || 'おれじゃない……');
