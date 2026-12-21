@@ -52,6 +52,18 @@ const fs = require('node:fs');
         hud.bigView().z=2.2;
         return tests;
       };
+      window.denseCheck = () => {
+        const side=cv.getBoundingClientRect().width, scale=2*hud.W.R/(hud.bigView().z*side);
+        const st=hud.bigSt;
+        // Put the cyan box directly under the normal tag, then three pins close to the top.
+        hud.pins=[{x:0,z:0,n:1}];
+        hud.drawBigMap({...st,marks:[{x:0,z:-36*scale,s:'sq',c:'#29e6ff'}]});
+        const pixel=ctx.getImageData(cv.width/2,cv.height*(.5-36/side),1,1).data;
+        hud.pins=[-25,0,25].map((x,i)=>({x:x*scale,z:(12-side/2)*scale,n:i+1}));
+        captions=[];
+        hud.drawBigMap(st);
+        return {box:pixel[0]<90 && pixel[1]>200 && pixel[2]>230, cluster:captions.length===3 && captions.every(Boolean)};
+      };
       window.preview = () => {
         document.body.classList.toggle('touch',innerWidth<1000);
         hud.pins=[]; hud.pinN=0;
@@ -83,6 +95,9 @@ const fs = require('node:fs');
       console.log(width,height,r);
       if(process.env.SHOTS) await page.screenshot({path:process.env.SHOTS+'/'+width+'.png'});
       if(!r.inBounds||r.overlap||r.overflow||r.pins!==3||!r.listed) failed.push(width);
+      const dense=await page.evaluate(()=>window.denseCheck());
+      if(!dense.box) failed.push('box-'+width);
+      if(!dense.cluster) failed.push('cluster-'+width);
       const edges=await page.evaluate(()=>window.edgeCheck());
       if(!edges.every(Boolean)) failed.push('edge-'+width);
       await page.locator('#mapPinClr').click();
