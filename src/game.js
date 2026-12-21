@@ -940,7 +940,7 @@ export class Game {
     if (h.grudgeDone || this.sudden) {
       const dx = B.x + B.dx * 3.6 + B.dz * 1.6, dz = B.z + B.dz * 3.6 - B.dx * 1.6; const d = Math.hypot(dx - h.x, dz - h.z);
       /* 懸賞で拳銃が買えるなら、バスの前に店で拳銃を買う（見張りのシロと戦うため。店の記録に服の色が残る危険はある） */
-      if (!this.sudden && !h.inCar && !h.hasGun && (h.money || 0) >= T.shop.price.gun) { let sp = null, sd = T.shop.aiDetour; for (const s of this.shop.shops) { const q = Math.hypot(s.x - h.x, s.z - h.z); if (q < sd) { sd = q; sp = s; } } if (sp) { if (A.st !== 'shop' || !A.path) this.goTo(h, sp.x, sp.z, 'shop', sd > 40); return; } }
+      if (!this.sudden && !h.inCar && !h.hasGun && (h.money || 0) >= T.shop.price.gun) { let sp = null, sd = T.shop.aiDetour; for (const s of this.shop.shops) { if (this.avoid(s.x, s.z)) continue; /* 封鎖中・予告中の地区の店には行かない */ const q = Math.hypot(s.x - h.x, s.z - h.z); if (q < sd) { sd = q; sp = s; } } if (sp) { if (A.st !== 'shop' || !A.path) this.goTo(h, sp.x, sp.z, 'shop', sd > 40); return; } }
       if (h.inCar) { if (d < 35) { this.aiExitCar(h); return; } if (A.st !== 'drive-bus' || !A.path) this.driveTo(h, dx - B.dx * 25, dz - B.dz * 25, 'drive-bus'); return; }
       if (d > 160 && A.st !== 'bus' && this.elapsed > (A.noCarUntil || 0)) { const c = this.freeCarNear(h.x, h.z, 35); if (c) { if (Math.hypot(c.rx - h.x, c.rz - h.z) < 3.5) { this.aiEnterCar(h, c); return; } if (A.st !== 'tocar' || !A.path) { this.goTo(h, c.rx, c.rz, 'tocar', true); A.car = c; } return; } }
       const gd = this.busGuard();
