@@ -3,7 +3,7 @@ export const T = {
   driving: { roadMin: .3, blockedSeconds: 3, cornerLookahead: 14, integrationHz: 120, maxSteps: 6 },
   // 試合の長さ（タイトル画面で選ぶ）：short＝7分半・封鎖速め、long＝これまでの10分・封鎖ゆっくり
   lengths: { short: { time: 450, closeFirst: 90, closeEvery: 75 }, long: { time: 600, closeFirst: 120, closeEvery: 100 } },
-  match: { time: 450, closeFirst: 90, closeEvery: 75, closeWarn: 70, closedDps: 22, kuro: 4, total: 12, busEvery: 120, busWait: 25, suddenDeath: 30, guardR: 6, meetingCooldown: 45, meetingTime: 22 },
+  match: { time: 450, closeFirst: 90, closeEvery: 75, closeWarn: 70, closedDps: 22, kuro: 4, total: 12, busEvery: 120, busWait: 25, suddenDeath: 30, guardR: 6, meetingCooldown: 45, meetingTime: 22, parity: 1 /* シロの人数がクロ×この値より少なくなるとクロの勝ち */ },
   hp: { human: 100, robot: 120, regenDelay: 6, regen: 4, healerRegen: 9 },
   weapons: {
     fist: { name: '素手', dmg: 22, range: 1.4, cd: .45, noise: 0 },
@@ -48,7 +48,7 @@ export const T = {
   shop: { at: [[20, -20, '回収センター直営店'], [-95, -60, '闇の自販機'], [60, -120, '駅裏の質屋']], price: { gun: 6000, ammo: 1500, knife: 2500, med: 2000, disguise: 3000, goggle: 6000 }, gunAmmo: 12, aiR: 14, aiKeep: 0, logWindow: 150 },
   /* 識別ゴーグル：1試合に stock 個まで売る。range m 以内の前方の1人を time 秒で調べる。voteWeight＝AI の証言の疑いの重み */
   goggle: { stock: 2, range: 9, time: 2, voteWeight: 2.5 }, /* 2.5＝防犯カメラの「1人だけ映った」（camSolo 2）より少し強いが、それだけで連行が決まるほどではない */
-  ghost: { walk: 6, run: 16, height: 2.4 }, // 死後の幽霊観戦：移動の速さ（m/秒）と目線の高さ
+  ghost: { walk: 6, run: 16, height: 2.4, repairMul: .5, breaks: 1 }, // 死後の幽霊：移動の速さ（m/秒）と目線の高さ。シロの幽霊は部品の取り付けを repairMul 倍の速さで続けられ、クロの幽霊は修理済みの障害を breaks 回だけ壊せる
   under: { car: 5.5, walk: 3.5, minThick: 3, pillarGap: 6, roadClear: 2.5, walkClear: 1.2, pillarW: .9 },
   car: { dmgPerMps: 10, minSpeed: 5, aiSpeed: 12, aiRam: 15, aiTakeDist: 140, aiFrom: 60, aiRetry: 45 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
 };

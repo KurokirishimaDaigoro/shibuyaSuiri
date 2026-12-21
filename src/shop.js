@@ -51,7 +51,7 @@ export class Shop {
   }
   buy(h, k) {
     const it = this.items(h).find(i => i[0] === k); if (!it || it[3] || (h.money || 0) < it[2]) return false;
-    h.money -= it[2]; const g = this.g, W = T.weapons.gun;
+    h.money -= it[2]; const g = this.g, W = T.weapons.gun, cw = h.cw; /* 買ったときに着ている服の色（変装は着替える前の色） */
     if (k === 'gun') { h.hasGun = true; h.mag = W.mag; h.ammo = W.mag + T.shop.gunAmmo; }
     else if (k === 'ammo') h.ammo += W.mag;
     else if (k === 'knife') h.hasKnife = true;
@@ -59,12 +59,12 @@ export class Shop {
     else if (k === 'disguise') this.disguise(h);
     else if (k === 'goggle') { h.goggle = 1; this.goggleStock--; }
     /* 武器・弾・変装は店の記録に服の色が残る（変装は着替える前の色）。会議の手がかりになる */
-    if (['gun', 'ammo', 'knife', 'disguise'].includes(k)) this.log.push({ t: g.elapsed, k, cw: h.lastCw || h.cw, who: h });
+    if (['gun', 'ammo', 'knife', 'disguise'].includes(k)) this.log.push({ t: g.elapsed, k, cw, who: h });
     if (h.isPlayer) { g.sound.ui('pick'); g.feed(`🛒 ${it[1]}を買った（${yen(it[2])}）　残り ${yen(h.money)}`, 'ok'); }
     return true;
   }
   disguise(h) {
-    const g = this.g; h.lastCw = h.cw;
+    const g = this.g;
     if (h.isPlayer) { g.changeT = 0; g.changeClothes(h); return; }
     const c = g.all.map(o => o.def).filter(d => d.jacket !== h.color); const d = c[Math.floor(g.R() * c.length)]; if (!d) return;
     h.color = d.jacket; h.cw = d.cw; h.setJacket?.(d.jacket);
@@ -129,8 +129,8 @@ export class Shop {
   /* 会議の手がかり：店の記録とゴーグルの証言。add(相手, 点数) は疑いの点数 */
   meetingLines(alive, add, ago) {
     const g = this.g, out = [];
-    const recent = this.log.filter(L => g.elapsed - L.t < T.shop.logWindow && ['gun', 'ammo', 'knife'].includes(L.k));
-    if (recent.length) { const L = recent[recent.length - 1]; out.push([null, `店の記録（${ago(g.elapsed - L.t)}）：「${L.cw}の服」の客が${L.k === 'gun' ? '拳銃' : L.k === 'ammo' ? '拳銃の弾' : 'ナイフ'}を買っていった`]); }
+    const recent = this.log.filter(L => g.elapsed - L.t < T.shop.logWindow && ['gun', 'ammo', 'knife', 'disguise'].includes(L.k));
+    if (recent.length) { const L = recent[recent.length - 1]; out.push([null, `店の記録（${ago(g.elapsed - L.t)}）：「${L.cw}の服」の客が${L.k === 'gun' ? '拳銃' : L.k === 'ammo' ? '拳銃の弾' : L.k === 'disguise' ? '変装セット' : 'ナイフ'}を買っていった`]); }
     for (const h of alive) {
       const s = h.goggleSaw; if (!s || s.told || h.isPlayer) continue; s.told = true;
       if (h.role === 'shiro') { out.push([h, s.role === 'kuro' ? `識別ゴーグルで見た。${s.who.s}は人間だ。狩人がいる` : `識別ゴーグルで見た。${s.who.s}はアンドロイドだった`]); add(s.who, s.role === 'kuro' ? T.goggle.voteWeight : -T.goggle.voteWeight * .5); }
