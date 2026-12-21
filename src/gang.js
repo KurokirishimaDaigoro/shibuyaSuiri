@@ -130,7 +130,7 @@ export class Gang {
   openVault() {
     const g = this.g, P = g.player, V = this.vault; V.open = true; for (const d of V.mesh.userData.dials) if (d.geometry.type === 'SphereGeometry') d.material.color.setRGB(.3, 5, 1); /* ランプだけ緑に（金庫の鋼材は共有の材質なので触らない） */
     P.hasGun = true; P.ammo = Math.max(P.ammo || 0, T.weapons.gun.mag + T.weapons.gun.reserve); P.mag = T.weapons.gun.mag; P.hp = P.maxHp;
-    const k = [...g.kills].reverse().find(k => k.killer?.def && k.killer.role === 'kuro' && k.kcw); /* タレコミと同じく「恨みを持つ者」の服だけを残す（正当防衛のシロを映さない） */
+    const k = [...g.kills].reverse().find(k => k.killer?.def && k.killer.role === 'kuro' && k.kcw); /* タレコミと同じく「獲物を狙う者」の服だけを残す（正当防衛のシロを映さない） */
     const clue = k ? `アジトの防犯カメラ：${k.zone}で${k.v.s}が倒れたころ、「${k.kcw}の服」の人物が映っていた` : 'アジトの防犯カメラには、まだ何も映っていない';
     if (k) g.tips.push({ cw: k.kcw, t: g.elapsed });
     g.fx.banner('金庫が開いた', '拳銃と弾を手に入れた', 'win'); g.feed(clue, 'warn'); g.sound.ui('done');

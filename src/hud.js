@@ -163,7 +163,7 @@ export class HUD {
     g.drawImage(this.mapImg, -(st.x + R) * k, -(st.z + R) * k);
     // 目標
     if (st.target) { const tx = (st.target.x - st.x) * k, tz = (st.target.z - st.z) * k; const r = S / 2 * zoom - 10; const d = Math.hypot(tx, tz); const f = d > r ? r / d : 1; g.fillStyle = '#ffd400'; g.shadowColor = '#ffd400'; g.shadowBlur = 12; g.beginPath(); g.arc(tx * f, tz * f, (7 + Math.sin(this.t * 8) * 2) * zoom, 0, 7); g.fill(); g.shadowBlur = 0; }
-    // ゲームの印（障害・バス・恨みの相手・警察など）。edge:true は円の縁に貼り付けて方向を示す
+    // ゲームの印（障害・バス・獲物・警察など）。edge:true は円の縁に貼り付けて方向を示す
     // 封鎖された地区（格子の塗り）
     /* ルート（シロ：部品箱・障害まで）。点線を流して進む向きを見せる */
     if (st.marks) for (const m of st.marks) { if (!m.route) continue; g.save(); g.strokeStyle = m.c; g.globalAlpha = .9; g.lineWidth = 3.2 * zoom; g.lineJoin = g.lineCap = 'round'; g.setLineDash([7 * zoom, 5 * zoom]); g.lineDashOffset = -this.t * 22 * zoom; g.shadowColor = m.c; g.shadowBlur = 6; g.beginPath(); m.route.forEach(([x, z], i) => { const px = (x - st.x) * k, pz = (z - st.z) * k; if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.stroke(); g.restore(); }
