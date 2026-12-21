@@ -1,6 +1,6 @@
 // HUD：ミニマップ、速度・時刻・天気、地名、操作案内、全体地図、浮かぶ地名ラベル
 import * as THREE from 'three';
-import { drawMapPins } from './mapPins.js';
+import { drawMapPins, drawMiniPins } from './mapPins.js';
 import { MAJOR } from './world.js';
 import { T } from './tuning.js';
 const PIN = '#c77dff'; /* ピンの色（ほかの印と重ならない色） */
@@ -192,8 +192,7 @@ export class HUD {
       if (m.s !== 'x') g.fill(); g.restore(); g.shadowBlur = 0;
     }
     /* ピン：範囲の外なら円の縁に出して方向を示す */
-    for (const p of this.pins) { let tx = (p.x - st.x) * k, tz = (p.z - st.z) * k; const r = S / 2 * zoom - 12, d = Math.hypot(tx, tz); if (d > r) { tx *= r / d; tz *= r / d; }
-      g.save(); g.translate(tx, tz); g.rotate(-st.camYaw); g.scale(zoom, zoom); g.fillStyle = PIN; g.shadowColor = PIN; g.shadowBlur = 8; g.beginPath(); g.moveTo(0, 0); g.lineTo(-4, -9); g.arc(0, -10.5, 4.6, Math.PI * .8, Math.PI * .2); g.closePath(); g.fill(); g.restore(); }
+    drawMiniPins(g, this.pins, st, k, zoom, S, PIN);
     g.restore();
     // 自分
     g.save(); g.translate(S / 2, S / 2); g.rotate(-st.heading + st.camYaw + Math.PI);

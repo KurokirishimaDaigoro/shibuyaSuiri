@@ -76,3 +76,46 @@ export function drawMapPins(g, pins, player, R, k, color, size, labelBounds) {
   }
   g.restore();
 }
+
+// The context is centred on the player, rotated with the camera and scaled by 1/zoom.
+// Keep the tip on the destination ray. At the rim the head faces inwards, leaving
+// room for the north indicator. Numbers stay upright in screen space.
+export function drawMiniPins(g, pins, st, k, zoom, size, color) {
+  if (!pins.length) return;
+  const limit = size / 2 - 24;
+  const scale = k / zoom;
+  g.save();
+  g.scale(zoom, zoom);
+  g.font = 'bold 18px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  for (const p of pins) {
+    const x = (p.x - st.x) * scale, y = (p.z - st.z) * scale;
+    const d = Math.hypot(x, y);
+    const f = d > limit ? limit / d : 1;
+    const angle = d > limit - 30 ? Math.atan2(-x, y) : -st.camYaw;
+    g.save();
+    g.translate(x*f, y*f);
+    g.rotate(angle);
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(-10, -10);
+    g.arc(0, -18, 13, Math.PI*.79, Math.PI*.21);
+    g.closePath();
+    g.strokeStyle = '#100821';
+    g.lineWidth = 5;
+    g.stroke();
+    g.fillStyle = color;
+    g.fill();
+    g.strokeStyle = '#fff';
+    g.lineWidth = 1.5;
+    g.stroke();
+    g.translate(0, -18);
+    g.rotate(-angle - st.camYaw);
+    g.fillStyle = '#160926';
+    g.fillText(String(p.n), 0, 1, 19);
+    g.restore();
+  }
+  g.restore();
+}
