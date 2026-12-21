@@ -313,12 +313,12 @@ export class Game {
   /* 死んだ・連行されたあと：幽霊になって試合の結末まで見て回る（Among Us と同じ）。遺体は死んだ場所に残す */
   toGhost(reason) {
     const P = this.player; if (P.ghost || this.ended) return;
-    P.ghost = { reason, t: 0, corpse: null, free: !P.dead }; document.body.classList.add('ghost'); this.combat.remove(P); this.police.clear(P);
+    P.ghost = { reason, t: 0, corpse: null, free: !P.dead, breaks: T.ghost.breaks }; P.part = 0; document.body.classList.add('ghost'); this.combat.remove(P); this.police.clear(P);
     if (!this.ghostMesh) { const m = new THREE.Mesh(new THREE.SphereGeometry(.14, 14, 10), new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: .6, blending: THREE.AdditiveBlending, depthWrite: false })); m.add(new THREE.Mesh(new THREE.SphereGeometry(.3, 14, 10), new THREE.MeshBasicMaterial({ color: 0x6fb8ff, transparent: true, opacity: .14, blending: THREE.AdditiveBlending, depthWrite: false }))); this.scene.add(m); this.ghostMesh = m; }
     this.ghostMesh.visible = false;
     if (!this.gEndBound) { this.gEndBound = true; document.addEventListener('click', (e) => { if (e.target.closest?.('.gEnd') && this.player.ghost && !this.ended) this.endGame(null, this.player.ghost.reason + '（観戦を終えた）'); }); }
     this.fx.banner(reason, '幽霊になって街を見て回れる。試合の結末を見届けよう', 'lose');
-    this.feed('👻 あなたは幽霊になった。誰にも見えず、何にも触れられない。建物もすり抜けられる', 'warn'); this.feed('👻 幽霊には、誰がクロか見える（赤い「クロ」の札）', 'warn');
+    this.feed(P.role === 'shiro' ? `👻 あなたは幽霊になった。誰にも見えず、建物もすり抜けられる。部品箱と障害には触れられる（取り付けは${T.ghost.repairMul}倍の速さ）` : `👻 あなたは幽霊になった。誰にも見えず、建物もすり抜けられる。修理済みの障害を${T.ghost.breaks}か所だけ、誰にも見られずに壊せる`, 'warn'); this.feed('👻 幽霊には、誰がクロか見える（赤い「クロ」の札）', 'warn');
   }
   ghostUpdate(dt) {
     const P = this.player, G = P.ghost; if (!G) return; G.t += dt;
@@ -426,7 +426,8 @@ export class Game {
   // ---- プレイヤーの操作 ----
   // a: { attack, aim, weaponNext, weapon(1-3), reload, interactDown, interactHeld }  aimRay: {o, d, skip}
   playerActions(dt, a, aimRay) {
-    const P = this.player; if (!this.active || P.dead || P.ghost || this.meeting || this.ended) return;
+    const P = this.player; if (P.ghost) { if (this.active && P.ghost.free && !this.meeting && !this.ended) this.ghostActions(dt, a); else this.ctxAct = this.holding = null; return; }
+    if (!this.active || P.dead || this.meeting || this.ended) return;
     P.cd = Math.max(0, (P.cd || 0) - dt); P.firing = Math.max(0, (P.firing || 0) - dt);
     if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) { const n = Math.min(T.weapons.gun.mag - P.mag, P.ammo - P.mag); P.mag += Math.max(0, n); } }
     const list = ['fist', ...(P.hasKnife ? ['knife'] : []), ...(P.hasGun ? ['gun'] : [])];
@@ -457,6 +458,29 @@ export class Game {
       if (c.hold) { if (a.interactHeld) { c.run(dt); this.holding = c; } else this.holding = null; }
       else if (a.interactDown) c.run();
     } else this.holding = null;
+  }
+  /* 幽霊の行動（Among Us の幽霊がタスクを続けられるのと同じ）。シロ：部品箱で部品を受け取り、障害に半分の速さで取り付ける。クロ：修理済みの障害を1か所だけ壊せる。生きている人が作業中の障害には触れない */
+  ghostActions(dt, a) {
+    const P = this.player, G = P.ghost, near = (o, r) => Math.hypot(o.x - P.x, o.z - P.z) < r; let c = null;
+    for (const s of this.sites) {
+      if (!near(s, 2.6)) continue;
+      const busy = s.worker && !s.worker.ghost && s.worker !== P && this.elapsed - s.workT < .4;
+      if (P.role === 'shiro' && s.broken) c = !P.part ? { label: `👻 部品が必要（${s.parts}/${s.need}）：部品箱で受け取る`, key: '—', run: () => { } } : busy ? { label: `${s.worker.s}が作業中`, key: '—', run: () => { } }
+        : { label: `👻 部品を取り付ける：${s.name}（${s.parts}/${s.need}）`, key: 'E長押し', hold: true, pv: () => s.prog, run: (dt) => this.ghostWork(s, P, dt) };
+      else if (P.role === 'kuro' && !s.broken) c = G.breaks > 0 ? { label: `👻 誰にも見られずに壊す：${s.name}（あと${G.breaks}回）`, key: 'E長押し', hold: true, pv: () => s.sab || 0, run: (dt) => { s.sab = (s.sab || 0) + dt / T.repair.rebreak; if (s.sab >= 1) { s.sab = 0; G.breaks--; this.breakSite(s, P, true); } } } : { label: '👻 もう壊せない', key: '—', run: () => { } };
+      if (c) break;
+    }
+    if (!c && P.role === 'shiro') for (const b of this.boxes) if (near(b, 2.2)) { c = this.isClosed(b.x, b.z) ? { label: '封鎖区域の部品箱は使えない', key: '—', run: () => { } } : P.part ? { label: '👻 部品を持っている：赤い障害へ運ぶ', key: '—', run: () => { } } : { label: '👻 部品を受け取る', key: 'E', run: () => { P.part = 1; this.sound.ui('pick'); this.feed('👻 部品を受け取った：赤い障害へ運ぶ', 'ok'); } }; break; }
+    this.ctxAct = c;
+    if (!c) { this.holding = null; return; }
+    if (c.hold) { if (a.interactHeld) { c.run(dt); this.holding = c; } else this.holding = null; } else if (a.interactDown) c.run();
+  }
+  ghostWork(s, P, dt) {
+    if (!s.broken || !P.part) return;
+    s.prog += dt / T.repair.install * T.ghost.repairMul; this.repairT += dt; if (this.repairT > .5) { this.repairT = 0; this.sound.ui('repair'); }
+    if (s.prog < 1) return;
+    s.prog = 0; s.parts++; P.part = 0;
+    if (s.parts >= s.need) this.fixed(s, P); else { this.feed(`👻 ${s.name}に部品を取り付けた（${s.parts}/${s.need}）`, 'ok'); this.sound.ui('done'); this.fx.banner('部品を取り付けた', `${s.name}　${s.parts} / ${s.need}`, 'win'); }
   }
   reload(h) { if (h.reloadT > 0 || h.mag >= T.weapons.gun.mag || h.ammo <= h.mag) return; h.reloadT = T.weapons.gun.reload; if (h.isPlayer) this.sound.ui('reload'); }
   nearestFront(h, r, cosMin) {
@@ -522,8 +546,9 @@ export class Game {
     s.broken = false; s.prog = 0; this.sound.ui('done'); const nf = this.sites.filter(q => !q.broken).length; this.feed(`${s.name}が修理された（${nf}/4）`, 'ok'); if (nf < 4) this.feed(`復旧ボーナス：シロ全員の取り付けが速くなった（+${Math.round(T.repair.teamBonus * nf * 100)}%）`, 'ok');
     if (by.isPlayer) this.fx.banner('修理完了', `${s.name}　${this.sites.filter(q => !q.broken).length} / 4`, 'win');
   }
-  breakSite(s, by) {
+  breakSite(s, by, quiet) {
     s.broken = true; s.prog = 0; s.parts = Math.max(0, s.need - 1); this.feed(`${s.name}が再び故障した（部品 ${s.parts}/${s.need}）`, 'bad'); this.combat.spark(s.x, 1.5, s.z, 0, 1, 0, 30);
+    if (quiet) return; /* 幽霊が壊したときは誰も見ていない */
     const w = this.stealth.witnesses(s.x, s.z, by, this.all.filter(h => !h.dead && !h.gone)); this.witness(w, by, 'sabotage', s.x, s.z);
   }
   changeClothes(P) {
@@ -1256,7 +1281,7 @@ export class Game {
       const sitesOk = this.sites.filter(s => !s.broken).length;
       const bc = this.busCountdown();
       let obj = '';
-      if (P.ghost) obj = `<li>👻 幽霊：${esc(P.ghost.reason)}</li><li class="hot">試合の結末を見届ける</li><li class="small">建物もすり抜けられる。誰にも見えない　<button class="gEnd" type="button">結果を見る</button></li>`;
+      if (P.ghost) obj = `<li>👻 幽霊：${esc(P.ghost.reason)}</li><li class="hot">${P.role === 'shiro' ? (sitesOk === 4 ? '試合の結末を見届ける' : P.part ? '部品を赤い障害へ運ぶ（取り付けは半分の速さ）' : `部品箱で部品を受け取り、障害を直す（${sitesOk} / 4）`) : P.ghost.breaks > 0 ? `修理済みの障害を${P.ghost.breaks}か所だけ壊せる（${sitesOk} / 4 修理済み）` : '試合の結末を見届ける'}</li><li class="small">建物もすり抜けられる。誰にも見えない　<button class="gEnd" type="button">結果を見る</button></li>`;
       else if (P.role === 'kuro') {
         const g = P.grudge; obj = P.grudgeDone ? `<li class="done">獲物を仕留めた</li><li class="hot">渋谷駅前の深夜バスに乗る</li>` : P.grudgeLost ? `<li>獲物（${esc(P.grudge.s)}）は${P.grudgeLost === 'arrested' ? '連行された' : '他の原因で倒れた'}。自分の手で仕留めていない</li><li class="hot">${this.sudden ? '最終バスに乗る（今なら乗れる）' : '最終バスのサドンデスまで生き延びる'}</li>` : `<li class="hot">獲物：<b>${esc(g.name)}</b>　${g.dead ? '' : ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((Math.atan2(g.x - P.x, -(g.z - P.z)) / (Math.PI * 2)) * 8 + 8)) % 8] + ' ' + Math.round(Math.hypot(g.x - P.x, g.z - P.z)) + 'm'}</li><li>見られずに倒し、バスで逃げる</li>`;
       } else obj = `<li class="hot">障害を修理する　<b>${sitesOk} / 4</b></li><li>${sitesOk === 4 ? '修理完了' : P.part ? `<b>部品${P.part > 1 ? '×' + P.part : ''}を赤い障害へ運ぶ</b>` : 'シアンの<b>部品箱</b>で部品を受け取る'}</li><li class="aid">整備Lv${P.lv}　取り付け×${this.repairMul(P).toFixed(1)}${P.hasTool ? ' <span>🔧工具</span>' : ''}${P.hasCase ? ' <span>💼ケース</span>' : ''}</li><li>クロを見つけて排除する</li>`;

@@ -41,7 +41,7 @@ export const T = {
   // 会議の投票：camSolo＝防犯カメラに1人だけ映ったときの疑い（強いが単独では連行に届かない）、camEach＝複数映ったときの1人あたり、
   // kuroFollow＝クロのAIが他人への疑いに乗って票を合わせる最低の疑い、kuroSkip＝乗らないときに投票をスキップする確率、minShare＝連行に必要な得票の割合（投票した人数のうち）
   vote: { sumStrong: 3, sumMid: 1.5, /* 会議の要約で「疑い：強い／中くらい」と出す点数の目安 */ camSolo: 2, camEach: .5, kuroFollow: 2, kuroSkip: .5, minShare: .45, witnessMergeT: 30 /* 同じ場所・色・行為の目撃を1行にまとめる時間（秒） */, lieCaught: 1.5 /* プレイヤーのクロの嘘のアリバイが、見かけた人・カメラと食い違ったときの疑い */, selfDefSeen: .5 /* 正当防衛を見ていた人の証言で向く疑い（殺人の目撃は3） */ },
-  ghost: { walk: 6, run: 16, height: 2.4 }, // 死後の幽霊観戦：移動の速さ（m/秒）と目線の高さ
+  ghost: { walk: 6, run: 16, height: 2.4, repairMul: .5, breaks: 1 }, // 死後の幽霊：移動の速さ（m/秒）と目線の高さ。シロの幽霊は部品の取り付けを repairMul 倍の速さで続けられ、クロの幽霊は修理済みの障害を breaks 回だけ壊せる
   under: { car: 5.5, walk: 3.5, minThick: 3, pillarGap: 6, roadClear: 2.5, walkClear: 1.2, pillarW: .9 },
   car: { dmgPerMps: 10, minSpeed: 5, aiSpeed: 12, aiRam: 15, aiTakeDist: 140, aiFrom: 60, aiRetry: 45 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
 };
