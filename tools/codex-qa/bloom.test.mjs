@@ -66,3 +66,15 @@ test('明部抽出の出力を最初の縦ぼかしで再利用し、読み書�
     pass.dispose();
   }
 });
+
+test('発光の縦ぼかしは全段で隣接サンプルを共有し、縮小側の横ぼかしを維持する', () => {
+  const pass = new SceneBloom(new Vector2(844, 390), true);
+  pass.separableBlurMaterials.forEach((material, mip) => {
+    const shader = material.fragmentShader;
+    const paired = shader.split('return;')[0];
+    const count = paired.match(/texture2D\(/g)?.length;
+    assert.equal(count, material.uniforms.gaussianCoefficients.value.length);
+    if (mip) assert.match(shader, /direction\.y == 1\.0[\s\S]*return;[\s\S]*gaussianCoefficients\[i\]/);
+  });
+  pass.dispose();
+});

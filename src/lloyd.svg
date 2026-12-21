@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 220" role="img" aria-labelledby="name">
+  <title id="name">ロイドキラーロイド</title>
+  <defs>
+    <!-- Square LED cells, aligned with the stepped kana below. -->
+    <pattern id="dots" width="8" height="8" patternUnits="userSpaceOnUse">
+      <rect width="7" height="7" rx=".65" fill="#f4faff"/>
+    </pattern>
+    <g id="lloyd" fill="url(#dots)">
+      <!-- ロ -->
+      <path fill-rule="evenodd" d="M0 16H96V112H72V104H24V112H0ZM24 40V80H72V40Z"/>
+      <!-- イ -->
+      <path d="M184 0H200V8H208V24H200V32H192V40H184V48H176V112H152V64H136V72H120V80H112V72H104V56H120V48H136V40H152V32H160V24H168V16H176V8H184Z"/>
+      <!-- ド -->
+      <path d="M224 0H248V40H264V48H280V56H296V64H304V80H296V88H288V80H272V72H256V64H248V112H224Z
+        M264 8H280V16H288V32H272V24H264Z M288 0H304V8H312V24H296V16H288Z"/>
+    </g>
+    <linearGradient id="ink" x2=".2" y2="1">
+      <stop stop-color="#ff644c"/><stop offset=".48" stop-color="#ff392f"/><stop offset="1" stop-color="#cb111e"/>
+    </linearGradient>
+  </defs>
+  <use href="#lloyd" x="8" y="32"/>
+  <use href="#lloyd" x="680" y="32"/>
+  <!-- キラー: tapered, split brush tips and dry ink. -->
+  <g fill="url(#ink)" transform="translate(34 0) scale(.91 1) rotate(-5 500 86)">
+    <path d="M338 51Q360 56 431 36L426 40L446 36L441 39Q453 40 459 49L452 53L455 54L424 59L430 57Q395 64 350 76L342 69L344 73L335 56Z"/>
+    <path d="M320 95Q341 99 436 73L428 77L449 72L444 76Q457 75 461 85L458 89L436 92L449 89Q398 101 340 121L330 116L326 109L330 111Z"/>
+    <path d="M367 8L380 10L376 7Q401 7 401 23Q404 73 428 143L425 139L433 177L425 158L426 169L418 154L420 164Q397 130 381 40L379 45L377 28Z"/>
+    <path transform="translate(10 0)" d="M487 31Q505 36 563 24L556 27L570 26Q584 29 587 39L576 44L582 40Q535 51 499 54L491 48L493 52Z"/>
+    <path transform="translate(10 0)" d="M466 68Q479 74 567 58L588 53Q598 54 612 68L604 77Q573 142 497 162L514 153L493 158L519 144L507 148Q559 115 572 79Q547 82 484 95L480 90L481 95L471 85Z"/>
+    <path transform="translate(144 0) scale(.78 1)" d="M603 85Q621 90 675 82L695 81L687 84L706 86L686 90L698 91L681 94L689 95Q650 100 617 108L608 101L609 105Z"/>
+  </g>
+  <g fill="#f3312f">
+    <path d="M329 84L391 68L334 85ZM352 120L395 106L357 121ZM490 25L556 11L533 18ZM510 92L550 83L524 91ZM613 106L661 97L630 106ZM445 161L565 127L523 143L548 138L442 168Z"/>
+    <circle cx="343" cy="37" r="3"/><circle cx="356" cy="29" r="1.8"/>
+    <circle cx="457" cy="119" r="4.5"/><circle cx="464" cy="132" r="2"/>
+    <circle cx="474" cy="25" r="3.5"/><circle cx="607" cy="35" r="2.5"/>
+    <circle cx="597" cy="130" r="3"/><circle cx="589" cy="141" r="1.6"/>
+    <path d="M9 195H188V197H9ZM812 195H991V197H812Z"/>
+    <path d="M192 192H201V201H192ZM799 192H808V201H799Z"/>
+  </g>
+  <text x="500" y="207" text-anchor="middle" font-family="monospace" font-size="32" font-weight="bold"
+        letter-spacing="10" fill="#e0e8f1">LLOYD KILLER LLOYD</text>
+</svg>
