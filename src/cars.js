@@ -125,6 +125,23 @@ export const DIMS = { sedan: [1.76, 4.7], taxi: [1.76, 4.7], kei: [1.48, 3.4], t
 const COLORS = [[.85, .85, .83], [.85, .85, .83], [.86, .86, .84], [.02, .02, .025], [.02, .02, .025], [.45, .46, .48], [.25, .26, .28], [.5, .05, .05], [.05, .12, .35], [.3, .32, .25], [.6, .55, .45]];
 const TAXI = [[.02, .03, .08], [.9, .7, .05], [.1, .35, .15], [.75, .1, .08], [.02, .02, .02]];
 
+// Sweep the front bumper along the lane. Clip the forward distance on the
+// parked vehicle's two axes so an angled corner only blocks its own lane.
+function parkedGap(car, other, forward, side) {
+  const angle = other.h - car.h;
+  const s = Math.sin(angle), c = Math.cos(angle);
+  const w = other.wid / 2, l = other.len / 2, half = car.wid / 2;
+  if (Math.abs(side) >= half + l*Math.abs(s) + w*Math.abs(c)) return Infinity;
+  let reach = l*Math.abs(c) + w*Math.abs(s);
+  if (Math.abs(c) > 1e-8) {
+    reach = Math.min(reach, (l + half*Math.abs(s) - Math.sign(c)*side*s) / Math.abs(c));
+  }
+  if (Math.abs(s) > 1e-8) {
+    reach = Math.min(reach, (w + half*Math.abs(c) + Math.sign(s)*side*c) / Math.abs(s));
+  }
+  return forward - car.len / 2 - reach;
+}
+
 // 前方30m・横1.7mの判定領域を、斜め向きでも周囲3×3セルに収める。
 const LOOK_AHEAD = 30;
 const LANE_MARGIN = 1.7;
@@ -265,27 +282,40 @@ export class Traffic {
       pool.push(bucket);
     }
     this.grid.clear();
+    let maxRadiusSq = 0;
     for (const c of this.cars) {
+      if (c.parked && !c.hidden && c.wid) {
+        maxRadiusSq = Math.max(maxRadiusSq, c.len*c.len + c.wid*c.wid);
+      }
       const key = Math.floor(c.x / CELL) * 4096 + Math.floor(c.z / CELL);
       let bucket = this.grid.get(key);
       if (!bucket) this.grid.set(key, bucket = pool.pop() || []);
       bucket.push(c);
     }
+    this.parkedRadius = Math.sqrt(maxRadiusSq) / 2;
   }
   ahead(car, extra) { // 前方の障害物までの距離
     let best = 40;
     const hx = Math.sin(car.h), hz = Math.cos(car.h);
     // 前方の判定矩形を囲むセルのみを走査する。
     const endX = car.x + hx * LOOK_AHEAD, endZ = car.z + hz * LOOK_AHEAD;
-    const minX = Math.floor((Math.min(car.x,endX) - LANE_MARGIN) / CELL);
-    const maxX = Math.floor((Math.max(car.x,endX) + LANE_MARGIN) / CELL);
-    const minZ = Math.floor((Math.min(car.z,endZ) - LANE_MARGIN) / CELL);
-    const maxZ = Math.floor((Math.max(car.z,endZ) + LANE_MARGIN) / CELL);
+    const margin = Math.max(LANE_MARGIN, this.parkedRadius + (car.wid || 0) / 2);
+    const padX = Math.abs(hz) * margin, padZ = Math.abs(hx) * margin;
+    const minX = Math.floor((Math.min(car.x,endX) - padX) / CELL);
+    const maxX = Math.floor((Math.max(car.x,endX) + padX) / CELL);
+    const minZ = Math.floor((Math.min(car.z,endZ) - padZ) / CELL);
+    const maxZ = Math.floor((Math.max(car.z,endZ) + padZ) / CELL);
     for (let i = minX; i <= maxX; i++) for (let j = minZ; j <= maxZ; j++) {
       const a = this.grid.get(i * 4096 + j); if (!a) continue;
       for (const o of a) {
         if (o === car || o.hidden) continue; const dx = o.x - car.x, dz = o.z - car.z; const f = dx * hx + dz * hz; if (f <= 0 || f > LOOK_AHEAD) continue;
-        const lat = Math.abs(-dx * hz + dz * hx); if (lat > LANE_MARGIN) continue;
+        const side = dx * hz - dz * hx;
+        if (Math.abs(side) > margin) continue;
+        if (o.parked && o.wid && car.wid) {
+          best = Math.min(best, parkedGap(car, o, f, side));
+          continue;
+        }
+        if (Math.abs(side) > LANE_MARGIN) continue;
         const d = f - (car.len + o.len) / 2; if (d < best) best = d;
       }
     }
