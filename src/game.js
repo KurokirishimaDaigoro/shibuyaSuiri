@@ -8,6 +8,7 @@ import { T } from './tuning.js';
 import { CHARS, cssHex } from './chars.js';
 import { Human, weaponMesh } from './human.js';
 import { Nav } from './nav.js';
+import { Gang } from './gang.js';
 import { cityStd } from './stdmat.js';
 
 const $ = (s) => document.querySelector(s);
@@ -17,7 +18,7 @@ const shuffle = (a, r) => { for (let i = a.length - 1; i > 0; i--) { const j = M
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す', car: '車ではねる' };
 // 検視で分かる死因（凶器と一致する。証言の矛盾を見抜く手がかり）
-const WOUND = { knife: '鋭い刃物の刺し傷', gun: '銃創', fist: '殴打の跡', car: '車にはねられた跡', police: '警備ロボの銃弾', closure: '封鎖区域のゲートの電撃', unknown: '原因不明' };
+const WOUND = { gang: 'ギャングに殴られた跡', knife: '鋭い刃物の刺し傷', gun: '銃創', fist: '殴打の跡', car: '車にはねられた跡', police: '警備ロボの銃弾', closure: '封鎖区域のゲートの電撃', unknown: '原因不明' };
 // クロの恨みの理由：[短い言葉, 役の発表で出す文（{t} に相手の名前）]
 const MOTIVES = [
   /* [短い名前, 役の発表の文, 連行されたときの告白] */
@@ -157,6 +158,7 @@ export class Game {
     this.labelBox = $('#tags'); this.tags = new Map(); this.v = new THREE.Vector3();
     this.combat.on(e => this.onCombat(e));
     this.buildProps();
+    this.gang = new Gang(this);
     this.player.kind = 'human'; this.player.isPlayer = true; this.player.r = .38; this.player.top = 1.8;
     this.player.onEvade = () => { this.feed('手配が解除された', 'ok'); };
     this.npcs = [];
@@ -293,7 +295,7 @@ export class Game {
     this.closed = new Set(); this.pending = null; this.lastSupplyZone = null; this.nextClose = T.match.closeFirst; this.deathMsg = null; this.updateWalls();
     const placed = [];
     for (const h of shuffle([...this.all], R)) { let best = null, bd = -1; for (let t = 0; t < 24; t++) { const p = this.nav.randomPoint(R, 0, 0, h.isPlayer ? 260 : 340); const d = placed.reduce((m, q) => Math.min(m, Math.hypot(q[0] - p[0], q[1] - p[1])), 1e9); if (d > bd) { bd = d; best = p; } if (d > 30) break; } h.x = best[0]; h.z = best[1]; h.h = R() * 6.28; placed.push(best); if (!h.isPlayer) h.inCar = null; }
-    P.y = 0; P.vy = 0; this.clearGhost();
+    P.y = 0; P.vy = 0; this.clearGhost(); this.gang.reset();
     for (const s of this.sites) { s.broken = true; s.prog = 0; s.parts = 0; s.need = T.repair.parts; s.worker = null; s.sab = 0; s.sabT = undefined; }
     for (const h of this.all) { if (!h.partMesh) { h.partMesh = partMesh(); h.root.add(h.partMesh); } h.part = 0; }
     for (const p of this.pickups) { p.drop = false; p.holder = null; p.freeAt = null; this.placePickup(p); }
@@ -349,6 +351,7 @@ export class Game {
   // ---- 戦闘の出来事 → 目撃・手配・証拠 ----
   onCombat(e) {
     if (!this.active) return;
+    if (this.gang.onCombat(e)) return; /* ギャングが絡む事件は推理の証拠にしない */
     const a = e.actor || e.killer; if (!a) { if (e.type === 'kill' && e.victim?.def) this.died(e.victim, null, e.weapon || 'unknown'); return; } // 加害者不明でも死亡は記録する
     const named = this.all.filter(h => !h.dead && !h.gone);
     /* 検問中の地区での暴力は、目撃者がいなくても警察に知られる */
@@ -484,8 +487,9 @@ export class Game {
       }
     }
     for (const b of this.boxes) if (near(b, 2.2)) return this.isClosed(b.x, b.z) ? { label: '封鎖区域の部品箱は使えない', key: '—', run: () => { } } : P.part >= this.partCap(P) ? { label: '部品を持っている：障害へ運ぶ', key: '—', run: () => { } } : { label: (P.role === 'kuro' ? '部品を受け取る（シロのふり）' : '部品を受け取る') + (P.hasCase ? '：2個' : ''), key: 'E', run: () => { this.takePart(P); } };
+    { const ga = this.gang.action(P); if (ga && Math.hypot(this.gang.vault.x - P.x, this.gang.vault.z - P.z) < 2.4) return ga; }
     for (const L of this.lockers) if (near(L, 2.4)) { const cd = this.changeT - this.elapsed; return { label: cd > 0 ? `着替え（あと${Math.ceil(cd)}秒）` : '着替える（服の色を変える）', key: 'E', run: () => { if (cd <= 0) this.changeClothes(P); } }; }
-    return null;
+    return this.gang.action(P);
   }
   // 取り付けの速さ＝特技 × 整備Lv × 工具セット × 復旧ボーナス（上限あり）
   repairMul(h) { const R = T.repair; const fixed = this.sites.filter(s => !s.broken).length; return Math.min(R.maxMul, (['detect', 'hacker', 'strong'].includes(h.skill) ? R.skillMul : 1) * R.lvMul[(h.lv || 1) - 1] * (h.hasTool ? R.toolMul : 1) * (1 + R.teamBonus * fixed)); }
@@ -583,6 +587,7 @@ export class Game {
     this.busUpdate(dt, ctx);
     // NPC
     for (const h of this.all) if (!h.isPlayer) this.aiUpdate(h, dt, ctx);
+    this.gang.update(dt);
     // 勝敗
     this.winCheck();
   }
@@ -802,6 +807,7 @@ export class Game {
     const P = A.path; while (A.pi < P.length - 1) { const a = P[A.pi], b = P[A.pi + 1]; if (Math.hypot(b[0] - h.x, b[1] - h.z) < Math.hypot(b[0] - a[0], b[1] - a[1]) + .5) A.pi++; else break; }
     A.st = st; A.run = run; A.dest = [x, z]; A.pathT = this.elapsed; A.bestD = 1e9; A.dT = 0; }
   decide(h) {
+    if (this.gang.decide(h)) return; /* 金庫を開けるのを頼まれた人はプレイヤーについて行く */
     const A = h.ai, R = this.R; const named = this.all.filter(o => !o.dead && !o.gone);
     // 襲われた／暴力を見た → 戦うか逃げる
     const foes = [...h.hostile].filter(f => !f.dead && !f.gone && Math.hypot(f.x - h.x, f.z - h.z) < 28);
@@ -1014,7 +1020,7 @@ export class Game {
     if (this.sudden && win === 'kuro' && this.escaped.length) reason = '最終バスにクロが乗った';
     const st = (h) => h.gone === 'escaped' ? '逃亡' : h.gone === 'arrested' ? '連行' : h.dead ? '死亡' : '生存';
     /* 真相：誰が・どこで・何で。クロには恨みの相手と、果たせたか（推理の答え合わせ） */
-    const WSHORT = { knife: '刃物', gun: '銃', fist: '素手', car: '車', police: '警備ロボ', closure: '封鎖', unknown: '不明' };
+    const WSHORT = { gang: 'ギャング', knife: '刃物', gun: '銃', fist: '素手', car: '車', police: '警備ロボ', closure: '封鎖', unknown: '不明' };
     const how = (h) => { const k = this.kills.find(k => k.v === h); const by = h.killer?.s || (h.killWeapon === 'closure' ? '封鎖' : h.killWeapon === 'police' ? '警備ロボ' : '不明'); return k ? `${esc(by)}<small>${esc(k.zone)}・${WSHORT[k.weapon] || '不明'}・${fmt(k.t)}</small>` : esc(by); };
     const rows = this.all.map(h => `<tr class="${h.role}"><td><i style="background:${cssHex(h.def.jacket)}"></i>${esc(h.name)}${h.isPlayer ? '（あなた）' : ''}${h.role === 'kuro' && h.grudge ? `<small>恨み：${esc(h.grudge.s)}${h.motive ? '（' + esc(h.motive[0]) + '）' : ''}${h.grudgeDone ? ' ✓' : h.grudgeLost === 'arrested' ? '　→ 連行された（晴れず）' : h.grudgeLost ? '　→ 他の原因で倒れた（晴れず）' : ''}</small>` : ''}</td><td>${h.role === 'kuro' ? 'クロ' : 'シロ'}</td><td>${st(h)}</td><td>${h.dead ? how(h) : ''}</td></tr>`).join('');
     /* 陣営は勝ったのに自分は負け、の理由を書く（「敗北／クロが逃げ切った」だけだと矛盾して見える） */
@@ -1026,7 +1032,7 @@ export class Game {
     setTimeout(() => { el.hidden = false; $('#rsAgain').onclick = () => { el.hidden = true; this.start(this.lastSel); }; $('#rsTitle').onclick = () => { el.hidden = true; this.toTitle(); }; }, P.dead ? 1800 : 900);
     this.fx.banner(mine ? '勝利' : '敗北', reason, mine ? 'win' : 'lose');
   }
-  toTitle() { this.clearGhost(); this.active = false; for (const w of this.walls) w.count = 0; $("#ghud").hidden = true; for (const h of this.npcs) h.root.visible = false; this.police.reset(); this.cleanup(); this.onTitle?.(); }
+  toTitle() { this.gang.hide(); this.clearGhost(); this.active = false; for (const w of this.walls) w.count = 0; $("#ghud").hidden = true; for (const h of this.npcs) h.root.visible = false; this.police.reset(); this.cleanup(); this.onTitle?.(); }
 
   // ---- 緊急会議 ----
   startMeeting(by, body) {
@@ -1277,7 +1283,7 @@ export class Game {
     t.el.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${sy}px)`; t.el.style.opacity = opa * Math.min(1, (maxD - Math.sqrt(d2)) / 10) * Math.max(0, Math.min(1, (sy - 70) / 50));
   }
   tagsUpdate(camera) {
-    const P = this.player;
+    const P = this.player; this.gang.tags(camera);
     for (const h of this.all) {
       if (h.isPlayer) continue; const t = this.tag('h' + h.cid, 'name');
       if (h.gone || (h.dead && !this.bodies.find(b => b.v === h && !b.cleared))) { hideTag(t); continue; }
@@ -1319,6 +1325,7 @@ export class Game {
     if (this.ping && (this.ping.t -= 1 / 60) > 0) out.push({ x: this.ping.x, z: this.ping.z, c: '#ffae00', edge: true, blink: true, local: true });
     for (const p of this.pickups) if (!p.taken && (p.unique || p.supply || Math.hypot(p.x - P.x, p.z - P.z) < T.pickups.mapR)) out.push(p.unique ? { x: p.x, z: p.z, c: p.kind === 'tool' ? '#ff8a1a' : '#b6ff3a', s: 'sq', label: P.role === 'shiro' ? (p.kind === 'tool' ? '工具' : 'ケース') : '' } : p.supply ? { x: p.x, z: p.z, c: '#29e6ff', s: 'sq', edge: true, big: true, blink: true, label: '補給' } : { x: p.x, z: p.z, c: p.kind === 'gun' ? '#29e6ff' : '#ff6ad5', local: true }); /* 補給物資は全体地図にも、ミニマップの端にも出す */
     out.push({ x: this.koban.x, z: this.koban.z, c: '#ff8060', local: true });
+    this.gang.marks(out);
     return out;
   }
 }
