@@ -1,5 +1,6 @@
 // HUD：ミニマップ、速度・時刻・天気、地名、操作案内、全体地図、浮かぶ地名ラベル
 import * as THREE from 'three';
+import { drawMapPins } from './mapPins.js';
 import { MAJOR } from './world.js';
 import { T } from './tuning.js';
 const PIN = '#c77dff'; /* ピンの色（ほかの印と重ならない色） */
@@ -231,7 +232,7 @@ export class HUD {
     if (st.marks) for (const m of st.marks) { if (m.local || m.cells || m.route) continue; const px = (m.x + R) * k, pz = (m.z + R) * k, q = S / (m.big ? 90 : 140) * u; g.fillStyle = m.c; g.beginPath(); /* 形はミニマップ・凡例と揃える */
       if (m.s === 'sq') g.rect(px - q * .85, pz - q * .85, q * 1.7, q * 1.7); else if (m.s === 'tri') { g.moveTo(px, pz - q * 1.2); g.lineTo(px + q, pz + q * .8); g.lineTo(px - q, pz + q * .8); g.closePath(); } else g.arc(px, pz, q, 0, 7);
       g.fill(); if (m.label) { g.fillStyle = '#fff'; g.fillText(m.label, px, pz - S / 60 * u); } }
-    for (const p of this.pins) { const px = (p.x + R) * k, pz = (p.z + R) * k, q = S / 70 * u; g.fillStyle = PIN; g.strokeStyle = '#000'; g.lineWidth = q * .18; g.beginPath(); g.moveTo(px, pz); g.lineTo(px - q * .55, pz - q * 1.3); g.arc(px, pz - q * 1.5, q * .6, Math.PI * .8, Math.PI * .2); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.fillText(`ピン${p.n}　${Math.round(Math.hypot(p.x - st.x, p.z - st.z))}m`, px, pz - q * 2.4); }
+    drawMapPins(g, this.pins, st, R, k, PIN);
     g.save(); g.translate((st.x + R) * k, (st.z + R) * k); g.scale(u, u); g.rotate(-st.heading + Math.PI); g.fillStyle = '#29e6ff'; g.beginPath(); g.moveTo(0, -S / 80); g.lineTo(S / 120, S / 100); g.lineTo(-S / 120, S / 100); g.closePath(); g.fill(); g.restore();
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `700 ${Math.round(S / 45)}px "M PLUS 1p",sans-serif`; g.textAlign = 'right'; g.fillText(`×${Z.toFixed(1)}`, S - S / 40, S - S / 40);
     this.legend(st);

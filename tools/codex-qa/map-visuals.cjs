@@ -27,6 +27,31 @@ const fs = require('node:fs');
         {x:63,z:-184,s:'sq',c:'#b6ff3a',lg:'部品ケース'},
         {route:[[0,0],[-12,30],[-70,106]],c:'#29e6ff',lg:'部品箱までの道'}
       ];
+      const ctx = cv.getContext('2d');
+      const fillText = ctx.fillText.bind(ctx);
+      let captions = [];
+      ctx.fillText = (text,x,y,...args) => {
+        if (/m$/.test(text)) {
+          const t=ctx.getTransform(), m=ctx.measureText(text);
+          const left=t.a*(x-m.actualBoundingBoxLeft)+t.e, right=t.a*(x+m.actualBoundingBoxRight)+t.e;
+          const top=t.d*(y-m.actualBoundingBoxAscent)+t.f, bottom=t.d*(y+m.actualBoundingBoxDescent)+t.f;
+          captions.push(left>=0 && top>=0 && right<=cv.width && bottom<=cv.height);
+        }
+        fillText(text,x,y,...args);
+      };
+      window.edgeCheck = () => {
+        const tests = [];
+        for (const z of [1,2.5,5]) {
+          hud.bigView().z=z;
+          const r=(hud.W.R - 1)/z;
+          hud.pins=[{x:-r,z:-r,n:1},{x:r,z:-r,n:2},{x:r,z:r,n:3}];
+          captions=[];
+          hud.drawBigMap(hud.bigSt);
+          tests.push(captions.length===3 && captions.every(Boolean));
+        }
+        hud.bigView().z=2.2;
+        return tests;
+      };
       window.preview = () => {
         document.body.classList.toggle('touch',innerWidth<1000);
         hud.pins=[]; hud.pinN=0;
@@ -58,6 +83,8 @@ const fs = require('node:fs');
       console.log(width,height,r);
       if(process.env.SHOTS) await page.screenshot({path:process.env.SHOTS+'/'+width+'.png'});
       if(!r.inBounds||r.overlap||r.overflow||r.pins!==3||!r.listed) failed.push(width);
+      const edges=await page.evaluate(()=>window.edgeCheck());
+      if(!edges.every(Boolean)) failed.push('edge-'+width);
       await page.locator('#mapPinClr').click();
       assert.equal(await page.evaluate(()=>window.metrics().pins),0);
     }
