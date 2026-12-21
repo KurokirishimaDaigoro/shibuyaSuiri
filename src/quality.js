@@ -1,3 +1,7 @@
+export function formatFPS(fps) {
+  return (fps < 1 ? fps.toFixed(2) : fps < 10 ? fps.toFixed(1) : Math.round(fps)) + ' fps';
+}
+
 export const presets = {
   low: {resolution:55, distance:250, bloom:false, reflection:false},
   medium: {resolution:80, distance:500, bloom:true, reflection:false},

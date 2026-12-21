@@ -1,4 +1,4 @@
-import {readSettings, mountSettings, presets} from './quality.js';
+import {readSettings, mountSettings, presets, formatFPS} from './quality.js';
 import { createHeadlightSelector, findExit, nearestBoardable } from './vehicleProximity.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -386,7 +386,11 @@ async function main() {
 
   let lastPrompt = null;
   const selectLights = createHeadlightSelector();
-  mountSettings(settings, p => { quality = p; }, sound, resetInput);
+  mountSettings(settings, p => {
+    quality = p;
+    fpsAcc = fpsN = 0;
+    $('#qualityFPS').textContent = $('#fps').textContent = '計測中…';
+  }, sound, resetInput);
   function frame() {
     requestAnimationFrame(frame);
     if (resizePending) syncViewport();
@@ -505,7 +509,7 @@ async function main() {
     if (fpsAcc > 2.5) {
       const fps = fpsN / fpsAcc;
       fpsAcc = fpsN = 0;
-      $('#qualityFPS').textContent = $('#fps').textContent = Math.round(fps) + ' fps';
+      $('#qualityFPS').textContent = $('#fps').textContent = formatFPS(fps);
     }
 
     // 反射 → 本描画

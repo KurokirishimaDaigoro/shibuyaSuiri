@@ -27,3 +27,9 @@ test('音声開始前に無音にでき、開始後の変更はマスターへ�
   s.setVolume(40);s.setVolume(0);
   assert.deepEqual(calls,[[.4,2,.01],[0,2,.01]]);
 });
+
+test('低速時のFPSを0に丸めずに比較できる',async()=>{
+  const {formatFPS}=await import('../../src/quality.js');
+  assert.equal(formatFPS(.321),'0.32 fps');
+  assert.equal(formatFPS(59.9),'60 fps');
+});
