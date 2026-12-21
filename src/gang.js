@@ -1,4 +1,4 @@
-// ギャング：円山町のアジト（ボスと見張り）、街角にたむろする組、二重ロックの金庫。
+// ギャング：アジト（ボスと見張り。場所は円山町・宇田川町・宮益坂・南平台・神南から試合ごとにランダム）、街角にたむろする組、二重ロックの金庫。
 // 元の『山手線推理』のギャングを3Dの渋谷に移したもの。ぶつかる・殴る・アジトに入ると絡まれる。
 // 金庫は2人いないと開かない（近くの名前付きキャラに「ついて来て」と頼む）。開けると警報が鳴り、アジト中のギャングが来る。
 import * as THREE from 'three';
@@ -32,21 +32,30 @@ function shutterMesh() {
 export class Gang {
   constructor(game) {
     this.g = game; this.members = []; this.helper = null; this.vaultT = 0; this.alarmT = 0;
-    const G = T.gang, H = game.nearWalk(G.base[0], G.base[1]);
-    this.base = { x: H[0], z: H[1] };
-    const v = game.nearWalk(H[0] + G.vaultOff[0], H[1] + G.vaultOff[1]); this.vault = { x: v[0], z: v[1], mesh: vaultMesh(), open: false };
-    this.vault.mesh.position.set(v[0], 0, v[1]); this.vault.mesh.rotation.y = Math.atan2(H[0] - v[0], H[1] - v[1]); game.scene.add(this.vault.mesh);
-    this.door = shutterMesh(); this.door.position.set(H[0] + (H[0] - v[0]) * .4, 0, H[1] + (H[1] - v[1]) * .4); this.door.rotation.y = this.vault.mesh.rotation.y + Math.PI; game.scene.add(this.door);
+    const G = T.gang;
+    this.vault = { x: 0, z: 0, mesh: vaultMesh(), open: false }; game.scene.add(this.vault.mesh);
+    this.door = shutterMesh(); game.scene.add(this.door);
+    this.placeBase(0);
     const mk = (boss) => { const h = new Human(game.scene, boss ? { jacket: 0x1c0a0e, accent: 0xffc23a, hairStyle: 2, hair: 0xd4af37, pants: 0x101014 } : { jacket: 0x7a1f2b, accent: 0xff2a3a, hairStyle: 0, hair: 0x2a0d0d, cap: 0x111114, pants: 0x1a1a22 }); h.gang = true; h.boss = boss; h.kind = 'human'; h.s = boss ? 'ギャングのボス' : 'ギャング'; h.col = {}; h.ai = {}; return h; };
     for (let i = 0; i < G.baseN; i++) this.members.push(Object.assign(mk(false), { home: 'base' }));
     this.members.push(Object.assign(mk(true), { home: 'base' }));
     for (let i = 0; i < G.streetGroups * G.groupN; i++) this.members.push(Object.assign(mk(false), { home: 'street', grp: Math.floor(i / G.groupN) }));
     this.hide();
   }
+  /* アジトの場所：T.gang.bases の候補のどれか（試合ごとにランダム） */
+  placeBase(i) {
+    const g = this.g, G = T.gang, B = G.bases[i], H = g.nearWalk(B[0], B[1]);
+    this.base = { x: H[0], z: H[1], name: B[2] };
+    const v = g.nearWalk(H[0] + G.vaultOff[0], H[1] + G.vaultOff[1]); this.vault.x = v[0]; this.vault.z = v[1];
+    this.vault.mesh.position.set(v[0], 0, v[1]); this.vault.mesh.rotation.y = Math.atan2(H[0] - v[0], H[1] - v[1]);
+    for (const d of this.vault.mesh.userData.dials) if (d.geometry.type === 'SphereGeometry') d.material.color.setRGB(6, .6, .3); /* 前の試合で開けたランプを赤に戻す */
+    this.door.position.set(H[0] + (H[0] - v[0]) * .4, 0, H[1] + (H[1] - v[1]) * .4); this.door.rotation.y = this.vault.mesh.rotation.y + Math.PI;
+  }
   hide() { for (const h of this.members) { h.root.visible = false; this.g.combat.remove(h); } }
   /* 試合ごとに配置し直す：アジト組はアジトの中、街角の組は駅前以外の地区にばらける */
   reset() {
     const g = this.g, G = T.gang, R = g.R; this.helper = null; this.vaultT = 0; this.alarmT = 0; this.vault.open = false;
+    this.placeBase(Math.floor(R() * G.bases.length) % G.bases.length);
     const spots = []; for (let k = 0; k < G.streetGroups; k++) { const p = g.openPoint(0, 0, 330); spots.push(p); }
     for (const h of this.members) {
       g.combat.remove(h); h.dead = false; h.deadT = 0; h.gone = null; h.body.rotation.set(0, 0, 0); h.maxHp = h.hp = h.boss ? G.bossHp : G.hp; h.lastHit = null;
@@ -117,7 +126,7 @@ export class Gang {
   startVault() { const g = this.g; this.vaultT = T.gang.unlock; this.alarmT = T.gang.unlock + 6; this.alert(g.player, '警報が鳴った！ アジト中のギャングが来る'); g.heard(this.vault.x, this.vault.z, '警報'); g.sound.ui('alarm'); }
   /* 金庫の中身：拳銃と弾、それにアジトの防犯カメラの記録（直近の殺害の犯人の服の色） */
   openVault() {
-    const g = this.g, P = g.player, V = this.vault; V.open = true; for (const d of V.mesh.userData.dials) if (d.material.color) d.material.color.setRGB(.3, 5, 1);
+    const g = this.g, P = g.player, V = this.vault; V.open = true; for (const d of V.mesh.userData.dials) if (d.geometry.type === 'SphereGeometry') d.material.color.setRGB(.3, 5, 1); /* ランプだけ緑に（金庫の鋼材は共有の材質なので触らない） */
     P.hasGun = true; P.ammo = Math.max(P.ammo || 0, T.weapons.gun.mag + T.weapons.gun.reserve); P.mag = T.weapons.gun.mag; P.hp = P.maxHp;
     const k = [...g.kills].reverse().find(k => k.killer?.def && k.killer.role === 'kuro' && k.kcw); /* タレコミと同じく「恨みを持つ者」の服だけを残す（正当防衛のシロを映さない） */
     const clue = k ? `アジトの防犯カメラ：${k.zone}で${k.v.s}が倒れたころ、「${k.kcw}の服」の人物が映っていた` : 'アジトの防犯カメラには、まだ何も映っていない';
