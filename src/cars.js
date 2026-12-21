@@ -275,24 +275,38 @@ export class Traffic {
     return arm?.cw ? arm.cw.sc + 3.6 + car.len / 2 : 10;
   }
   buildGrid() {
-    // 前フレームの車両参照を外し、セルの配列を再利用する。
+    // Buckets contain live vehicle references. Only membership changes need a rebuild.
+    const members = this.gridMembers ??= [];
+    const keys = this.gridKeys ??= [];
+    let changed = members.length !== this.cars.length;
+    let maxRadiusSq = 0;
+    for (let i = 0; i < this.cars.length; i++) {
+      const c = this.cars[i];
+      if (c.parked && !c.hidden && c.wid) {
+        maxRadiusSq = Math.max(maxRadiusSq, c.len*c.len + c.wid*c.wid);
+      }
+      const key = Math.floor(c.x / CELL) * 4096 + Math.floor(c.z / CELL);
+      if (members[i] !== c || keys[i] !== key) {
+        changed = true;
+        members[i] = c;
+        keys[i] = key;
+      }
+    }
+    this.parkedRadius = Math.sqrt(maxRadiusSq) / 2;
+    if (!changed) return;
+    members.length = keys.length = this.cars.length;
     const pool = this.cellPool ??= [];
     for (const bucket of this.grid.values()) {
       bucket.length = 0;
       pool.push(bucket);
     }
     this.grid.clear();
-    let maxRadiusSq = 0;
-    for (const c of this.cars) {
-      if (c.parked && !c.hidden && c.wid) {
-        maxRadiusSq = Math.max(maxRadiusSq, c.len*c.len + c.wid*c.wid);
-      }
-      const key = Math.floor(c.x / CELL) * 4096 + Math.floor(c.z / CELL);
+    for (let i = 0; i < members.length; i++) {
+      const key = keys[i];
       let bucket = this.grid.get(key);
       if (!bucket) this.grid.set(key, bucket = pool.pop() || []);
-      bucket.push(c);
+      bucket.push(members[i]);
     }
-    this.parkedRadius = Math.sqrt(maxRadiusSq) / 2;
   }
   ahead(car, extra) { // 前方の障害物までの距離
     let best = 40;

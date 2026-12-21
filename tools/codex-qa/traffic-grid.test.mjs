@@ -78,3 +78,24 @@ test('駐車バスの角度を変え、予測位置の前後1mmで車体の重�
     }
   }
 });
+
+test('同じセル内の移動ではグリッドを再構築せず、入替や駐車変更を反映する',()=>{
+  const a={x:1,z:1,h:0,wid:1.76,len:4.7};
+  const b={x:6,z:11,h:Math.PI/2,wid:2.4,len:10.5};
+  const t=Object.assign(Object.create(Traffic.prototype),{cars:[a,b],grid:new Map()});
+  t.buildGrid();
+  assert.equal(t.ahead(a,[]),40);
+  let clears=0;
+  t.grid.clear=function(){clears++; Map.prototype.clear.call(this);};
+  b.parked=true;
+  b.z+=1;
+  t.buildGrid();
+  assert.equal(clears,0);
+  assert.ok(t.ahead(a,[])<10);
+  t.cars[1]={...b,hidden:true};
+  t.buildGrid();
+  assert.equal(t.ahead(a,[]),40);
+  t.cars.length=1;
+  t.buildGrid();
+  assert.deepEqual([...t.grid.values()],[[a]]);
+});
