@@ -207,7 +207,7 @@ export class HUD {
   /* 凡例：今の地図に出ている印から作る（lg を持つ印だけ）。ミニマップだけの印は固定で添える */
   legend(st) {
     const seen = new Map(); const add = (k, c, s) => { if (!seen.has(k)) seen.set(k, { c, s }); };
-    add('自分', '#29e6ff', 'me'); if (this.pins.length) add('ピン（押すと外す）', PIN, 'pin');
+    add('自分', '#29e6ff', 'me'); if (this.pins.length) add('ピンを押して外す', PIN, 'pin');
     if (st.target) add('追う車', '#ffd400', 'dot');
     if (st.marks) for (const m of st.marks) if (m.lg) add(m.lg, m.c, m.cells ? 'area' : m.route ? 'line' : m.s || 'dot');
     const sh = (o) => o.s === 'area' ? `<i class="lgA" style="background:${o.c}"></i>` : o.s === 'line' ? `<i class="lgL" style="border-color:${o.c}"></i>` : `<i class="lg-${o.s}" style="--c:${o.c}"></i>`;

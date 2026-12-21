@@ -7,7 +7,7 @@ const fs = require('node:fs');
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM});
   try {
-    const page = await browser.newPage({deviceScaleFactor:2});
+    const page = await browser.newPage({deviceScaleFactor:2,hasTouch:true});
     const html = fs.readFileSync('index.html','utf8').replace(/<script[^>]*>[\s\S]*?<\/script>|<link[^>]+>/gi,'');
     await page.setContent(html);
     const bundle = buildSync({bundle:true,write:false,stdin:{resolveDir:process.cwd(),contents:`
@@ -64,6 +64,7 @@ const fs = require('node:fs');
         hud.drawBigMap(st);
         return {box:pixel[0]<90 && pixel[1]>200 && pixel[2]>230, cluster:captions.length===3 && captions.every(Boolean)};
       };
+      window.resetView = () => { hud.bv=null; };
       window.preview = () => {
         document.body.classList.toggle('touch',innerWidth<1000);
         hud.pins=[]; hud.pinN=0;
@@ -84,12 +85,23 @@ const fs = require('node:fs');
     await page.addScriptTag({content:bundle.outputFiles[0].text});
     if (process.env.SHOTS) fs.mkdirSync(process.env.SHOTS,{recursive:true});
     const failed=[];
-    for(const [width,height] of [[390,844],[844,390],[320,568],[568,320],[640,360],[768,1024],[1024,768],[1280,800]]) {
+    for(const [width,height] of [[390,844],[844,390],[320,568],[568,320],[640,360],[480,320],[412,412],[360,640],[768,1024],[1024,768],[1280,800]]) {
       await page.setViewportSize({width,height});
       await page.evaluate(()=>window.preview());
       const box=await page.locator('#bigmap').boundingBox();
+      const shift=await page.evaluate(()=>{
+        const legend=document.querySelector('#mapLegend'), cv=document.querySelector('#bigmap');
+        const y=cv.getBoundingClientRect().top;
+        legend.open=false;
+        const delta=cv.getBoundingClientRect().top-y;
+        legend.open=true;
+        return delta;
+      });
+      if(Math.abs(shift)>1) failed.push('shift-'+width+'-'+shift);
+      if(box.width<190) failed.push('tiny-'+width);
+      const pointer=width<1000 ? page.touchscreen.tap.bind(page.touchscreen) : page.mouse.click.bind(page.mouse);
       for(const [x,y] of [[.72,.38],[.25,.64],[.04,.025]]) {
-        await page.mouse.click(box.x+box.width*x,box.y+box.height*y);
+        await pointer(box.x+box.width*x,box.y+box.height*y);
       }
       const r=await page.evaluate(()=>window.metrics());
       console.log(width,height,r);
@@ -102,6 +114,13 @@ const fs = require('node:fs');
       if(!edges.every(Boolean)) failed.push('edge-'+width);
       await page.locator('#mapPinClr').click();
       assert.equal(await page.evaluate(()=>window.metrics().pins),0);
+      // One pointermove between press and release must pan without dropping a pin.
+      await page.mouse.move(box.x+50,box.y+50);
+      await page.mouse.down();
+      await page.mouse.move(box.x+90,box.y+50);
+      await page.mouse.up();
+      assert.equal(await page.evaluate(()=>window.metrics().pins),0);
+      await page.evaluate(()=>window.resetView());
     }
     assert.deepEqual(failed,[]);
   } finally { await browser.close(); }

@@ -148,11 +148,19 @@ kbd,#prompt b{font:700 12px/1 "M PLUS 1p",sans-serif;display:inline-block;paddin
   #mapLegend ul{padding:6px 8px 9px}
   #mapLegend li{gap:7px;min-height:24px}
 }
-@media(orientation:portrait),(max-width:480px){
+@media(max-width:355px),(max-width:480px) and (max-height:479px){
+  #mapLegend li{font-size:12px;gap:5px}
+}
+@media(max-width:480px) and (max-height:479px){
+  #mapov{--key:132px;--gap:6px}
+}
+@media(orientation:portrait) and (min-height:480px){
   #mapov{--map:min(86vw,100dvh - var(--head) - 230px);--key:min(94vw,580px);
     grid-template-columns:calc(var(--key) - 44px - var(--gap)) 44px;
-    grid-template-rows:var(--map) minmax(200px,auto);grid-template-areas:"city city" "legend controls"}
-  #mapLegend{align-self:start;max-height:calc(100dvh - var(--map) - var(--head) - var(--gap) - 20px)}
+    /* Reserve the same space with the legend folded so taps stay on the same street. */
+    grid-template-rows:var(--map) min(300px,100dvh - var(--map) - var(--head) - var(--gap) - 14px);
+    grid-template-areas:"city city" "legend controls"}
+  #mapLegend{align-self:start}
   #mapov .mapz{align-self:start}
   #mapLegend ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px}
   #mapLegend .lgH{grid-column:1/-1}
