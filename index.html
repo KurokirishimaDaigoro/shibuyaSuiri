@@ -24,7 +24,8 @@ body.touch:not(.title) #qualityOpen{display:none}
 #quality output{color:#72e6ff;font-weight:700}
 #quality input{accent-color:#50dbff;cursor:pointer;width:21px;height:21px}
 #quality input[type=range]{width:100%;margin:6px 0 0}
-#quality footer{padding-bottom:0}
+#quality footer{position:sticky;bottom:0;background:#0c1120;padding-bottom:4px}
+@media(max-height:610px){#quality{padding:12px 16px}#quality label{padding:7px 0}#quality h2{margin-bottom:8px}}
 #quality button:hover,#qualityOpen:hover{border-color:white}
 :root{--pink:#ff2d8a;--cyan:#29e6ff;--yel:#ffd400;--ink:#f3f1f7;--panel:rgba(8,8,14,.58)}
 *{box-sizing:border-box}
