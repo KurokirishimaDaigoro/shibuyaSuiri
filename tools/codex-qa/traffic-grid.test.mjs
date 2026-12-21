@@ -99,3 +99,22 @@ test('同じセル内の移動ではグリッドを再構築せず、入替や�
   t.buildGrid();
   assert.deepEqual([...t.grid.values()],[[a]]);
 });
+
+test('区画をまたぐ移動と並べ替えでも古い参照を残さず空の区画を回収する',()=>{
+  const cars=[0,1,2,70].map(x=>({x,z:0,h:0,len:4}));
+  const t=Object.assign(Object.create(Traffic.prototype),{cars,grid:new Map()});
+  t.buildGrid();
+  const stable=t.grid.get(0);
+  cars[1].x=71;
+  t.buildGrid();
+  assert.equal(t.grid.get(0),stable);
+  assert.equal(stable.length,2);
+  cars.reverse();
+  cars.pop();
+  t.buildGrid();
+  assert.deepEqual(new Set([...t.grid.values()].flat()),new Set(cars));
+  cars.length=0;
+  t.buildGrid();
+  assert.equal(t.grid.size,0);
+  assert.ok(t.cellPool.every(bucket=>bucket.length===0));
+});

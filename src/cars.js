@@ -278,7 +278,11 @@ export class Traffic {
     // Buckets contain live vehicle references. Only membership changes need a rebuild.
     const members = this.gridMembers ??= [];
     const keys = this.gridKeys ??= [];
-    let changed = members.length !== this.cars.length;
+    const pool = this.cellPool ??= [];
+    for (let i = this.cars.length; i < members.length; i++) {
+      this.removeFromGrid(members[i], keys[i]);
+    }
+    if (members.length > this.cars.length) members.length = keys.length = this.cars.length;
     let maxRadiusSq = 0;
     for (let i = 0; i < this.cars.length; i++) {
       const c = this.cars[i];
@@ -287,25 +291,25 @@ export class Traffic {
       }
       const key = Math.floor(c.x / CELL) * 4096 + Math.floor(c.z / CELL);
       if (members[i] !== c || keys[i] !== key) {
-        changed = true;
+        if (members[i]) this.removeFromGrid(members[i], keys[i]);
+        let bucket = this.grid.get(key);
+        if (!bucket) this.grid.set(key, bucket = pool.pop() || []);
+        bucket.push(c);
         members[i] = c;
         keys[i] = key;
       }
     }
     this.parkedRadius = Math.sqrt(maxRadiusSq) / 2;
-    if (!changed) return;
-    members.length = keys.length = this.cars.length;
-    const pool = this.cellPool ??= [];
-    for (const bucket of this.grid.values()) {
-      bucket.length = 0;
-      pool.push(bucket);
-    }
-    this.grid.clear();
-    for (let i = 0; i < members.length; i++) {
-      const key = keys[i];
-      let bucket = this.grid.get(key);
-      if (!bucket) this.grid.set(key, bucket = pool.pop() || []);
-      bucket.push(members[i]);
+  }
+  removeFromGrid(car, key) {
+    const bucket = this.grid.get(key);
+    // ahead() only takes the minimum distance; bucket order is irrelevant.
+    const index = bucket.indexOf(car);
+    bucket[index] = bucket[bucket.length - 1];
+    bucket.pop();
+    if (!bucket.length) {
+      this.grid.delete(key);
+      this.cellPool.push(bucket);
     }
   }
   ahead(car, extra) { // 前方の障害物までの距離
