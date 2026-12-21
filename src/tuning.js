@@ -15,6 +15,8 @@ export const T = {
     witnessR: 35, heardShot: 130,
   },
   heat: { shotHeard: 1, shotSeen: 2, melee: 1, killSeen: 3, killCrowd: 2, selfDefense: 1, carjack: 1, robot: 3, bump: .3, evadeBase: 7, evadePerStar: 2.5, maxStars: 5 },
+  /* 連行ロボ（会議で連行が決まった人を追う）：speed はプレイヤーの走り（6.8）より遅く、AIの走り（4.4）より速い。giveUp 秒見失うと逃げ切り */
+  arrest: { scale: 1.3, hp: 600, speed: 6.0, search: 3.6, sight: 40, grabR: 1.8, grabTime: 1.5, giveUp: 45, respawn: 45, spawn: [35, 55], kuroFlee: .85, shiroFlee: .4 },
   police: { droneSpeed: 14, droneH: 17, droneSight: 26, droneLose: .3, robotSpeed: 5.4, robotRange: 24, robotDmg: 8, robotCd: .55, robotSpread: .06 },
   /* ギャング（元の『山手線推理』から）：円山町のアジト（見張り＋ボス、奥に二重ロックの金庫）と、街角にたむろする組 */
   gang: { bases: [[-262, 58, '円山町'], [-118, -170, '宇田川町'], [222, -45, '宮益坂'], [-212, 240, '南平台'], [36, -345, '神南']], vaultOff: [-8, 4], baseR: 14, leash: 20, baseN: 3, streetGroups: 2, groupN: 2, hp: 80, bossHp: 220, run: 4.0, hitCd: .95, bossCd: 1.0, bossDmg: 14,
