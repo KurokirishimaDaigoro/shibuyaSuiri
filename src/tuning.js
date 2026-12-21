@@ -18,7 +18,8 @@ export const T = {
   police: { droneSpeed: 14, droneH: 17, droneSight: 26, droneLose: .3, robotSpeed: 5.4, robotRange: 24, robotDmg: 8, robotCd: .55, robotSpread: .06 },
   repair: { sabCd: 30, /* クロのAIが同じ障害を続けて壊さない間隔（秒） */ install: 15, parts: 2, boxes: 6, skillMul: 1.6, rebreak: 4, tamper: 3, sites: 4,
     // 修理を助けるもの：工具セット（取り付けが速い）、部品ケース（部品箱で2個受け取れる）、整備Lv（取り付けた部品の数で上がる）、復旧ボーナス（直した障害1か所ごとにシロ全員が速くなる）
-    tools: 3, cases: 2, toolMul: 1.5, lvAt: [1, 3], lvMul: [1, 1.25, 1.5], teamBonus: .12, maxMul: 3, freeAfter: 12, brisk: 2.6 },
+    tools: 3, cases: 2, toolMul: 1.5, lvAt: [1, 3], lvMul: [1, 1.25, 1.5], teamBonus: .12, maxMul: 3, freeAfter: 12, brisk: 2.6,
+    routeEvery: .8, /* シロのプレイヤー用：部品箱・障害までのルートをミニマップに引く間隔（秒） */ routeHide: 12 /* 目的地までこの距離（m）になったらルートを消す */, routeVia: .7 /* 部品箱を選ぶとき、箱から障害までの距離をどれだけ重く見るか */ },
   ai: { visibleRadius: 260, stuckLimit: 2, progressTimeout: 4, killMaxWitness: 2, stalkDist: 9, decide: .25, sightBody: 14,
     /* シロAIの反応：タレコミの色の服の人から離れる距離・覚えた目撃の疑いの重さ（着替えていたら重い）、居場所のタレコミを見回りに行く距離 */
     tipWary: 9, tipAway: 18, waryCd: 20, waryT: 5, tipShoutR: 30, tipShoutCd: 20, darkLeaveR: 80, darkLeaveStep: 8, tipSeen: .4, tipChanged: 1.5, patrolTip: 250, patrolKeep: 60 },
@@ -30,7 +31,7 @@ export const T = {
   /* アンダーパス（道が建物の下を通る所）：抜く高さ（車道／歩道だけ）、浮いた建物の最低の厚み、柱の間隔・道からの距離・太さ */
   // 会議の投票：camSolo＝防犯カメラに1人だけ映ったときの疑い（強いが単独では連行に届かない）、camEach＝複数映ったときの1人あたり、
   // kuroFollow＝クロのAIが他人への疑いに乗って票を合わせる最低の疑い、kuroSkip＝乗らないときに投票をスキップする確率、minShare＝連行に必要な得票の割合（投票した人数のうち）
-  vote: { camSolo: 2, camEach: .5, kuroFollow: 2, kuroSkip: .5, minShare: .45, witnessMergeT: 30 /* 同じ場所・色・行為の目撃を1行にまとめる時間（秒） */, lieCaught: 1.5 /* プレイヤーのクロの嘘のアリバイが、見かけた人・カメラと食い違ったときの疑い */, selfDefSeen: .5 /* 正当防衛を見ていた人の証言で向く疑い（殺人の目撃は3） */ },
+  vote: { sumStrong: 3, sumMid: 1.5, /* 会議の要約で「疑い：強い／中くらい」と出す点数の目安 */ camSolo: 2, camEach: .5, kuroFollow: 2, kuroSkip: .5, minShare: .45, witnessMergeT: 30 /* 同じ場所・色・行為の目撃を1行にまとめる時間（秒） */, lieCaught: 1.5 /* プレイヤーのクロの嘘のアリバイが、見かけた人・カメラと食い違ったときの疑い */, selfDefSeen: .5 /* 正当防衛を見ていた人の証言で向く疑い（殺人の目撃は3） */ },
   ghost: { walk: 6, run: 16, height: 2.4 }, // 死後の幽霊観戦：移動の速さ（m/秒）と目線の高さ
   under: { car: 5.5, walk: 3.5, minThick: 3, pillarGap: 6, roadClear: 2.5, walkClear: 1.2, pillarW: .9 },
   car: { dmgPerMps: 10, minSpeed: 5, aiSpeed: 12, aiRam: 15, aiTakeDist: 140, aiFrom: 60, aiRetry: 45 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
