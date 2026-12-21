@@ -19,7 +19,7 @@ const assert = require('node:assert/strict');
       const size = new T.Vector2(844,390);
       const passes = [new UnrealBloomPass(size), new SceneBloom(size,true)];
       const quad = new FullScreenQuad();
-      window.check = (w,h) => {
+      window.check = (w,h,mip=0,vertical=false) => {
         renderer.setSize(w,h);
         const data = new Uint16Array(w*h*4).map((_,i)=>T.DataUtils.toHalfFloat(((i*37+(i>>5)*59+23)%256)/255 * (i%31===1 ? 5 : 1)));
         const tex = new T.DataTexture(data,w,h,T.RGBAFormat,T.HalfFloatType);
@@ -31,9 +31,9 @@ const assert = require('node:assert/strict');
         for(let i=0;i<15;i++){
           let ref;
           for(const k of i%2?[1,0]:[0,1]){
-            const mat = passes[k].separableBlurMaterials[0];
+            const mat = passes[k].separableBlurMaterials[mip];
             mat.uniforms.colorTexture.value = tex;
-            mat.uniforms.direction.value.set(i%2,1-i%2);
+            mat.uniforms.direction.value.set(vertical?0:1,vertical?1:0);
             mat.uniforms.invSize.value.set(1/w,1/h);
             quad.material = mat;
             const start = performance.now();
@@ -49,11 +49,11 @@ const assert = require('node:assert/strict');
         }
         tex.dispose();
         const [before,after]=times.map(t=>t.sort((a,b)=>a-b)[5]);
-        return {w,h,before,after,maxDelta,peak};
+        return {w,h,mip,vertical,before,after,maxDelta,peak};
       };
     `}});
     await page.addScriptTag({content:bundle.outputFiles[0].text});
-    const rows = await page.evaluate(()=>[[317,146],[146,317],[1,1]].map(s=>window.check(...s)));
+    const rows = await page.evaluate(()=>[0,1,2,3,4].flatMap(m=>[window.check(317,146,m,true),window.check(146,317,m,false),window.check(1,1,m,true)]));
     console.table(rows);
     assert.deepEqual(errors,[]);
     for(const row of rows) {
