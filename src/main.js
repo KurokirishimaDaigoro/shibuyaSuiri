@@ -353,7 +353,7 @@ async function main() {
   });
   // 描画せずにゲームの論理だけを進める（AIや勝敗の確認・自動テスト用）
   const simulate = (sec, step = .05) => { for (let k = 0; k < sec / step; k++) { if (game.meeting) { game.update(0, { dyn: [] }, step); continue; } traffic.update(step, sigT, { x: player.x, z: player.z }, [], true); crowd.update(step, sigT, { x: player.x, z: player.z }, env.rain, []); sigT += step; game.update(step, { dyn: [] }, step); police.update(step, [], { x: player.x, z: player.z }); combat.update(step, []); if (game.ended) break; } };
-  window.__G = { simulate, game, combat, police, stealth, input, setMode: (m) => mode = m, mode: () => mode, stick, TOUCH, player, driver, traffic, crowd, env, mission, world, camera, keys, toggleCar, setYaw: (y, p, d) => { yaw = y; if (p != null) pitch = p; if (d != null) dist = d; }, setFP: (v) => fp = v, map: (v) => { showMap = v; $('#mapov').hidden = !v; }, stats: () => renderer.info.render };
+  window.__G = { simulate, hud, game, combat, police, stealth, input, setMode: (m) => mode = m, mode: () => mode, stick, TOUCH, player, driver, traffic, crowd, env, mission, world, camera, keys, toggleCar, setYaw: (y, p, d) => { yaw = y; if (p != null) pitch = p; if (d != null) dist = d; }, setFP: (v) => fp = v, map: (v) => { showMap = v; $('#mapov').hidden = !v; }, stats: () => renderer.info.render };
 
   // ---- タイトル画面 ----
   const sel = { side: 'random', char: 0, len: 'short' };
