@@ -18,7 +18,7 @@ export class Arrest {
     }
   }
   reset() { for (const c of this.chases) this.release(c, true); this.chases = []; for (const b of this.bots) this.park(b); }
-  park(b) { b.active = false; b.dead = true; b.mesh.visible = false; this.g.combat.remove(b); }
+  park(b) { b.active = false; b.dead = true; b.leaving = false; b.mesh.visible = false; this.g.combat.remove(b); }
   wanted(h) { return this.chases.find(c => c.h === h); }
   /* 会議で連行が決まった（game.endMeeting から） */
   start(h, log) {
@@ -32,7 +32,7 @@ export class Arrest {
   dispatch(c) {
     const b = this.bots.find(b => !b.active); if (!b) { c.wait = 2; return; }
     const g = this.g, A = T.arrest, [x, z] = g.police.spawnPoint(c.h.x, c.h.z, A.spawn[0], A.spawn[1]);
-    Object.assign(b, { x, z, h: Math.atan2(c.h.x - x, c.h.z - z), hp: A.hp, dead: false, active: true, speed: 0, path: null, deadT: 0 }); b.mesh.visible = true; b.mesh.rotation.set(0, 0, 0); b.mesh.position.y = 0; b.mesh.userData.visorM.color.setRGB(.5, 3, 8); g.combat.add(b);
+    Object.assign(b, { x, z, h: Math.atan2(c.h.x - x, c.h.z - z), hp: A.hp, dead: false, active: true, leaving: false, speed: 0, path: null, deadT: 0 }); b.mesh.visible = true; b.mesh.rotation.set(0, 0, 0); b.mesh.position.y = 0; b.mesh.userData.visorM.color.setRGB(.5, 3, 8); g.combat.add(b);
     c.bot = b; c.lost = 0; c.grab = 0; if (!c.h.isPlayer) c.h.hostile?.add(b);
   }
   /* 連行の追跡を終える。caught：つかまった／それ以外は逃げ切り・死亡・逃亡 */
@@ -76,6 +76,7 @@ export class Arrest {
   /* AIの判断（game.decide から。true なら他の行動をしない）：従う人はその場で待つ。逃げる人は hostile にロボが入っているので、既存の「戦う／逃げる」が働く */
   decide(h) {
     const c = this.wanted(h); if (!c || !h.ai || h.ai.arrestPlan !== 'surrender') return false;
+    if (this.g.avoid(h.x, h.z)) return false; /* 封鎖（予告中・封鎖済み）の地区の中なら、待たずに退避する（いつもの判断に任せる） */
     if (h.inCar) { this.g.aiExitCar(h); return true; } /* 車の中なら降りて待つ */
     h.ai.st = 'surrender'; h.ai.path = null; if (!h.saidT || this.g.elapsed - h.saidT > 30) { h.saidT = this.g.elapsed; if (Math.hypot(h.x - this.g.player.x, h.z - this.g.player.z) < 40) this.g.feed(`${h.s}「${h.role === 'kuro' ? '……好きにしろ' : h.def.inno || 'おれじゃない……'}」`, ''); }
     return true;

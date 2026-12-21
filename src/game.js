@@ -809,7 +809,7 @@ export class Game {
     const A = h.ai, R = this.R; const named = this.all.filter(o => !o.dead && !o.gone);
     if (this.arrest.decide(h)) return; /* 連行に従う人は、その場で待つ */
     // 襲われた／暴力を見た → 戦うか逃げる
-    const foes = [...h.hostile].filter(f => !f.dead && !f.gone && Math.hypot(f.x - h.x, f.z - h.z) < 28);
+    const foes = [...h.hostile].filter(f => !f.dead && !f.gone && !(f.arrestBot && A.arrestPlan === 'surrender') && Math.hypot(f.x - h.x, f.z - h.z) < 28); /* 連行に従う人は、ロボから逃げない（封鎖からの退避はする） */
     { const L = h.lastHit; if (L && L.src && !L.src.police && !L.src.dead && !L.src.gone && performance.now() - L.t < 4000) foes.push(L.src); }
     if (foes.length && !this.isClosed(h.x, h.z)) { // 封鎖区域の中では、逃げるより退避を優先
       const f = foes.sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
@@ -1358,7 +1358,6 @@ export class Game {
   marks() {
     if (!this.active) return null; const P = this.player, out = [];
     if (this.route) out.push({ route: this.route.pts, c: this.route.site ? '#ff6a4a' : '#29e6ff' });
-    this.arrest.marks(out);
     for (const i of this.closed) out.push({ cells: this.dcells[i], size: 30, c: 'rgba(255,40,40,.28)', cx: DISTRICTS[i].x, cz: DISTRICTS[i].z, label: '封鎖' });
     if (this.check) out.push({ cells: this.dcells[this.check.i], size: 30, c: 'rgba(255,70,90,.28)', blink: true, cx: DISTRICTS[this.check.i].x, cz: DISTRICTS[this.check.i].z, label: `検問 ${Math.ceil(this.check.t)}秒` });
     if (this.dark) out.push({ cells: this.dcells[this.dark.i], size: 30, c: 'rgba(110,120,255,.32)', blink: true, cx: DISTRICTS[this.dark.i].x, cz: DISTRICTS[this.dark.i].z, label: `停電 ${Math.ceil(this.dark.t)}秒` });
@@ -1375,6 +1374,7 @@ export class Game {
     if (this.ping && (this.ping.t -= 1 / 60) > 0) out.push({ x: this.ping.x, z: this.ping.z, c: '#ffae00', edge: true, blink: true, local: true });
     for (const p of this.pickups) if (!p.taken && (p.unique || p.supply || Math.hypot(p.x - P.x, p.z - P.z) < T.pickups.mapR)) out.push(p.unique ? { x: p.x, z: p.z, c: p.kind === 'tool' ? '#ff8a1a' : '#b6ff3a', s: 'sq', label: P.role === 'shiro' ? (p.kind === 'tool' ? '工具' : 'ケース') : '' } : p.supply ? { x: p.x, z: p.z, c: '#29e6ff', s: 'sq', edge: true, big: true, blink: true, label: '補給' } : { x: p.x, z: p.z, c: p.kind === 'gun' ? '#29e6ff' : '#ff6ad5', local: true }); /* 補給物資は全体地図にも、ミニマップの端にも出す */
     out.push({ x: this.koban.x, z: this.koban.z, c: '#ff8060', local: true });
+    this.arrest.marks(out);
     return out;
   }
 }
