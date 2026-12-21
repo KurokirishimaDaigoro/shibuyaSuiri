@@ -75,3 +75,14 @@ test('16ビット雨粒は同じ上位バイトへの集中や同値でも元の
     assert.deepEqual(ids, Array.from(data.filter((_,i) => i%4 === 0)));
   }
 });
+
+test('雨粒の空区画と128粒の境界で座標と同値の順序を維持する', async () => {
+  const { sortRain } = await import('../../src/env.js');
+  for (const size of [128, 129]) {
+    const rows = Array.from({length: size}, (_, i) => [i, i + 1, i + 2, 65535 - i % 128]);
+    rows.splice(1, 0, [201, 202, 203, 128], [1, 2, 3, 0], [204, 205, 206, 128]);
+    const data = new Uint16Array(rows.flat());
+    sortRain(data);
+    assert.deepEqual([...data], rows.sort((a, b) => a[3] - b[3]).flat());
+  }
+});
