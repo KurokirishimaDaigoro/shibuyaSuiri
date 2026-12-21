@@ -52,7 +52,7 @@ await scenario('desktop-kuro-long', { viewport: { width: 960, height: 540 } }, a
   assert.equal(r.role, 'kuro'); assert.equal(r.t0, 600, '長めは10分');
   assert.ok(r.ended || r.t1 < r.t0 - 20, `試合が進む（残り ${r.t0} → ${r.t1}）`);
   const g = await page.evaluate(() => ({ grudge: !!__G.game.player.grudge, knife: __G.game.player.hasKnife }));
-  assert.ok(g.grudge, 'クロには恨みの相手がいる');
+  assert.ok(g.grudge, 'クロには獲物がいる');
   await page.waitForTimeout(1500); await shot(page, 'desktop-kuro');
 });
 await scenario('desktop-freeroam', { viewport: { width: 960, height: 540 } }, async (page) => {

@@ -1,7 +1,7 @@
 import { makeWalls, makePillar } from './districtEffects.js';
 import { advanceNPC } from './trafficSafety.js';
 import { findExit } from './vehicleProximity.js';
-// 渋谷クロ：役職（シロ8・クロ4）、目的（障害の修理／恨み→深夜バスで逃亡）、
+// 渋谷クロ：役職（シロ8・クロ4）、目的（障害の修理／獲物→深夜バスで逃亡）、
 // 名前付きキャラのAI、目撃と証拠、緊急会議、勝敗
 import * as THREE from 'three';
 import { T } from './tuning.js';
@@ -20,7 +20,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す', car: '車ではねる' };
 // 検視で分かる死因（凶器と一致する。証言の矛盾を見抜く手がかり）
 const WOUND = { gang: 'ギャングに殴られた跡', knife: '鋭い刃物の刺し傷', gun: '銃創', fist: '殴打の跡', car: '車にはねられた跡', police: '警備ロボの銃弾', closure: '封鎖区域のゲートの電撃', unknown: '原因不明' };
-// クロの恨みの理由：[短い言葉, 役の発表で出す文（{t} に相手の名前）]
+// クロが獲物を狙う理由：[短い言葉, 役の発表で出す文（{t} に相手の名前）]
 const MOTIVES = [
   /* [短い名前, 役の発表の文, 連行されたときの告白] */
   ['借金', '{t}に貸した金を踏み倒された', '{t}が金を返してさえいれば、こんなことには'], ['手柄', '{t}に仕事の手柄を横取りされた', 'あの手柄は、本当は自分のものだった'], ['密告', '{t}の密告で店をつぶされた', 'あの店は、親父の代からの店だった'],
@@ -285,7 +285,7 @@ export class Game {
       setup(h, ci); h.root.visible = true; h.dead = false; h.deadT = 0; h.body.rotation.set(0, 0, 0); h.ai = { st: 'idle', path: null, pi: 0, t: R() * T.ai.decide, wait: 0, cd: 0, patience: 0, site: null };
     });
     for (const h of this.all) { this.combat.remove(h); this.combat.add(h); }
-    // 役職ごとの装備と恨みの相手
+    // 役職ごとの装備と獲物
     const shiros = this.all.filter(h => h.role === 'shiro'), kuros = this.all.filter(h => h.role === 'kuro');
     const tg = shuffle([...shiros], R); kuros.forEach((k, i) => { k.grudge = tg[i % tg.length]; k.hasKnife = true; k.weapon = 'knife'; if (!k.isPlayer && R() < .5) { k.hasGun = true; k.mag = 12; k.ammo = 12; } });
     // NPCのクロのうち1人はプレイヤーを狙う（プレイヤーがシロのとき）
@@ -305,7 +305,7 @@ export class Game {
     this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = []; this.evT = T.events.first; this.tips = []; this.dark = null; this.check = null; this.evN = 0; this.evBag = null; this.lastEv = null; this.lastHeard = null;
     this.police.reset(); this.arrest.reset(); this.combat.clearEffects(); this.repairT = 0; this.changeT = 0; this.active = true; this.watch = { mobs: 0, named: 0 }; this.wT = 0;
     $('#ghud').hidden = false; $('#feed').innerHTML = '';
-    /* 恨みの理由（世界観の味付け。役の発表と結果画面に出る。仲間どうしで重ならない） */
+    /* 獲物を狙う理由（世界観の味付け。役の発表と結果画面に出る。仲間どうしで重ならない） */
     const mot = shuffle([...MOTIVES], this.R); this.all.filter(h => h.role === 'kuro').forEach((k, i) => { k.motive = mot[i % mot.length]; });
     this.reveal();
   }
@@ -345,7 +345,7 @@ export class Game {
     const mates = this.all.filter(h => h.role === 'kuro' && !h.isPlayer).map(h => `<span style="color:${cssHex(h.def.accent)}">${esc(h.s)}</span>`).join('・');
     el.className = k ? 'kuro' : 'shiro';
     el.innerHTML = `<div class="rv-sub">あなたは</div><div class="rv-role">${k ? 'クロ' : 'シロ'}</div><div class="rv-name">${esc(P.name)}　<small>${esc(P.def.sn)}：${esc(P.def.d)}</small></div>`
-      + (k ? `<div class="rv-obj">${P.motive ? `<span class="rv-why">${esc(P.motive[1].replace('{t}', P.grudge.s))}。</span><br>` : ''}恨みの相手 <b>${esc(P.grudge.name)}</b> を倒し、渋谷駅前の<b>深夜バス</b>で逃げろ<br>仲間のクロ：${mates}</div>` : `<div class="rv-obj">街のどこかにクロが <b>${T.match.kuro}人</b> 紛れている<br>障害<b>4か所</b>を修理するか、クロを全員排除しろ</div>`);
+      + (k ? `<div class="rv-obj">${P.motive ? `<span class="rv-why">${esc(P.motive[1].replace('{t}', P.grudge.s))}。</span><br>` : ''}獲物 <b>${esc(P.grudge.name)}</b> を仕留め、渋谷駅前の<b>深夜バス</b>で逃げろ<br>仲間のクロ：${mates}</div>` : `<div class="rv-obj">街のどこかにクロが <b>${T.match.kuro}人</b> 紛れている<br>障害<b>4か所</b>を修理するか、クロを全員排除しろ</div>`);
     el.hidden = false; void el.offsetWidth; el.classList.add('go'); this.sound.ui('reveal'); this.pauseUntil = performance.now() + 3200;
     setTimeout(() => { el.classList.remove('go'); el.classList.add('out'); setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 700); }, 3000);
   }
@@ -413,9 +413,9 @@ export class Game {
     /* そのときの全員の居場所を残す（会議のアリバイ・目撃の材料。後から変わらない事実） */
     const snap = this.all.filter(h => h !== v && !h.dead && !h.gone).map(h => ({ h, x: h.x, z: h.z, zone: this.zone(h.x, h.z), car: !!h.inCar }));
     this.kills.push({ v, killer, weapon, t: this.elapsed, x: v.x, z: v.z, zone: this.zone(v.x, v.z), snap, dark: !!(this.dark && this.districtAt(v.x, v.z) === this.dark.i), check: !!(this.check && killer?.def && this.districtAt(v.x, v.z) === this.check.i), kcw: killer?.cw });
-    for (const k of this.all) if (k.role === 'kuro' && k.grudge === v && !k.grudgeDone) { if (killer === k) k.grudgeDone = true; else k.grudgeLost = 'dead'; /* 恨みが晴れるのは自分の手で倒したときだけ。警察・封鎖・他人の手では晴れない（最終バスのサドンデスでしか逃げられない） */ }
+    for (const k of this.all) if (k.role === 'kuro' && k.grudge === v && !k.grudgeDone) { if (killer === k) k.grudgeDone = true; else k.grudgeLost = 'dead'; /* 獲物を仕留めたことになるのは自分の手で倒したときだけ。警察・封鎖・他人の手では晴れない（最終バスのサドンデスでしか逃げられない） */ }
     if (killer && killer.isPlayer && weapon === 'knife' && !this.ended) { this.fx.slowmo(.55); this.kick = .6; }
-    if (killer && killer.isPlayer && v === killer.grudge) { this.fx.banner('恨みを果たした', '渋谷駅前の深夜バスで逃げろ', 'win'); this.sound.ui('done'); }
+    if (killer && killer.isPlayer && v === killer.grudge) { this.fx.banner('獲物を仕留めた', '渋谷駅前の深夜バスで逃げろ', 'win'); this.sound.ui('done'); }
     if (v.isPlayer) { this.toGhost(this.deathMsg || 'あなたは倒れた'); this.deathMsg = null; }
   }
   feed(msg, kind = '') {
@@ -468,7 +468,7 @@ export class Game {
   contextAction(P) {
     const B = this.bus, near = (o, r) => Math.hypot(o.x - P.x, o.z - P.z) < r;
     if (P.role === 'kuro' && B.state === 'wait' && Math.hypot(B.doorX - P.x, B.doorZ - P.z) < 4.5) {
-      const g = this.busGuard(); const ok = (P.grudgeDone || this.sudden) && !B.seat && !g; return { label: ok ? '深夜バスに乗る（逃亡）' : B.seat ? '満席：この便は出発する' : g ? `${g.s}が乗車口を見張っている（倒すか引き離せ）` : 'まだ乗れない（恨みを果たしていない）', key: 'E', run: () => { if (ok) this.board(P); } };
+      const g = this.busGuard(); const ok = (P.grudgeDone || this.sudden) && !B.seat && !g; return { label: ok ? '深夜バスに乗る（逃亡）' : B.seat ? '満席：この便は出発する' : g ? `${g.s}が乗車口を見張っている（倒すか引き離せ）` : 'まだ乗れない（獲物を仕留めていない）', key: 'E', run: () => { if (ok) this.board(P); } };
     }
     const body = this.bodies.find(b => !b.reported && !b.v.isPlayer && near(b, 2.6));
     if (body) return { label: `通報する（${body.v.s}の遺体）`, key: 'E', run: () => this.startMeeting(P, body) };
@@ -613,13 +613,13 @@ export class Game {
       const fresh = ks.filter(h => !this.tips.some(tp => tp.cw === h.cw)); const t = (fresh.length ? fresh : ks)[Math.floor(this.R() * (fresh.length || ks.length))];
       if (fresh.length) {
         this.tips.push({ cw: t.cw, t: this.elapsed });
-        this.feed(`📻 渋谷ニュース：匿名のタレコミ「恨みを持つ者の1人は、${t.cw}の服を着ている」`, 'warn');
+        this.feed(`📻 渋谷ニュース：匿名のタレコミ「獲物を狙う者の1人は、${t.cw}の服を着ている」`, 'warn');
         if (P.role === 'kuro' && P.cw === t.cw && !P.dead && !P.gone) this.fx.banner('タレコミ', `「${t.cw}の服」の噂が流れた。着替えるなら今だ（E：着替え）`, 'lose');
         else if (P.role === 'shiro') this.fx.banner('タレコミ', `クロの1人は「${t.cw}の服」らしい`, 'start');
         for (const h of ks) if (!h.isPlayer && h.cw === t.cw && this.R() < .6) h.ai.dressAt = this.elapsed + 8 + this.R() * 20; /* クロAIも噂を聞いて着替えることがある */
       } else {
         const z = this.zone(t.x, t.z); this.tips.push({ zone: z, t: this.elapsed, x: t.x, z: t.z });
-        this.feed(`📻 渋谷ニュース：匿名のタレコミ「恨みを持つ者が、いま${z}のあたりにいる」`, 'warn');
+        this.feed(`📻 渋谷ニュース：匿名のタレコミ「獲物を狙う者が、いま${z}のあたりにいる」`, 'warn');
         this.fx.banner('タレコミ', P.role === 'kuro' && P === t ? `あなたの居場所（${z}）が流れた。離れろ` : `クロの1人が${z}のあたりにいるらしい`, P === t ? 'lose' : 'start');
       }
       this.sound.ui('alarm');
@@ -905,7 +905,7 @@ export class Game {
       if (A.st !== 'stalk' || !A.path || this.elapsed - A.pathT > (d < 60 ? 1.2 : 2.5)) this.goTo(h, g.x, g.z, 'stalk', d > 120);
       return;
     }
-    // 恨みを果たした：現場を離れ、バスの時間に駅へ
+    // 獲物を仕留めた：現場を離れ、バスの時間に駅へ
     const bc = this.busCountdown(); const B = this.bus;
     if (h.grudgeDone || this.sudden) {
       const dx = B.x + B.dx * 3.6 + B.dz * 1.6, dz = B.z + B.dz * 3.6 - B.dx * 1.6; const d = Math.hypot(dx - h.x, dz - h.z);
@@ -1024,10 +1024,10 @@ export class Game {
     let mine; if (win === 'kuro-escape') { mine = true; win = 'kuro'; } else if (win == null) { mine = false; } else mine = (P.role === win) && !(P.role === 'kuro' && (P.dead || P.gone));
     if (this.sudden && win === 'kuro' && this.escaped.length) reason = '最終バスにクロが乗った';
     const st = (h) => h.gone === 'escaped' ? '逃亡' : h.gone === 'arrested' ? '連行' : h.dead ? '死亡' : '生存';
-    /* 真相：誰が・どこで・何で。クロには恨みの相手と、果たせたか（推理の答え合わせ） */
+    /* 真相：誰が・どこで・何で。クロには獲物と、仕留めたか（推理の答え合わせ） */
     const WSHORT = { gang: 'ギャング', knife: '刃物', gun: '銃', fist: '素手', car: '車', police: '警備ロボ', closure: '封鎖', unknown: '不明' };
     const how = (h) => { const k = this.kills.find(k => k.v === h); const by = h.killer?.s || (h.killWeapon === 'closure' ? '封鎖' : h.killWeapon === 'police' ? '警備ロボ' : '不明'); return k ? `${esc(by)}<small>${esc(k.zone)}・${WSHORT[k.weapon] || '不明'}・${fmt(k.t)}</small>` : esc(by); };
-    const rows = this.all.map(h => `<tr class="${h.role}"><td><i style="background:${cssHex(h.def.jacket)}"></i>${esc(h.name)}${h.isPlayer ? '（あなた）' : ''}${h.role === 'kuro' && h.grudge ? `<small>恨み：${esc(h.grudge.s)}${h.motive ? '（' + esc(h.motive[0]) + '）' : ''}${h.grudgeDone ? ' ✓' : h.grudgeLost === 'arrested' ? '　→ 連行された（晴れず）' : h.grudgeLost ? '　→ 他の原因で倒れた（晴れず）' : ''}</small>` : ''}</td><td>${h.role === 'kuro' ? 'クロ' : 'シロ'}</td><td>${st(h)}</td><td>${h.dead ? how(h) : ''}</td></tr>`).join('');
+    const rows = this.all.map(h => `<tr class="${h.role}"><td><i style="background:${cssHex(h.def.jacket)}"></i>${esc(h.name)}${h.isPlayer ? '（あなた）' : ''}${h.role === 'kuro' && h.grudge ? `<small>獲物：${esc(h.grudge.s)}${h.motive ? '（' + esc(h.motive[0]) + '）' : ''}${h.grudgeDone ? ' ✓' : h.grudgeLost === 'arrested' ? '　→ 連行された（晴れず）' : h.grudgeLost ? '　→ 他の原因で倒れた（晴れず）' : ''}</small>` : ''}</td><td>${h.role === 'kuro' ? 'クロ' : 'シロ'}</td><td>${st(h)}</td><td>${h.dead ? how(h) : ''}</td></tr>`).join('');
     /* 陣営は勝ったのに自分は負け、の理由を書く（「敗北／クロが逃げ切った」だけだと矛盾して見える） */
     if (!mine && win === P.role && P.role === 'kuro' && (P.dead || P.gone)) reason += P.gone === 'arrested' ? '。ただ、あなたは連行されていた' : '。ただ、あなたは倒れていた';
     const el = $('#result'); el.className = mine ? 'win' : 'lose';
@@ -1077,7 +1077,7 @@ export class Game {
     recent.splice(0, Math.max(0, recent.length - (det ? 3 : 2)));
     // 通行人の証言は色だけ。見間違いもある（似た色にも少し疑いが向く）
     for (const l of recent) { if (l.car) { lines.push([null, `目撃情報（${ago(this.elapsed - l.t)}${this.elapsed - l.t < 50 ? '' : '前'}）：${l.zone}で「${l.car}」が人を${l.what === 'kill' ? 'はねて' : 'ひっかけて'}走り去った（通行人${l.n}人）。運転手の顔は見えなかった`]); continue; } lines.push([null, `目撃情報（${ago(this.elapsed - l.t)}${this.elapsed - l.t < 50 ? '' : '前'}）：${l.zone}で「${l.cw}っぽい服」の人物が${VERB[l.what]}のを、通行人${l.n}人が見ていた`]); for (const h of alive) { if (h.cw === l.cw) add(h, l.n >= 5 ? 1.6 : 1.1); else if ((LOOKALIKE[l.cw] || []).includes(h.cw)) add(h, .5); } }
-    for (const tp of this.tips.filter(tp => tp.cw && this.elapsed - tp.t < T.events.tipKeep).slice(-2)) { lines.push([null, `タレコミ（${ago(this.elapsed - tp.t)}${this.elapsed - tp.t < 50 ? '' : '前'}）：恨みを持つ者の1人は「${tp.cw}の服」を着ていた`]); for (const h of alive) if (h.cw === tp.cw) add(h, T.events.tipScore); }
+    for (const tp of this.tips.filter(tp => tp.cw && this.elapsed - tp.t < T.events.tipKeep).slice(-2)) { lines.push([null, `タレコミ（${ago(this.elapsed - tp.t)}${this.elapsed - tp.t < 50 ? '' : '前'}）：獲物を狙う者の1人は「${tp.cw}の服」を着ていた`]); for (const h of alive) if (h.cw === tp.cw) add(h, T.events.tipScore); }
     if (!lines.length) lines.push([null, '誰も、何も見ていない。']);
     const reason = body ? `${by.s}が${body.v.s}の遺体を発見（${this.zone(body.x, body.z)}）` : `${by.s}が緊急ボタンを押した`;
     this.meeting = { t: T.match.meetingTime, lines, shown: 0, lineT: .6, votes: new Map(), score, alive, phase: 'talk', reason, my: undefined };
@@ -1241,7 +1241,7 @@ export class Game {
   }
   /* 連行ロボにつかまった（arrest.js から）。ここで初めて退場し、正体が分かる */
   arrestNow(h) {
-    h.gone = 'arrested'; for (const k of this.all) if (k.role === 'kuro' && k.grudge === h && !k.grudgeDone) k.grudgeLost = 'arrested'; /* 恨みの相手が連行されても恨みは晴れない */ h.root.visible = false; this.combat.remove(h); this.police.clear(h); if (h.isPlayer) this.toGhost('あなたは連行された'); else { const kuro = h.role === 'kuro'; const said = kuro ? (h.motive ? h.motive[2].replace('{t}', h.grudge?.s || 'あいつ') : 'ばれたか') : (h.def.inno || 'おれじゃない……');
+    h.gone = 'arrested'; for (const k of this.all) if (k.role === 'kuro' && k.grudge === h && !k.grudgeDone) k.grudgeLost = 'arrested'; /* 獲物が連行されても、仕留めたことにはならない */ h.root.visible = false; this.combat.remove(h); this.police.clear(h); if (h.isPlayer) this.toGhost('あなたは連行された'); else { const kuro = h.role === 'kuro'; const said = kuro ? (h.motive ? h.motive[2].replace('{t}', h.grudge?.s || 'あいつ') : 'ばれたか') : (h.def.inno || 'おれじゃない……');
       this.feed(`${h.s}（${kuro ? 'クロ' : 'シロ'}）が連行された：「${said}」`, kuro ? 'ok' : 'bad');
       this.fx.banner(kuro ? 'クロを連行' : '無実の連行', `${h.s}は${kuro ? 'クロだった' : 'シロだった'}。「${said}」`, (kuro === (this.player.role === 'shiro')) ? 'win' : 'lose'); /* 連行の瞬間に正体と最後のひと言（告白・抗議）を見せる */ }
     for (const o of this.all) { o.mem = o.mem.filter(m => !m.who?.gone); }
@@ -1258,7 +1258,7 @@ export class Game {
       let obj = '';
       if (P.ghost) obj = `<li>👻 幽霊：${esc(P.ghost.reason)}</li><li class="hot">試合の結末を見届ける</li><li class="small">建物もすり抜けられる。誰にも見えない　<button class="gEnd" type="button">結果を見る</button></li>`;
       else if (P.role === 'kuro') {
-        const g = P.grudge; obj = P.grudgeDone ? `<li class="done">恨みを果たした</li><li class="hot">渋谷駅前の深夜バスに乗る</li>` : P.grudgeLost ? `<li>恨みの相手（${esc(P.grudge.s)}）は${P.grudgeLost === 'arrested' ? '連行された' : '他の原因で倒れた'}。恨みは晴れていない</li><li class="hot">${this.sudden ? '最終バスに乗る（今なら乗れる）' : '最終バスのサドンデスまで生き延びる'}</li>` : `<li class="hot">恨みの相手：<b>${esc(g.name)}</b>　${g.dead ? '' : ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((Math.atan2(g.x - P.x, -(g.z - P.z)) / (Math.PI * 2)) * 8 + 8)) % 8] + ' ' + Math.round(Math.hypot(g.x - P.x, g.z - P.z)) + 'm'}</li><li>見られずに倒し、バスで逃げる</li>`;
+        const g = P.grudge; obj = P.grudgeDone ? `<li class="done">獲物を仕留めた</li><li class="hot">渋谷駅前の深夜バスに乗る</li>` : P.grudgeLost ? `<li>獲物（${esc(P.grudge.s)}）は${P.grudgeLost === 'arrested' ? '連行された' : '他の原因で倒れた'}。自分の手で仕留めていない</li><li class="hot">${this.sudden ? '最終バスに乗る（今なら乗れる）' : '最終バスのサドンデスまで生き延びる'}</li>` : `<li class="hot">獲物：<b>${esc(g.name)}</b>　${g.dead ? '' : ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((Math.atan2(g.x - P.x, -(g.z - P.z)) / (Math.PI * 2)) * 8 + 8)) % 8] + ' ' + Math.round(Math.hypot(g.x - P.x, g.z - P.z)) + 'm'}</li><li>見られずに倒し、バスで逃げる</li>`;
       } else obj = `<li class="hot">障害を修理する　<b>${sitesOk} / 4</b></li><li>${sitesOk === 4 ? '修理完了' : P.part ? `<b>部品${P.part > 1 ? '×' + P.part : ''}を赤い障害へ運ぶ</b>` : 'シアンの<b>部品箱</b>で部品を受け取る'}</li><li class="aid">整備Lv${P.lv}　取り付け×${this.repairMul(P).toFixed(1)}${P.hasTool ? ' <span>🔧工具</span>' : ''}${P.hasCase ? ' <span>💼ケース</span>' : ''}</li><li>クロを見つけて排除する</li>`;
       const kAct = this.all.filter(h => h.role === 'kuro' && !h.dead && !h.gone).length;
       const html = `<div class="role ${P.role}">${P.role === 'kuro' ? 'クロ' : 'シロ'}</div><div class="who">${esc(P.name)}</div><ul>${obj}</ul>
@@ -1332,7 +1332,7 @@ export class Game {
         continue;
       }
       const vis = P.ghost ? true : h.dead || h.tagVis === undefined || this.fr % 10 === 0 ? (h.tagVis = this.stealth.los(camera.position.x, camera.position.z, camera.position.y, h.x, h.z, 1.6)) : h.tagVis;
-      const html = h.dead ? `<span class="body">遺体：${esc(h.s)}</span>` : `${tgt ? '<em class="tgt">恨み</em>' : mate ? '<em class="mate">クロ</em>' : ''}<span style="color:${cssHex(h.def.accent)}">${esc(h.s)}</span>${h.hp < h.maxHp - 1 ? `<u style="width:${h.hp / h.maxHp * 34}px"></u>` : ''}`;
+      const html = h.dead ? `<span class="body">遺体：${esc(h.s)}</span>` : `${tgt ? '<em class="tgt">獲物</em>' : mate ? '<em class="mate">クロ</em>' : ''}<span style="color:${cssHex(h.def.accent)}">${esc(h.s)}</span>${h.hp < h.maxHp - 1 ? `<u style="width:${h.hp / h.maxHp * 34}px"></u>` : ''}`;
       this.place(t, h.x, h.dead ? .8 : 2.15, h.z, camera, maxD, html, vis || tgt ? 1 : 0);
     }
     for (const s of this.sites) { const t = this.tag('s' + s.name, 'site'); this.place(t, s.x, 2.6, s.z, camera, 160, `<span class="${s.broken ? 'br' : 'ok'}">${s.broken ? '⚠ 障害' : '✓ 修理済'}</span>${esc(s.name)}${s.broken ? `<small class="pt">部品 ${s.parts}/${s.need}</small>` : ''}${s.broken && s.prog > 0 ? `<div class="pb"><div style="width:${s.prog * 100}%"></div></div>` : ''}`); }
@@ -1371,7 +1371,7 @@ export class Game {
     for (const s of this.sites) out.push({ x: s.x, z: s.z, c: s.broken ? '#ff4a3a' : '#3aff9a', s: 'sq', edge: s.broken && P.role === 'shiro' && P.part, big: s.broken && P.part, label: s.broken ? '障害' : '', lg: s.broken ? '壊れた障害' : '直った障害' });
     for (const b of this.boxes) out.push({ x: b.x, z: b.z, c: '#29e6ff', s: 'sq', edge: P.role === 'shiro' && !P.part && this.sites.some(s => s.broken), label: P.role === 'shiro' && !P.part ? '部品' : '', lg: '部品箱' });
     const B = this.bus; out.push({ x: B.x, z: B.z, c: '#ffd400', s: 'sq', big: B.state === 'wait', edge: P.role === 'kuro' && (P.grudgeDone || this.sudden), blink: B.state === 'wait', label: 'バス', lg: '深夜バス' });
-    if (P.role === 'kuro' && P.grudge && !P.grudge.dead && !P.grudge.gone) out.push({ x: P.grudge.x, z: P.grudge.z, c: '#ff2d8a', s: 'tri', edge: true, big: true, label: '恨み', lg: '恨みの相手' });
+    if (P.role === 'kuro' && P.grudge && !P.grudge.dead && !P.grudge.gone) out.push({ x: P.grudge.x, z: P.grudge.z, c: '#ff2d8a', s: 'tri', edge: true, big: true, label: '獲物', lg: '獲物' });
     for (const h of this.all) { if (h.isPlayer || h.dead || h.gone) continue; if (P.role === 'kuro' && h.role === 'kuro') out.push({ x: h.x, z: h.z, c: '#ff5050', local: true }); else if (Math.hypot(h.x - P.x, h.z - P.z) < 35 && h.tagVis) out.push({ x: h.x, z: h.z, c: cssHex(h.def.accent), local: true }); }
     for (const b of this.bodies) if (!b.cleared && Math.hypot(b.x - P.x, b.z - P.z) < 40) out.push({ x: b.x, z: b.z, c: '#fff', s: 'x', local: true });
     for (const d of this.police.drones) if (d.active && !d.dead) out.push({ x: d.x, z: d.z, c: Math.sin(this.elapsed * 12) > 0 ? '#ff3030' : '#3060ff', local: true });

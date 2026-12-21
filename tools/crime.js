@@ -19,7 +19,7 @@ const sc = process.argv.slice(2);
   const info = await ev(() => { const g = __G.game, P = g.player; return { role: P.role, name: P.name, grudge: P.grudge && P.grudge.name, npcs: g.all.length, sites: g.sites.map(s => [s.name, Math.round(s.x), Math.round(s.z)]), bus: [Math.round(g.bus.x), Math.round(g.bus.z)] }; });
   console.log(JSON.stringify(info));
   if (sc.includes('kill') && side === 'kuro') {
-    // 恨みの相手の背後へ移動して刺す
+    // 獲物の背後へ移動して刺す
     await ev(() => { const g = __G.game, P = g.player, t = P.grudge; P.x = t.x - Math.sin(t.h) * 1.1; P.z = t.z - Math.cos(t.h) * 1.1; P.h = t.h; P.weapon = 'knife'; __G.setYaw(t.h + Math.PI, .3, 3.6); t.ai.st = 'idle'; t.ai.path = null; t.ai.t = 99; });
     await step(400); await shot('behind');
     await ev(() => { __G.input.press('attack'); }); await step(120); await shot('stab');
