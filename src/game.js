@@ -5,7 +5,7 @@ import { findExit } from './vehicleProximity.js';
 // 名前付きキャラのAI、目撃と証拠、緊急会議、勝敗
 import * as THREE from 'three';
 import { T } from './tuning.js';
-import { CHARS, cssHex } from './chars.js';
+import { CHARS, cssHex, pick } from './chars.js';
 import { Human, weaponMesh } from './human.js';
 import { Nav } from './nav.js';
 import { Gang } from './gang.js';
@@ -1058,16 +1058,16 @@ export class Game {
         const m = strong.find(m => m.who.role === 'shiro');
         if (m) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); lines.push([h, `${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た`]); add(m.who, 3 * w); }
         else if (talks.has(h)) { /* アリバイで話す */ }
-        else if (this.R() < .3) { const t = alive.filter(o => o.role === 'shiro' && o !== h); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (h.def.sus || '{v}の動きが怪しかった').replace('{v}', v.s)]); add(v, 1 * w); } }
-        else if (this.R() < .5) lines.push([h, h.def.none || '何も見てない']);
+        else if (this.R() < .3) { const t = alive.filter(o => o.role === 'shiro' && o !== h); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (pick(h.def.sus, this.R) || '{v}の動きが怪しかった').replace('{v}', v.s)]); add(v, 1 * w); } }
+        else if (this.R() < .5) lines.push([h, pick(h.def.none, this.R) || '何も見てない']);
       } else if (strong.length) { for (const m of strong) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); const again = m.told ? '前の会議でも言ったけど、' : ''; m.told = true; /* 同じ目撃を次の会議で新しい話のように繰り返さない */ if (m.selfDef) { lines.push([h, `${again}${m.who.s}が${m.zone}で${vic}倒すのを見た。でも先に襲われてた。身を守ったんだと思う`]); add(m.who, T.vote.selfDefSeen * w); if (m.victim && !m.victim.dead) add(m.victim, 3 * w); continue; } /* 正当防衛は、見ていた人が事情も話す（殺人と同じ重さで疑わない） */ lines.push([h, `${again}${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た！`]); add(m.who, 3 * w); } }
       else if (h.mem.some(m => m.what === 'tipcolor' && !m.who.dead && !m.who.gone && m.who !== h)) { /* タレコミの色の服を着ていた人を覚えている。今は着替えていれば強い手がかり */
         const m = h.mem.filter(m => m.what === 'tipcolor' && !m.who.dead && !m.who.gone && m.who !== h).sort((a, b) => (b.who.cw !== b.cw) - (a.who.cw !== a.cw) || b.t - a.t)[0]; const ch = m.who.cw !== m.cw;
         lines.push([h, `${m.told ? '前の会議でも言ったけど、' : ''}タレコミの「${m.cw}の服」、${m.zone}で${m.who.s}が着てた${ch ? `。今は${m.who.cw}の服に着替えてる` : ''}`]); m.told = true; add(m.who, ch ? T.ai.tipChanged : T.ai.tipSeen); }
       else if (talks.has(h)) { /* アリバイで話す */ }
       else if (this.R() < .2) { /* シロも根拠の薄い疑いを口にする（「怪しかった」と言うのがクロだけにならないように） */
-        const t = alive.filter(o => o !== h && !o.isPlayer); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (h.def.sus || '{v}が一人でうろうろしてた').replace('{v}', v.s)]); add(v, .5 * w); } }
-      else if (this.R() < .3) lines.push([h, h.ai.st === 'repair' ? '修理してたから何も…' : h.def.none || '何も見てない']);
+        const t = alive.filter(o => o !== h && !o.isPlayer); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (pick(h.def.sus, this.R) || '{v}が一人でうろうろしてた').replace('{v}', v.s)]); add(v, .5 * w); } }
+      else if (this.R() < .3) lines.push([h, h.ai.st === 'repair' ? '修理してたから何も…' : pick(h.def.none, this.R) || '何も見てない']);
     }
     lines.push(...alib);
     // 群衆の目撃情報（服の色）
