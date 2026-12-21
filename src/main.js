@@ -514,7 +514,8 @@ async function main() {
         composer.setPixelRatio(pr);
         mirror.setSize(reflectionSize(viewWidth), reflectionSize(viewHeight));
       }
-      $('#fps').textContent = Math.round(fps) + ' fps';
+      $('#fps').textContent = fps.toFixed(fps < 1 ? 2 : 0) + ' fps';
+      if (settings.isOpen) $('#settingFPS').textContent = settings.v.fps ? $('#fps').textContent : '';
     }
 
     // 反射 → 本描画
