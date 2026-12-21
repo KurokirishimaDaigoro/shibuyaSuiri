@@ -80,9 +80,11 @@ export function drawMapPins(g, pins, player, R, k, color, size, labelBounds) {
 // The context is centred on the player, rotated with the camera and scaled by 1/zoom.
 // Keep the tip on the destination ray. At the rim the head faces inwards, leaving
 // room for the north indicator. Numbers stay upright in screen space.
-export function drawMiniPins(g, pins, st, k, zoom, size, color) {
+export function drawMiniPins(g, pins, st, k, zoom, size, color, pinScale = 1) {
   if (!pins.length) return;
-  const limit = size / 2 - 24;
+  // Work in icon units so larger mobile pins retain their world-space anchors.
+  const limit = (size / 2 - 24) / pinScale;
+  zoom *= pinScale;
   const scale = k / zoom;
   g.save();
   g.scale(zoom, zoom);

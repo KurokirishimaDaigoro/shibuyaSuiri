@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
       import { HUD } from './src/hud.js';
       import { World } from './src/world.js';
       import data from './data/shibuya.json';
+      document.body.classList.add("touch");
       const hud = new HUD(new World(data));
       const cv=hud.mini, g=hud.mg;
       const st={x:0,z:0,heading:Math.PI,camYaw:0,marks:[]};
@@ -22,9 +23,14 @@ const assert = require('node:assert/strict');
       };
       window.checkDrive = () => {
         const labels=[];
+        let fontPx;
         const text=g.fillText.bind(g);
         g.fillText=(s,x,y,...args)=>{
-          if (/^[0-9]+$/.test(s)) labels.push(g.getTransform().transformPoint({x,y}));
+          if (/^[0-9]+$/.test(s)) {
+            const t=g.getTransform();
+            fontPx=parseFloat(g.font.match(/[0-9.]+px/)[0])*Math.hypot(t.a,t.b)*cv.clientWidth/cv.width;
+            labels.push(t.transformPoint({x,y}));
+          }
           text(s,x,y,...args);
         };
         const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -36,7 +42,7 @@ const assert = require('node:assert/strict');
         for(let i=200;i>=10;i--) hud.drawMini({...st,z:i*.8/hud.mapK});
         const jump=Math.max(...labels.slice(1).map((p,i)=>gap(p,labels[i])));
         const playerGap=Math.min(...labels.map(p=>gap(p,{x:200,y:200})));
-        return {separation,jump,playerGap};
+        return {separation,jump,playerGap,fontPx};
       };
       window.measurePins = () => {
         const stats=[];
@@ -59,12 +65,14 @@ const assert = require('node:assert/strict');
     `}});
     const html=fs.readFileSync('index.html','utf8').replace(/<script[^>]*>[\s\S]*?<\/script>|<link[^>]+>/gi,'');
     await page.setContent(html);
+    await page.addStyleTag({content:"#mini{display:block!important;width:112px!important} #bl{display:block!important}"});
     await page.addScriptTag({content:source.outputFiles[0].text});
     if(process.env.SHOT) fs.writeFileSync(process.env.SHOT,Buffer.from((await page.evaluate(()=>showPins())).split(',')[1],'base64'));
     const stats=await page.evaluate(()=>measurePins());
     console.table(stats);
     const drive=await page.evaluate(()=>checkDrive());
     console.log(drive);
+    assert.ok(drive.fontPx>=8);
     assert.ok(drive.separation>=30 && drive.jump<=3 && drive.playerGap>=24);
     for(const s of stats) assert.ok(s.min >= s.max*.85 && s.min>0, '方角でピンが欠ける '+s.kmh);
   } finally {await browser.close();}

@@ -49,6 +49,7 @@ function setLabelOpacity(label, opacity) {
 export class HUD {
   constructor(world) {
     this.pins = []; this.pinN = 0;
+    this.pinScale = document.body.classList.contains('touch') ? 1.6 : 1;
     this.W = world; this.mini = $('#mini'); this.mg = this.mini.getContext('2d');
     this.buildMapImage();
     this.areaEl = $('#area'); this.area = ''; this.areaT = 0;
@@ -192,7 +193,7 @@ export class HUD {
       if (m.s !== 'x') g.fill(); g.restore(); g.shadowBlur = 0;
     }
     /* ピン：範囲の外なら円の縁に出して方向を示す */
-    drawMiniPins(g, this.pins, st, k, zoom, S, PIN);
+    drawMiniPins(g, this.pins, st, k, zoom, S, PIN, this.pinScale);
     g.restore();
     // 自分
     g.save(); g.translate(S / 2, S / 2); g.rotate(-st.heading + st.camYaw + Math.PI);
