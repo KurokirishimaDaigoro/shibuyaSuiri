@@ -139,14 +139,22 @@ async function main() {
     if (drag) return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId, sx: e.clientX, sy: e.clientY, t: performance.now(), mouse: e.pointerType === 'mouse' && e.button === 0 }; try { cv.setPointerCapture(e.pointerId); } catch (_) { }
   });
   // Pointer events only emit down/up for the first/last mouse button.
+  let aimLocked = false;
   const stopAim = () => {
+    aimLocked = false;
     input.aim = false;
     input.hold('attack', false);
     if (document.pointerLockElement === cv) document.exitPointerLock();
   };
   // A quick release can precede completion of the lock request.
   document.addEventListener('pointerlockchange', () => {
-    if (!input.aim && document.pointerLockElement === cv) document.exitPointerLock();
+    if (document.pointerLockElement === cv) {
+      if (input.aim) aimLocked = true;
+      else document.exitPointerLock();
+    } else if (aimLocked) {
+      // Escape may release the lock without a mouseup or window blur.
+      stopAim();
+    }
   });
   cv.addEventListener('mousedown', e => {
     if (e.button === 2) {
