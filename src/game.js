@@ -1202,14 +1202,18 @@ export class Game {
   /* 会議の要約：ここまでに出た発言を、名前が挙がった人ごとにまとめる（疑いの強さは発言から付いた点数の目安）。名前の出ない目撃・タレコミは「手がかり」に。前の会議の結果も下に残す */
   summaryData(M, upto) {
     const shown = M.lines.slice(0, upto), P = this.player, V = T.vote;
-    const people = M.alive.map(h => ({ h, says: shown.filter(([s, t]) => s !== h && t.includes(h.s)).map(([s, t]) => [s, t]), sc: M.score.get(h) || 0 })).filter(r => r.says.length).sort((a, b) => b.sc - a.sc);
+    /* 名前は前後がカタカナでないときだけ一致（「オレンジの服」の中の「レン」を拾わない） */
+    const named = (t, h) => new RegExp(`(?<![ァ-ヶー])${h.s}(?![ァ-ヶー])`).test(t);
+    const first = (r) => shown.findIndex(([s, t]) => s !== r.h && named(t, r.h));
+    const done = upto >= M.lines.length; /* 全発言が出るまでは、名前が出た順に並べる（点数順だと先の発言がばれる） */
+    const people = M.alive.map(h => ({ h, says: shown.filter(([s, t]) => s !== h && named(t, h)).map(([s, t]) => [s, t]), sc: M.score.get(h) || 0 })).filter(r => r.says.length).sort((a, b) => done ? b.sc - a.sc : first(a) - first(b));
     const lvl = (sc) => sc >= V.sumStrong ? ['強い', 'hi'] : sc >= V.sumMid ? ['中くらい', 'mid'] : sc > 0 ? ['弱い', 'lo'] : sc < 0 ? ['かばわれている', 'ok'] : ['ほぼなし', 'lo'];
-    return { people: people.map(r => ({ ...r, lvl: upto < M.lines.length ? ['発言の途中', 'lo'] : lvl(r.sc) })), /* 点数は全発言から付くので、全部出るまでは強さを出さない（先の発言がばれないように） */ clues: shown.filter(([s]) => !s).map(([, t]) => t), me: P };
+    return { people: people.map(r => ({ ...r, lvl: done ? lvl(r.sc) : ['発言の途中', 'lo'] })), /* 点数は全発言から付くので、全部出るまでは強さを出さない（先の発言がばれないように） */ clues: shown.filter(([s]) => !s).map(([, t]) => t), me: P };
   }
   renderSummary() {
     const M = this.meeting, el = $('#meet .msumm'); if (!M || !el) return; M.sumShown = M.shown; const D = this.summaryData(M, M.shown);
     const who = (h) => `<i style="background:${cssHex(h.def.jacket)}"></i><b>${esc(h.s)}</b>${h.isPlayer ? '（あなた）' : ''}`;
-    let s = `<div class="sm-h">疑われている人</div>`;
+    let s = `<div class="sm-h">名前が挙がった人${M.shown >= M.lines.length ? '（疑いの強い順）' : '（名前が出た順）'}</div>`;
     s += D.people.length ? D.people.map(r => `<div class="sm-p"><div class="sm-n">${who(r.h)}<span class="sm-l ${r.lvl[1]}">疑い：${r.lvl[0]}</span></div>${r.says.map(([s, t]) => `<div class="sm-q">${s ? esc(s.s) + '：' : ''}${esc(t)}</div>`).join('')}</div>`).join('') : `<div class="sm-q">まだ誰の名前も挙がっていない</div>`;
     if (D.clues.length) s += `<div class="sm-h">手がかり（目撃・タレコミ）</div>` + D.clues.map(t => `<div class="sm-q">${esc(t)}</div>`).join('');
     if (M.shown < M.lines.length) s += `<div class="sm-q sm-w">発言はまだ続いています（${M.shown}/${M.lines.length}）</div>`;
