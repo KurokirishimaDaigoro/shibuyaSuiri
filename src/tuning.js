@@ -8,8 +8,8 @@ export const T = {
   weapons: {
     fist: { name: '素手', dmg: 22, range: 1.4, cd: .45, noise: 0 },
     knife: { name: 'ナイフ', dmg: 45, back: 999, range: 1.6, cd: .55, noise: 0 },
-    /* グレネード（闇市）：dmg＝中心のダメージ（端で1/4）、r＝爆発の半径、range＝投げられる距離、fuse＝爆発までの秒数、dodge＝落ちたのが見えた AI が逃げる確率。chainR / carChainR＝グレネード・車の爆発から車が誘爆する距離、carR / carDmg＝車の爆発の半径とダメージ、chainDelay＝誘爆までの秒数（最小・最大）、maxWrecks＝残す残骸の数 */
-    grenade: { name: 'グレネード', dmg: 160, r: 6, range: 22, speed: 16, grav: 14, fuse: 2, dodge: .5, cd: .9, chainR: 6, carChainR: 9, carR: 7, carDmg: 130, chainDelay: [.35, .9], maxWrecks: 14 },
+    /* グレネード（闇市）：dmg＝中心のダメージ（端で1/4）、r＝爆発の半径、range＝投げられる距離、fuse＝爆発までの秒数、dodge＝落ちたのが見えた AI が逃げる確率。chainR / carChainR＝グレネード・車の爆発から車が誘爆する距離、carR / carDmg＝車の爆発の半径とダメージ、chainDelay＝誘爆までの秒数（最小・最大）、maxWrecks＝残す残骸の数。hear＝爆発音が聞こえる距離、mapTime＝爆発の場所が全員の地図に出る秒数、react / goers＝見に行くシロの AI の範囲（m）と人数 */
+    grenade: { name: 'グレネード', dmg: 160, r: 6, range: 22, speed: 16, grav: 14, fuse: 2, dodge: .5, cd: .9, chainR: 6, carChainR: 9, carR: 7, carDmg: 130, chainDelay: [.35, .9], maxWrecks: 14, hear: 450, mapTime: 12, react: 150, goers: 2 },
     gun: { name: '拳銃', dmg: 34, range: 90, cd: .2, mag: 12, reserve: 24, reload: 1.4, noise: 130, spread: .012 },
   },
   stealth: {

@@ -414,9 +414,9 @@ export class Game {
     if (what === 'kill' || what === 'stab' || what === 'shot') { const P = this.player; const n = w.named.find(n => !n.isPlayer && n.def?.shock && n !== victim && !n.dead && !n.gone /* 襲われた本人や倒れた人は叫ばない */ && !(n.role === 'kuro' && a.role === 'kuro') && Math.hypot(n.x - P.x, n.z - P.z) < 45 && t - (n.shoutT || -99) > 20);
       if (n) { n.shoutT = t; this.feed(`${n.s}「${n.def.shock.replace('{v}', a.def ? a.s : '誰か')}」`, 'bad'); } }
   }
-  heard(x, z, what) {
+  heard(x, z, what, far = 160) { /* far＝聞こえる距離（銃声160m、爆発はもっと遠くまで） */
     const P = this.player; const d = Math.hypot(P.x - x, P.z - z); if (d < 30) return;
-    if (d < (P.skill === 'ears' ? 600 : 160)) { const dir = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((Math.atan2(x - P.x, -(z - P.z)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8]; const H = this.lastHeard; if (H && H.what === what && this.elapsed - H.t < T.feed.soundMergeT && Math.hypot(H.x - x, H.z - z) < T.feed.soundMergeR) { H.t = this.elapsed; H.n++; if (P.skill === 'ears') this.ping = { x, z, t: 6 }; return; } /* 続けざまの銃声は1行にまとめる */
+    if (d < (P.skill === 'ears' ? Math.max(600, far) : far)) { const dir = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((Math.atan2(x - P.x, -(z - P.z)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8]; const H = this.lastHeard; if (H && H.what === what && this.elapsed - H.t < T.feed.soundMergeT && Math.hypot(H.x - x, H.z - z) < T.feed.soundMergeR) { H.t = this.elapsed; H.n++; if (P.skill === 'ears') this.ping = { x, z, t: 6 }; return; } /* 続けざまの銃声は1行にまとめる */
       this.lastHeard = { what, x, z, t: this.elapsed, n: 1 }; this.feed(`${what}：${dir}、${this.zone(x, z)}の方（${Math.round(d / 10) * 10}m）`, 'warn'); if (P.skill === 'ears') this.ping = { x, z, t: 6 }; }
   }
   died(v, killer, weapon) {
