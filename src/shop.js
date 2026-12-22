@@ -156,7 +156,7 @@ export class Shop {
     if (this.goggleStock < G.stock) for (const h of alive) { if (h.role !== 'kuro' || h.isPlayer || h.fakeClaimed || g.R() >= G.fakeP) continue; const vs = alive.filter(o => o.role === 'shiro'); if (!vs.length) break; h.fakeClaimed = true; claims.push([h, vs[Math.floor(g.R() * vs.length)], true]); break; }
     if (!claims.length) return out;
     const bought = this.log.filter(L => L.k === 'goggle');
-    out.push([null, `店の記録：識別ゴーグルは${bought.length}個売れた（買った客の服：${bought.map(L => L.cw).join('、') || 'なし'}）`]);
+    out.push(this.goggleRecord(bought));
     for (const [h, t, human] of claims) this.claimLines(h, t, human, alive, add, score, out, bought);
     return out;
   }
@@ -168,11 +168,14 @@ export class Shop {
     add(t, human ? G.voteWeight * cred : -G.voteWeight * .5 * cred);
     if (human && !t.isPlayer && !t.dead && !t.gone && alive.includes(t)) { out.push([t, this.g.R() < .5 ? `でたらめだ。ゴーグルなんて、ただの言い訳だろ` : `${h.s}こそ怪しい。なぜ私を名指しする？`]); add(h, G.rebut); }
   }
+  goggleRecord(bought) { return [null, `店の記録：識別ゴーグルは${bought.length}個売れた（買った客の服：${bought.map(L => L.cw).join('、') || 'なし'}）`]; }
   /* プレイヤーが会議でゴーグルの結果を話す */
   playerClaim(M) {
     const P = this.g.player, s = P.goggleSaw; if (!s || s.told || !M) return; s.told = true;
     const add = (h, n) => { if (M.score.has(h)) M.score.set(h, M.score.get(h) + n); };
-    const out = []; this.claimLines(P, s.who, s.role === 'kuro', M.alive, add, M.score, out, this.log.filter(L => L.k === 'goggle'));
+    const bought = this.log.filter(L => L.k === 'goggle'), out = [];
+    if (!M.lines.some(l => !l[0] && l[1].startsWith('店の記録：識別ゴーグル'))) out.push(this.goggleRecord(bought)); /* AI の主張がなかった会議でも、販売の記録を出す */
+    this.claimLines(P, s.who, s.role === 'kuro', M.alive, add, M.score, out, bought);
     for (const l of out) M.lines.push(l);
   }
   marks(P) {
