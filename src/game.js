@@ -304,7 +304,7 @@ export class Game {
     for (const h of this.all) { if (!h.partMesh) { h.partMesh = partMesh(); h.root.add(h.partMesh); } h.part = 0; }
     for (const p of this.pickups) { p.drop = false; p.holder = null; p.freeAt = null; this.placePickup(p); }
     this.koban.used = false; this.bodies = []; this.log = []; this.feedList = []; this.time = T.match.time; this.elapsed = 0; this.sudden = false; this.suddenT = 0; this.meetCd = 25; this.meeting = null; this.meetLog = []; this.ended = false;
-    this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = []; this.evT = T.events.first; this.tips = []; this.dark = null; this.check = null; this.evN = 0; this.evBag = null; this.lastEv = null; this.lastHeard = null;
+    this.bus.state = 'away'; this.bus.mesh.visible = false; this.escaped = []; this.kills = []; this.evT = T.events.first; this.tips = []; this.lastScore = null; this.dark = null; this.check = null; this.evN = 0; this.evBag = null; this.lastEv = null; this.lastHeard = null;
     this.police.reset(); this.arrest.reset(); this.combat.clearEffects(); this.repairT = 0; this.changeT = 0; this.active = true; this.watch = { mobs: 0, named: 0 }; this.wT = 0;
     $('#ghud').hidden = false; $('#feed').innerHTML = '';
     /* 獲物を狙う理由（世界観の味付け。役の発表と結果画面に出る。仲間どうしで重ならない） */
@@ -872,7 +872,7 @@ export class Game {
       return;
     }
     if (h.role === 'shiro') {
-      const broken = this.sites.filter(s => s.broken); if (!broken.length) { if (!A.path) this.wander(h); return; }
+      const broken = this.sites.filter(s => s.broken); if (!broken.length) { if (this.shop.aiIdle(h)) return; if (!A.path) this.wander(h); return; }
       const shiros = named.filter(o => o.role === 'shiro' && o !== h);
       if (h.part) {
         if (A.st === 'repair' && A.site?.broken) return;
@@ -884,6 +884,7 @@ export class Game {
         if (A.st !== 'go-site' || A.goal !== s || !A.path) { this.goTo(h, s.x, s.z, 'go-site'); A.goal = s; }
         return;
       }
+      if (h.saver && this.shop.aiIdle(h)) return; /* 貯金係はバイトとゴーグルの買い物を先に */
       // 部品を取りに行く必要があるか（運搬中・取りに行っている人の分を引く）
       const needAll = broken.reduce((n, s) => n + s.need - s.parts, 0) - shiros.reduce((n, o) => n + (o.part || (o.ai?.st === 'fetch' ? this.partCap(o) : 0)), 0);
       if (A.st === 'fetch' && A.goal) { if (Math.hypot(A.goal.x - h.x, A.goal.z - h.z) < 2.2) { this.takePart(h); A.st = 'idle'; A.path = null; return; } if (A.path) return; }
@@ -893,7 +894,8 @@ export class Game {
         if (Math.hypot(b.x - h.x, b.z - h.z) < 2.2) { this.takePart(h); return; }
         this.goTo(h, b.x, b.z, 'fetch'); A.goal = b; return;
       }
-      // 手が空いている：作業中の障害の見張りか、街を歩く
+      // 手が空いている：バイト・ゴーグルの買い物（shop.aiIdle）、作業中の障害の見張りか、街を歩く
+      if (this.shop.aiIdle(h)) return;
       if ((A.st === 'guard' || A.st === 'wander') && this.elapsed - A.pathT < 25) return;
       const w = broken.filter(s => s.worker && this.elapsed - s.workT < 2);
       if (w.length && R() < .6) { const s = w[Math.floor(R() * w.length)]; const a = R() * 6.28; this.goTo(h, s.x + Math.cos(a) * 5, s.z + Math.sin(a) * 5, 'guard'); return; }
@@ -1110,7 +1112,7 @@ export class Game {
     // 通行人の証言は色だけ。見間違いもある（似た色にも少し疑いが向く）
     for (const l of recent) { if (l.car) { lines.push([null, `目撃情報（${ago(this.elapsed - l.t)}${this.elapsed - l.t < 50 ? '' : '前'}）：${l.zone}で「${l.car}」が人を${l.what === 'kill' ? 'はねて' : 'ひっかけて'}走り去った（通行人${l.n}人）。運転手の顔は見えなかった`]); continue; } lines.push([null, `目撃情報（${ago(this.elapsed - l.t)}${this.elapsed - l.t < 50 ? '' : '前'}）：${l.zone}で「${l.cw}っぽい服」の人物が${VERB[l.what]}のを、通行人${l.n}人が見ていた`]); for (const h of alive) { if (h.cw === l.cw) add(h, l.n >= 5 ? 1.6 : 1.1); else if ((LOOKALIKE[l.cw] || []).includes(h.cw)) add(h, .5); } }
     for (const tp of this.tips.filter(tp => tp.cw && this.elapsed - tp.t < T.events.tipKeep).slice(-2)) { lines.push([null, `タレコミ（${ago(this.elapsed - tp.t)}${this.elapsed - tp.t < 50 ? '' : '前'}）：獲物を狙う者の1人は「${tp.cw}の服」を着ていた`]); for (const h of alive) if (h.cw === tp.cw) add(h, T.events.tipScore); }
-    for (const l of this.shop.meetingLines(alive, add, ago)) lines.push(l); /* 店の記録と、識別ゴーグルの証言 */
+    for (const l of this.shop.meetingLines(alive, add, ago, score)) lines.push(l); /* 店の記録と、識別ゴーグルの証言 */
     if (!lines.length) lines.push([null, '誰も、何も見ていない。']);
     const reason = body ? `${by.s}が${body.v.s}の遺体を発見（${this.zone(body.x, body.z)}）` : `${by.s}が緊急ボタンを押した`;
     this.meeting = { t: T.match.meetingTime, lines, shown: 0, lineT: .6, votes: new Map(), score, alive, phase: 'talk', reason, my: undefined };
@@ -1205,6 +1207,8 @@ export class Game {
       const F = this.meetingFacts?.alibi;
       if (F && P.role === 'kuro' && !P.ghost && !P.dead) { const d = document.createElement('div'); d.className = 'ml sys malib'; d.innerHTML = `あなたの居場所を話す：<button data-l="0">本当：${esc(F.truth)}</button><button data-l="1">嘘：${esc(F.fake)}</button>`;
         d.querySelectorAll('button').forEach(b => b.onclick = () => { this.playerAlibi(b.dataset.l === '1'); d.remove(); this.sound.ui('pick'); }); el.querySelector('.mchat').appendChild(d); }
+      { const s = P.goggleSaw; if (s && !s.told && !P.ghost && !P.dead) { const d = document.createElement('div'); d.className = 'ml sys malib'; d.innerHTML = `識別ゴーグルの結果を話す：<button>${esc(s.who.s)}は${s.role === 'kuro' ? '人間' : 'アンドロイド'}だった</button>`;
+        d.querySelector('button').onclick = () => { this.shop.playerClaim(M); d.remove(); this.sound.ui('pick'); }; el.querySelector('.mchat').appendChild(d); } }
     }
   }
   meetingUpdate(dt) {
@@ -1264,7 +1268,7 @@ export class Game {
     el.innerHTML = s;
   }
   endMeeting() {
-    const M = this.meeting; this.meeting = null; $('#meet').hidden = true;
+    const M = this.meeting; this.meeting = null; $('#meet').hidden = true; this.lastScore = M.score; /* AI のゴーグルの使いどころ（疑いの強い相手）に使う */
     { const D = this.summaryData(M, M.lines.length); const left = Math.max(0, this.time); this.meetLog.push({ n: this.meetLog.length + 1, at: `残り${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, reason: M.reason, out: M.out ? `${M.out.s}の連行が決まった` : '誰も連行されなかった', top: D.people.filter(r => r.sc > 0).slice(0, 3).map(r => r.h.s) }); }
     // 遺体は片付けられる（Among Usと同じ）
     for (const b of this.bodies) { b.reported = true; if (b.v.dead) b.v.root.visible = false; if (b.corpse) b.corpse.visible = false; b.cleared = true; }
