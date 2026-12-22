@@ -1,0 +1,101 @@
+# 小さな改善の自動マージ（A-8）。条件は docs/automation/DESIGN.md 2章「自動マージの条件」、判定は tools/automation/merge.mjs。
+# AIは動かさない。Secret は GITHUB_TOKEN だけ。PRのコードは取り出さず、main のスクリプトだけを動かす。
+# 動くきっかけ：CI の完了・Codex のまとめコメント・ラベルの付与・Actions の画面（PR番号を指定）。
+# 1つでも条件から外れたら何もしない（手動のマージに回る）。定期実行（cron）はしない。
+name: AI merge（小さな改善の自動マージ）
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  issue_comment:
+    types: [created, edited]
+  pull_request_target:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 'PR番号'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # Codex のまとめコメントは PR のコメントで、作者は Codex のアプリ（bot）だけを見る
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request != null && github.event.comment.user.login == 'chatgpt-codex-connector[bot]') ||
+      (github.event_name == 'pull_request_target' && github.event.label.name == '区分:小さな改善') ||
+      github.event_name == 'workflow_dispatch'
+    concurrency:
+      group: ai-merge-check-${{ github.event.workflow_run.pull_requests[0].number || github.event.issue.number || github.event.pull_request.number || inputs.pr }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      checks: read
+    outputs:
+      ok: ${{ steps.check.outputs.ok }}
+      sha: ${{ steps.check.outputs.sha }}
+      pr: ${{ steps.check.outputs.pr }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 条件を調べる
+        id: check
+        run: |
+          echo "pr=$PR" >> "$GITHUB_OUTPUT"
+          node tools/automation/merge.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODE: check
+          PR: ${{ github.event.workflow_run.pull_requests[0].number || github.event.issue.number || github.event.pull_request.number || inputs.pr }}
+
+  merge:
+    needs: check
+    if: needs.check.outputs.ok == 'true'
+    # 回数の判定（状態の書き換え）は ai-control と同じ枠で1つずつ
+    concurrency:
+      group: ai-state
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 回数の判定（停止中・AI_KILL・1日の上限なら止まる）
+        id: guard
+        run: node tools/automation/control.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODE: guard
+          KIND: merge
+          AI_KILL: ${{ vars.AI_KILL }}
+      - name: マージして Pages の公開を呼ぶ
+        if: steps.guard.outputs.allowed == 'true'
+        run: node tools/automation/merge.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODE: merge
+          PR: ${{ needs.check.outputs.pr }}
+          SHA: ${{ needs.check.outputs.sha }}
