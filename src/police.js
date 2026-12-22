@@ -64,13 +64,18 @@ export class Police {
     for (let i = 0; i < 4; i++) { const m = robotMesh(); m.visible = false; scene.add(m); this.robots.push({ kind: 'robot', mesh: m, active: false, x: 0, z: 0, h: 0, hp: T.hp.robot, dead: true, r: .45, top: 2.05, ph: 0, cd: 0, speed: 0, sees: false, id: 'robot' + i, deadT: 0 }); }
     for (const u of [...this.drones, ...this.robots]) { u.die = () => this.destroy(u); u.police = true; }
   }
+  /* 手配度が上がったときの警察の放送（プレイヤーだけ。say は main.js が game.feed につなぐ） */
+  announce(n) {
+    const L = ['', '治安ドローン「通報を受信。付近を捜索します」', '治安ドローン「対象の特徴を照合中。その場を動かないでください」', '警備ロボ「出動。抵抗した場合は記録されます」', '警備ロボ「増援を要請。渋谷区全域に警戒を発令」', '警備ロボ「最高警戒。……逃げ場はありません」'];
+    if (L[n]) this.say?.(`🚓 ${L[n]}`, 'bad');
+  }
   stars(a) { const h = this.heat.get(a); return h ? Math.ceil(h.stars - 1e-6) : 0; }
   info(a) { return this.heat.get(a); }
   add(a, n, x, z, seen = true) {
     let h = this.heat.get(a); if (!h) this.heat.set(a, h = { stars: 0, x: a.x, z: a.z, evade: 0, flash: false });
     const before = Math.ceil(h.stars); h.stars = Math.min(T.heat.maxStars, h.stars >= n ? h.stars + T.heat.bump : n); // 罪の重さで段階が決まり、重ねるたびに少し上がる
     if (seen) { h.x = x ?? a.x; h.z = z ?? a.z; } h.evade = 0;
-    if (Math.ceil(h.stars) > before && a.isPlayer) this.sound?.ui('star');
+    if (Math.ceil(h.stars) > before && a.isPlayer) { this.sound?.ui('star'); this.announce(Math.ceil(h.stars)); }
   }
   clear(a) { this.heat.delete(a); }
   reset() { this.heat.clear(); for (const d of this.drones) { d.active = false; d.mesh.visible = false; } for (const r of this.robots) { if (r.active) this.combat.remove(r); r.active = false; r.mesh.visible = false; r.dead = true; } }

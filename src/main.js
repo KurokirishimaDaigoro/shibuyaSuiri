@@ -87,7 +87,7 @@ async function main() {
   const combat = new Combat(scene, world, traffic, crowd, sound);
   const stealth = new Stealth(world, crowd, env);
   const police = new Police(scene, world, combat, stealth, sound, null);
-  const game = new Game({ scene, world, crowd, traffic, combat, stealth, police, sound, hud, fx, player }); police.nav = game.nav;
+  const game = new Game({ scene, world, crowd, traffic, combat, stealth, police, sound, hud, fx, player }); police.nav = game.nav; police.say = (t, k) => game.feed(t, k);
   let mode = 'title'; // title / crime / free
 
   // 標準マテリアル用の近傍ライト（看板・街灯の色を人物や車に落とす）
