@@ -8,6 +8,8 @@ export const T = {
   weapons: {
     fist: { name: '素手', dmg: 22, range: 1.4, cd: .45, noise: 0 },
     knife: { name: 'ナイフ', dmg: 45, back: 999, range: 1.6, cd: .55, noise: 0 },
+    /* グレネード（闇市）：dmg＝中心のダメージ（端で1/4）、r＝爆発の半径、range＝投げられる距離、fuse＝爆発までの秒数、dodge＝落ちたのが見えた AI が逃げる確率。chainR / carChainR＝グレネード・車の爆発から車が誘爆する距離、carR / carDmg＝車の爆発の半径とダメージ、chainDelay＝誘爆までの秒数（最小・最大）、maxWrecks＝残す残骸の数 */
+    grenade: { name: 'グレネード', dmg: 160, r: 6, range: 22, speed: 16, grav: 14, fuse: 2, dodge: .5, cd: .9, chainR: 6, carChainR: 9, carR: 7, carDmg: 130, chainDelay: [.35, .9], maxWrecks: 14 },
     gun: { name: '拳銃', dmg: 34, range: 90, cd: .2, mag: 12, reserve: 24, reload: 1.4, noise: 130, spread: .012 },
   },
   stealth: {
@@ -41,8 +43,8 @@ export const T = {
   // 会議の投票：camSolo＝防犯カメラに1人だけ映ったときの疑い（強いが単独では連行に届かない）、camEach＝複数映ったときの1人あたり、
   // kuroFollow＝クロのAIが他人への疑いに乗って票を合わせる最低の疑い、kuroSkip＝乗らないときに投票をスキップする確率、minShare＝連行に必要な得票の割合（投票した人数のうち）
   vote: { longFrom: 10, longPer: 1, longMax: 6, /* 会議の発言が longFrom 行を超えたら、1行ごとに longPer 秒（最大 longMax 秒）話す時間を延ばす */ sumStrong: 3, sumMid: 1.5, /* 会議の要約で「疑い：強い／中くらい」と出す点数の目安 */ camSolo: 2, camEach: .5, kuroFollow: 2, kuroSkip: .5, minShare: .45, witnessMergeT: 30 /* 同じ場所・色・行為の目撃を1行にまとめる時間（秒） */, lieCaught: 1.5 /* プレイヤーのクロの嘘のアリバイが、見かけた人・カメラと食い違ったときの疑い */, selfDefSeen: .5 /* 正当防衛を見ていた人の証言で向く疑い（殺人の目撃は3） */ },
-  /* お金（2026-12-21 kawa さんの依頼）。入り方：通行人の財布・部品の取り付け（シロ）・妨害（クロ）・獲物の懸賞・バイト（jobTime 秒の作業、jobCd 秒ごと） */
-  money: { start: 1000, mob: 800, part: 1000, sabotage: 1500, prey: 5000, job: 1500, jobTime: 10, jobCd: 40,
+  /* お金（2026-12-21 kawa さんの依頼）。入り方：通行人の財布・部品の取り付け（シロ）・妨害（クロ）・獲物の懸賞・バイト（jobTime 秒の作業、jobCd 秒ごと）。mobBlast＝グレネードで倒した通行人の財布（焼けて少ない） */
+  money: { mobBlast: 400, start: 1000, mob: 800, part: 1000, sabotage: 1500, prey: 5000, job: 1500, jobTime: 10, jobCd: 40,
     jobs: [[-30, 40, 'コンビニの品出し'], [110, -60, 'ティッシュ配り'], [-130, -150, '自動運転タクシーの洗車']] },
   /* ショップ：置き場所・値段。aiR＝AI が通りがかりに買う距離。logWindow＝店の記録が会議に出る秒数 */
   shop: { at: [[20, -20, '回収センター直営店'], [-95, -60, '闇の自販機'], [60, -120, '駅裏の質屋']], price: { gun: 6000, ammo: 1500, knife: 2500, med: 2000, disguise: 3000, goggle: 6000 }, gunAmmo: 12, aiR: 14, aiDetour: 250, aiJobR: 250, aiSavers: 1, /* 手が空いたシロの AI がバイト・ゴーグルを買いに行く距離（m） */ /* 獲物を仕留めたクロの AI が拳銃を買いに寄り道する最大距離（m） */ hintAt: 15, /* 試合開始から何秒後に店とバイトの案内を出すか */ aiKeep: 0, logWindow: 150 },
@@ -50,6 +52,10 @@ export const T = {
   goggle: { stock: 2, range: 9, time: 2, voteWeight: 2.5, aiLate: 150, credDiv: 3, liePenalty: 2, rebut: .5, fakeP: .3 }, /* aiLate＝AI のシロがだれにでも使ってよい残り秒数（それまでは前の会議で疑いが強い相手だけ）。credDiv＝話す人への疑いがこの点数で主張の重みが半分。liePenalty＝店の記録と合わない主張への疑い。rebut＝言い返されたときの疑い。fakeP＝クロの AI が会議でゴーグルの嘘をつく確率（ゴーグルが売れたあと、1人1回） */ /* 2.5＝防犯カメラの「1人だけ映った」（camSolo 2）より少し強いが、それだけで連行が決まるほどではない */
   /* 凶器探知機と防犯ブザー（2026-12-22 kawa さんの依頼。数値は仮決め）。detTime＝探知機が映す秒数。buzzTime＝ブザーが地図に出る秒数（持ち主が倒れたら壊されるまで鳴り続ける）。buzzReact / buzzGo＝様子を見に行くシロの AI の範囲（m）と人数。buzzCheck＝見に行くのをあきらめる秒数。buzzHear＝音が聞こえる距離。breakR / breakTime＝壊せる距離と長押しの秒数。aiBreakR / aiBreakP＝クロの AI が壊しに行く距離と確率（判断ごと）。buzzKeep＝会議で話す期間（秒） */
   items: { detPrice: 3000, detTime: 20, buzzPrice: 1500, buzzTime: 10, buzzReact: 160, buzzGo: 2, buzzCheck: 40, buzzHear: 90, buzzBeep: .6, breakR: 2, breakTime: 1.5, aiBreakR: 25, aiBreakP: .7, buzzKeep: 150 },
+  /* 闇市（クロ専用ショップ、路地裏の3か所）。price＝値段、maxNades＝グレネードを持てる数、radarTime＝レーダーの秒数。vault＝ギャングの金庫から出る確率（grenade / radar）とグレネードの数 */
+  bm: { at: [[-262, 5, '路地裏の売人'], [173, 72, '高架下の売人'], [-104, -215, 'ガード下の売人']], price: { grenade: 4000, radar: 3000 }, maxNades: 3, radarTime: 45, vault: { grenade: .45, radar: .3, nades: 2 } },
+  /* リッチな通行人（金色のコート）。n＝人数（群衆の中）、cash＝倒すと落とす札束の額（最小・最大）、cashKeep＝札束が残る秒数 */
+  rich: { n: 6, cash: [4000, 8000], cashKeep: 90 },
   /* 改造キット（試作、2026-12-22 kawa さんの判断。元のゲームの洗脳装置）：クロ専用・1試合 stock 個。range m 以内のアンドロイドを time 秒で書き換える（相手は freeze 秒動けない）。aiSeek＝キットを持つクロの AI が相手を探す距離。sabP＝書き換えられたアンドロイドが妨害に行く確率（判断ごと）。glitchP＝会議の発言にノイズが混じる確率 */
   mod: { parityCount: 0, /* 1＝手先を「シロが減りすぎた」の判定でクロの側に足す（2人分の差）。0＝シロから引くだけ（1人分） */ price: 5000, stock: 1, range: 2.2, time: 3, freeze: 5, aiSeek: 60, sabP: .2, glitchP: .5 },
   /* 会議のアリバイ：clash＝「一緒にいたはずの相手が嘘の場所を言った」と指摘された人に足す疑い。cover＝クロの仲間が犯人をかばう確率。coverRisky＝そのころシロと一緒にいたのにかばう確率 */
