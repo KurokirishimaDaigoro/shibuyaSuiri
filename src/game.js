@@ -1107,11 +1107,11 @@ export class Game {
         const t = alive.filter(o => o !== h && !o.isPlayer); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (pick(h.def.sus, this.R) || '{v}が一人でうろうろしてた').replace('{v}', v.s)]); add(v, .5 * w); } }
       else if (this.R() < .3) { lines.push([h, h.ai.st === 'repair' ? '修理してたから何も…' : pick(h.def.none, this.R) || '何も見てない']); filler.add(lines.at(-1)); }
     }
-    /* 名指しされた人の言い返し：告発のすぐ後に入れ、その人の中身のない一言（「何も見てない」など）は消す。クロもシロも同じ言い方なので、言い返しだけでは見分けられない */
+    /* 名指しされた人の言い返し：告発のすぐ後に入れ、その人の中身のない一言（「何も見てない」など）は消す。クロもシロも同じ言い方・同じ点数なので、言い返しだけでは見分けられない */
     for (const [line, who, by] of acc) {
       if (who.isPlayer || who.dead || who.gone || acc.some(a => a[1] === who && a[0] !== line && lines.indexOf(a[0]) < lines.indexOf(line))) continue;
       for (let i = lines.length - 1; i >= 0; i--) if (lines[i][0] === who && filler.has(lines[i])) lines.splice(i, 1); /* 消すのは中身のない一言だけ（タレコミの色・正当防衛・怪しい人の話など、点数に効く発言は残す） */
-      lines.splice(lines.indexOf(line) + 1, 0, [who, (who.def?.deny || '違う、私じゃない。{v}の見間違いだ').replace('{v}', by.s)]);
+      lines.splice(lines.indexOf(line) + 1, 0, [who, (who.def?.deny || '違う、私じゃない。{v}の見間違いだ').replace('{v}', by.s)]); add(who, T.alibi.denySelf); add(by, T.alibi.denyBack); /* 言い返すと、自分への疑いが少し下がり、相手に少し向く（告発の +3 に比べて小さく） */
     }
     lines.push(...alib);
     // 群衆の目撃情報（服の色）
@@ -1171,7 +1171,7 @@ export class Game {
         const alone = this.R() < .4; said.set(h, fake); lied.add(h); lines.push([h, `そのころは${fake}にいた${alone ? '。一人だった' : ''}`]); /* 正直な人と同じ言い回し（言い方で嘘がばれないように） */
         const mate = alive.find(m => m !== h && m.role === 'kuro' && !m.isPlayer && !said.has(m)); /* もう自分の居場所を話した仲間にはかばわせない（発言が食い違うため） */
         const ms = mate && k.snap.find(s => s.h === mate), seenWith = ms && k.snap.some(s => s.h !== mate && s.h.role === 'shiro' && Math.hypot(s.x - ms.x, s.z - ms.z) < 15); /* 仲間がそのころシロと一緒にいたなら、かばうと食い違いを指摘されやすいので控える */
-        if (mate && !alone && this.R() < (seenWith ? T.alibi.coverRisky : .5)) { /* 「一人だった」と言った後に「一緒だった」とかばうと、正直な人どうしでは起きない食い違いになるのでかばわない */ lines.push([mate, `${h.s}とは${fake}で一緒だったよ`]); said.set(mate, fake); lied.add(mate); add(h, -0.6); if (sighted) add(mate, 1.2); }
+        if (mate && !alone && this.R() < (seenWith ? T.alibi.coverRisky : T.alibi.cover)) { /* 「一人だった」と言った後に「一緒だった」とかばうと、正直な人どうしでは起きない食い違いになるのでかばわない */ lines.push([mate, `${h.s}とは${fake}で一緒だったよ`]); said.set(mate, fake); lied.add(mate); add(h, -0.6); if (sighted) add(mate, 1.2); }
         if (sighted) add(h, 1.2); /* 見かけた証言と食い違う */
         continue;
       }
@@ -1188,7 +1188,9 @@ export class Game {
       else if (!buddy && o.d < 40) add(h, 0.4); /* 現場のすぐ近くに一人でいた */
     }
     /* アリバイの食い違い：一緒にいたはずの相手が別の場所を言っていたら、シロが指摘する（嘘のアリバイは犯人とかばった仲間しか言わない） */
-    for (const p of pairs) { const z = said.get(p.b); if (!lied.has(p.b) || !z || z === p.zone || p.b.dead || p.b.gone) continue; /* 地名の境目で言い方が揃わないだけの正直な人は指摘しない */ lines.push([p.h, `待って。${p.b.s}は「${z}にいた」と言ったけど、そのころ${p.b.s}は私と${p.zone}にいた`]); add(p.b, T.alibi.clash); }
+    /* 居場所を話さなかったシロでも、そのころ嘘をついた人のそばにいたなら気づくことがある */
+    for (const L of lied) { const ls = k.snap.find(s => s.h === L); if (!ls || pairs.some(p => p.b === L)) continue; const w = k.snap.find(s => s.h !== L && s.h.role === 'shiro' && !s.h.isPlayer && s.h.def && alive.includes(s.h) && Math.hypot(s.x - ls.x, s.z - ls.z) < T.alibi.noticeR); if (w && this.R() < T.alibi.notice) pairs.push({ h: w.h, b: L, zone: ls.zone, near: Math.hypot(w.x - ls.x, w.z - ls.z) > 15 }); }
+    for (const p of pairs) { const z = said.get(p.b); if (!lied.has(p.b) || !z || z === p.zone || p.b.dead || p.b.gone) continue; /* 地名の境目で言い方が揃わないだけの正直な人は指摘しない */ lines.push([p.h, `待って。${p.b.s}は「${z}にいた」と言ったけど、そのころ${p.b.s}は${p.near ? '私のすぐ近く、' : '私と'}${p.zone}にいた`]); add(p.b, T.alibi.clash); }
     this.meetingFacts = { zone: k.zone, weapon: k.weapon, said };
     /* プレイヤーの居場所：シロは本当の居場所を話す。クロは会議の中で「本当の居場所」か「嘘」を選ぶ（嘘は、現場近くで見られていれば指摘される） */
     const P = this.player, ps = at.get(P);
