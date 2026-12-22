@@ -1297,7 +1297,7 @@ export class Game {
     const who = (h) => `<i style="background:${cssHex(h.def.jacket)}"></i><b>${esc(h.s)}</b>${h.isPlayer ? '（あなた）' : ''}`;
     let s = `<div class="sm-h">名前が挙がった人${M.shown >= M.lines.length ? '（疑いの強い順）' : '（名前が出た順）'}</div>`;
     s += D.people.length ? D.people.map(r => `<div class="sm-p"><div class="sm-n">${who(r.h)}<span class="sm-l ${r.lvl[1]}">疑い：${r.lvl[0]}</span></div>${r.says.map(([s, t]) => `<div class="sm-q">${s ? esc(s.s) + '：' : ''}${esc(t)}</div>`).join('')}</div>`).join('') : `<div class="sm-q">まだ誰の名前も挙がっていない</div>`;
-    if (D.clues.length) s += `<div class="sm-h">手がかり（目撃・タレコミ）</div>` + D.clues.map(t => `<div class="sm-q">${esc(t)}</div>`).join('');
+    if (D.clues.length) s += `<div class="sm-h">手がかり（目撃・タレコミ・記録）</div>` + D.clues.map(t => `<div class="sm-q">${esc(t)}</div>`).join('');
     if (M.shown < M.lines.length) s += `<div class="sm-q sm-w">発言はまだ続いています（${M.shown}/${M.lines.length}）</div>`;
     if (this.meetLog.length) s += `<div class="sm-h">これまでの会議</div>` + this.meetLog.map(L => `<div class="sm-q">${L.n}回目（${esc(L.at)}）：${esc(L.reason)} → ${esc(L.out)}${L.top.length ? `。名前が挙がった：${esc(L.top.join('、'))}` : ''}</div>`).join('');
     el.innerHTML = s;
