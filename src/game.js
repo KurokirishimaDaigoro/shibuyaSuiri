@@ -23,7 +23,7 @@ const shuffle = (a, r) => { for (let i = a.length - 1; i > 0; i--) { const j = M
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /* 襲われた本人が話すとき */
 const PASSIVE = { shot: '撃たれた', stab: '刺された', melee: '襲われた', kill: '襲われた', car: '車ではねられた', bomb: 'グレネードを投げつけられた' };
-const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す', car: '車ではねる', buzz: '防犯ブザーを壊す', bomb: 'グレネードを投げる', bm: '闇市で買い物をする' };
+const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す', car: '車ではねる', buzz: '防犯ブザーを壊す', bomb: 'グレネードを投げる', bm: '闇市の売人と取引する' };
 // 検視で分かる死因（凶器と一致する。証言の矛盾を見抜く手がかり）
 const WOUND = { grenade: '爆発による損傷', gang: 'ギャングに殴られた跡', knife: '鋭い刃物の刺し傷', gun: '銃創', fist: '殴打の跡', car: '車にはねられた跡', police: '警備ロボの銃弾', closure: '封鎖区域のゲートの電撃', unknown: '原因不明' };
 // クロが獲物を狙う理由：[短い言葉, 役の発表で出す文（{t} に相手の名前）]
