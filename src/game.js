@@ -11,6 +11,7 @@ import { Nav } from './nav.js';
 import { Gang } from './gang.js';
 import { Arrest } from './arrest.js';
 import { Shop, yen } from './shop.js';
+import { ModKit } from './modkit.js';
 import { cityStd } from './stdmat.js';
 
 const $ = (s) => document.querySelector(s);
@@ -162,7 +163,7 @@ export class Game {
     this.buildProps();
     this.gang = new Gang(this);
     this.arrest = new Arrest(this);
-    this.shop = new Shop(this);
+    this.shop = new Shop(this); this.modkit = new ModKit(this);
     this.player.kind = 'human'; this.player.isPlayer = true; this.player.r = .38; this.player.top = 1.8;
     this.player.onEvade = () => { this.feed('手配が解除された', 'ok'); };
     this.npcs = [];
@@ -299,7 +300,7 @@ export class Game {
     this.closed = new Set(); this.pending = null; this.lastSupplyZone = null; this.nextClose = T.match.closeFirst; this.deathMsg = null; this.updateWalls();
     const placed = [];
     for (const h of shuffle([...this.all], R)) { let best = null, bd = -1; for (let t = 0; t < 24; t++) { const p = this.nav.randomPoint(R, 0, 0, h.isPlayer ? 260 : 340); const d = placed.reduce((m, q) => Math.min(m, Math.hypot(q[0] - p[0], q[1] - p[1])), 1e9); if (d > bd) { bd = d; best = p; } if (d > 30) break; } h.x = best[0]; h.z = best[1]; h.h = R() * 6.28; placed.push(best); if (!h.isPlayer) h.inCar = null; }
-    P.y = 0; P.vy = 0; this.clearGhost(); this.gang.reset(); this.shop.reset();
+    P.y = 0; P.vy = 0; this.clearGhost(); this.gang.reset(); this.modkit.reset(); this.shop.reset();
     for (const s of this.sites) { s.broken = true; s.prog = 0; s.parts = 0; s.need = T.repair.parts; s.worker = null; s.sab = 0; s.sabT = undefined; }
     for (const h of this.all) { if (!h.partMesh) { h.partMesh = partMesh(); h.root.add(h.partMesh); } h.part = 0; }
     for (const p of this.pickups) { p.drop = false; p.holder = null; p.freeAt = null; this.placePickup(p); }
@@ -518,7 +519,7 @@ export class Game {
     }
     for (const b of this.boxes) if (near(b, 2.2)) return this.isClosed(b.x, b.z) ? { label: '封鎖区域の部品箱は使えない', key: '—', run: () => { } } : P.part >= this.partCap(P) ? { label: '部品を持っている：障害へ運ぶ', key: '—', run: () => { } } : { label: (P.role === 'kuro' ? '部品を受け取る（シロのふり）' : '部品を受け取る') + (P.hasCase ? '：2個' : ''), key: 'E', run: () => { this.takePart(P); } };
     { const ga = this.gang.action(P); if (ga && Math.hypot(this.gang.vault.x - P.x, this.gang.vault.z - P.z) < 2.4) return ga; }
-    { const sa = this.shop.action(P); if (sa) return sa; }
+    { const ma = this.modkit.action(P); if (ma) return ma; const sa = this.shop.action(P); if (sa) return sa; }
     for (const L of this.lockers) if (near(L, 2.4)) { const cd = this.changeT - this.elapsed; return { label: cd > 0 ? `着替え（あと${Math.ceil(cd)}秒）` : '着替える（服の色を変える）', key: 'E', run: () => { if (cd <= 0) this.changeClothes(P); } }; }
     return this.gang.action(P);
   }
@@ -572,7 +573,7 @@ export class Game {
     if (w.mobs.length || w.named.length) { this.police.add(P, T.heat.carjack, c.rx, c.rz); this.witness(w, P, 'carjack', c.rx, c.rz); this.feed('車を奪うところを見られた', 'bad'); }
   }
   // サドンデス中、乗車口の6m以内にいる生きたシロ（見張り）
-  busGuard() { if (!this.sudden) return null; const B = this.bus, dx = B.x + B.dx * 3.6 + B.dz * 1.6, dz = B.z + B.dz * 3.6 - B.dx * 1.6; return this.all.find(h => h.role === 'shiro' && !h.dead && !h.gone && Math.hypot(h.x - dx, h.z - dz) < T.match.guardR) || null; }
+  busGuard() { if (!this.sudden) return null; const B = this.bus, dx = B.x + B.dx * 3.6 + B.dz * 1.6, dz = B.z + B.dz * 3.6 - B.dx * 1.6; return this.all.find(h => h.role === 'shiro' && !h.mod && !h.dead && !h.gone && Math.hypot(h.x - dx, h.z - dz) < T.match.guardR) || null; }
   board(h) {
     const B = this.bus; B.seat = true; h.gone = 'escaped'; h.root.visible = false; this.escaped.push(h); this.combat.remove(h); this.police.clear(h);
     this.sound.ui('bus');
@@ -859,6 +860,7 @@ export class Game {
     // 封鎖（予告中・封鎖済み）の地区からは退避する
     { const di = this.districtAt(h.x, h.z); if (this.closed.has(di) || (this.pending && this.pending.i === di && this.pending.t < T.match.closeWarn - 3)) { if (A.st !== 'evac' || !A.path) { const [x, z] = this.evacPoint(h); if (h.inCar) this.driveTo(h, x, z, 'evac'); else this.goTo(h, x, z, 'evac', true); } return; } }
     if (A.st === 'fight') A.st = 'idle';
+    if (this.modkit.decide(h)) return; /* 改造キット：書き換えの間は動けない・書き換えられたアンドロイドは妨害に回る・キットを持つクロは人目のない相手を探す */
     if (this.gang.decide(h)) return; /* 金庫を開けるのを頼まれた人はプレイヤーについて行く（戦う・逃げる・封鎖からの退避は、ついて行くより先） */
     // 遺体を見つけたら通報
     if (h.role === 'shiro' || R() < .15) for (const b of this.bodies) { if (b.reported || b.v === h) continue; if (Math.hypot(b.x - h.x, b.z - h.z) < T.ai.sightBody && this.stealth.los(h.x, h.z, 1.6, b.x, b.z, .3)) { if (this.meetCd <= 0) { this.startMeeting(h, b); return; } } }
@@ -1046,8 +1048,9 @@ export class Game {
   // ---- 勝敗 ----
   winCheck() {
     if (this.ended) return;
-    const kAct = this.all.filter(h => h.role === 'kuro' && !h.dead && !h.gone).length, esc2 = this.escaped.length;
-    const sAlive = this.all.filter(h => h.role === 'shiro' && !h.dead && !h.gone).length;
+    this.modkit.revertCheck(); /* 操っているクロがいなくなれば、書き換えは元に戻る */
+    const kAct = this.all.filter(h => (h.role === 'kuro' || (h.mod && T.mod.parityCount)) && !h.dead && !h.gone).length, esc2 = this.escaped.length; /* 書き換えられたアンドロイドはシロから外す。クロの側に足すかは T.mod.parityCount */
+    const sAlive = this.all.filter(h => h.role === 'shiro' && !h.mod && !h.dead && !h.gone).length;
     if (this.sites.every(s => !s.broken)) return this.endGame('shiro', '障害4か所をすべて修理した');
     if (kAct === 0) return this.endGame(esc2 >= 2 ? 'kuro' : 'shiro', esc2 >= 2 ? 'クロが逃げ切った' : esc2 ? `バスで逃げたクロは${esc2}人だけ（勝つには2人）。残りのクロは全員排除した` : 'クロを全員排除した'); /* 1人逃げた直後に「全員排除」と出ると矛盾して見える */
     if (esc2 >= 2) return this.endGame('kuro', 'クロが2人、深夜バスで逃げ切った');
@@ -1122,6 +1125,7 @@ export class Game {
     for (const l of this.shop.meetingLines(alive, add, ago, score)) lines.push(l); for (const l of this.gang.meetingLines(alive, add)) lines.push(l); /* 金庫の分け前 */ /* 店の記録と、識別ゴーグルの証言 */
     if (!lines.length) lines.push([null, '誰も、何も見ていない。']);
     const reason = body ? `${by.s}が${body.v.s}の遺体を発見（${this.zone(body.x, body.z)}）` : `${by.s}が緊急ボタンを押した`;
+    this.modkit.glitch(lines); /* 書き換えられたアンドロイドの発言のノイズ */
     const mt = T.match.meetingTime + Math.min(T.vote.longMax, Math.max(0, lines.length - T.vote.longFrom) * T.vote.longPer); /* 発言が多い会議は、読む時間を延ばす（1行1秒を切らないように） */
     this.meeting = { t: mt, tot: mt, lines, shown: 0, lineT: .6, votes: new Map(), score, alive, phase: 'talk', reason, my: undefined };
     this.sound.ui('alarm'); this.renderMeeting(true);
@@ -1234,14 +1238,14 @@ export class Game {
     const votes = new Map(); const cast = (who, tgt) => { if (tgt === undefined) tgt = null; const k = tgt ? tgt.cid : -1; votes.set(k, (votes.get(k) || 0) + 1); M.votes.set(who, tgt); };
     for (const h of M.alive) {
       if (h.isPlayer) { if (!P.dead && !P.ghost) cast(h, M.my); continue; }
-      let best = null, bs = 0;
-      for (const [c, s] of M.score) { if (c === h) continue; if (h.role === 'kuro' && c.role === 'kuro') continue; if (s > bs) { bs = s; best = c; } }
+      let best = null, bs = 0; const ks = h.role === 'kuro' || h.mod; /* 書き換えられたアンドロイドはクロと同じように投票する */
+      for (const [c, s] of M.score) { if (c === h) continue; if (ks && (c.role === 'kuro' || c.mod)) continue; if (s > bs) { bs = s; best = c; } }
       // 自分の目で見た相手がいれば、その人
       const seen = h.mem.filter(m => m.who?.def && !m.who.dead && !m.who.gone && m.who !== h && ['kill', 'stab', 'shot', 'car'].includes(m.what)).pop();
-      if (h.role === 'shiro' && seen) best = seen.who;
-      if (h.role === 'kuro' && (!best || bs < T.vote.kuroFollow)) { /* 根拠の薄い疑いには票を合わせない：スキップするか、ばらばらのシロに入れる（クロの票がまとまって無実の人が追い出されるのを防ぐ） */
-        const t = M.alive.filter(o => o.role === 'shiro' && o !== h); best = this.R() < T.vote.kuroSkip ? null : t[Math.floor(this.R() * t.length)]; }
-      if (h.role === 'shiro' && !seen) { if (bs < 1) best = null; else if (bs < 3) best = this.R() < (bs < 2 ? .8 : .45) ? null : best; }
+      if (!ks && seen) best = seen.who;
+      if (ks && (!best || bs < T.vote.kuroFollow)) { /* 根拠の薄い疑いには票を合わせない：スキップするか、ばらばらのシロに入れる（クロの票がまとまって無実の人が追い出されるのを防ぐ） */
+        const t = M.alive.filter(o => o.role === 'shiro' && !o.mod && o !== h); best = this.R() < T.vote.kuroSkip ? null : t[Math.floor(this.R() * t.length)]; }
+      if (!ks && !seen) { if (bs < 1) best = null; else if (bs < 3) best = this.R() < (bs < 2 ? .8 : .45) ? null : best; }
       cast(h, best);
     }
     let top = null, tv = 0, tie = false; for (const [k, v] of votes) { if (v > tv) { tv = v; top = k; tie = false; } else if (v === tv) tie = true; }
@@ -1369,7 +1373,7 @@ export class Game {
     for (const h of this.all) {
       if (h.isPlayer) continue; const t = this.tag('h' + h.cid, 'name');
       if (h.gone || (h.dead && !this.bodies.find(b => b.v === h && !b.cleared))) { hideTag(t); continue; }
-      const mate = ((P.role === 'kuro' || !!P.ghost) && h.role === 'kuro') || P.known?.get(h) === 'kuro', /* 識別ゴーグルで人間と分かった相手にも「クロ」の札 */ tgt = P.role === 'kuro' && !P.ghost && P.grudge === h; /* 幽霊には誰がクロか見える（何もできないので試合には影響しない。結末を見届ける楽しみ） */
+      const mate = ((P.role === 'kuro' || !!P.ghost) && (h.role === 'kuro' || h.mod)) || P.known?.get(h) === 'kuro', /* 識別ゴーグルで人間と分かった相手にも「クロ」の札 */ tgt = P.role === 'kuro' && !P.ghost && P.grudge === h; /* 幽霊には誰がクロか見える（何もできないので試合には影響しない。結末を見届ける楽しみ） */
       if (h.inCar && !mate) { hideTag(t); continue; } // 運転中は顔が見えない（仲間のクロにだけ分かる）
       const maxD = tgt ? 90 : h.dead ? 30 : P.ghost ? 60 : 34;
       if ((h.x - camera.position.x) ** 2 + (h.z - camera.position.z) ** 2 >= maxD * maxD) {
