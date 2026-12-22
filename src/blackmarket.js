@@ -8,7 +8,6 @@
 import * as THREE from 'three';
 import { T } from './tuning.js';
 import { standMesh, yen } from './shop.js';
-import { uploadSlots } from './instanceUpload.js';
 
 const GOLD = [1.0, .78, .22];
 
@@ -31,8 +30,9 @@ export class BlackMarket {
   /* リッチな通行人：群衆のうち何人かを、金色のコートにする（倒れても同じ人が別の場所で歩き直す） */
   setupRich() {
     const C = this.g.crowd; if (!C?.peds?.length) return; this.richSet = true;
-    const pool = C.peds.filter(p => !p.scr), step = Math.max(1, Math.floor(pool.length / T.rich.n)), a = C.mesh.geometry.attributes.aC1;
-    for (let i = 0; i < T.rich.n && i * step < pool.length; i++) { const p = pool[i * step]; p.rich = true; a.array.set(GOLD, p.i * 3); uploadSlots(a, p.i, p.i); }
+    const pool = C.peds.filter(p => !p.scr), step = Math.max(1, Math.floor(pool.length / T.rich.n));
+    /* 描画の枠は毎フレーム詰め直され、そのとき p.coat から色を入れ直す。p.coat を金色にして、今その人が使っている枠を無効にする（次の描画で塗り直される） */
+    for (let i = 0; i < T.rich.n && i * step < pool.length; i++) { const p = pool[i * step]; p.rich = true; p.coat = GOLD; for (let s = 0; s < C.owners.length; s++) if (C.owners[s] === p.i) C.owners[s] = -1; }
   }
   richPeds() { return (this.g.crowd?.peds || []).filter(p => p.rich && !p.dead); }
   /* 商品：[キー, 名前, 値段, 買えない理由] */
@@ -126,7 +126,7 @@ export class BlackMarket {
     this.pending = this.pending.filter(q => q.t > 0);
     for (const f of this.fire) { if (f.t <= 0) continue; f.t -= dt; const k = 1 - f.t / .55; f.m.position.set(f.x, 1 + k, f.z); f.m.scale.setScalar(f.r * (.35 + k)); f.m.material.opacity = Math.max(0, 1 - k * 1.1); if (f.t <= 0) f.m.visible = false; }
     /* 札束：近くを通った名前のある人が拾う */
-    for (const c of this.cash) { c.t -= dt; if (c.t <= 0) continue; for (const h of g.all) { if (h.dead || h.gone || h.ghost || !h.def) continue; if (Math.hypot(h.x - c.x, h.z - c.z) < 1.6) { g.shop.earn(h, c.n, '札束'); c.t = 0; break; } } if (c.t <= 0) g.scene.remove(c.mesh); }
+    for (const c of this.cash) { c.t -= dt; if (c.t <= 0) { g.scene.remove(c.mesh); continue; } for (const h of g.all) { if (h.dead || h.gone || h.ghost || !h.def) continue; if (Math.hypot(h.x - c.x, h.z - c.z) < 1.6) { g.shop.earn(h, c.n, '札束'); c.t = 0; break; } } if (c.t <= 0) g.scene.remove(c.mesh); }
     this.cash = this.cash.filter(c => c.t > 0);
   }
   marks(out) {
