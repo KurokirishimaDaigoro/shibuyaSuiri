@@ -14,7 +14,6 @@ const VOICE = {
   grab: ['確保します。動かないでください', '確保。移送を開始します'],
   lost: ['{n}を見失った。捜索を継続します', '対象の信号が途切れた。周辺を捜索中'],
 };
-const VOICE_R = 60; /* これより離れたプレイヤーには聞こえない（追われているのがプレイヤーなら常に聞こえる） */
 
 export class Arrest {
   constructor(game) {
@@ -30,7 +29,7 @@ export class Arrest {
   park(b) { b.active = false; b.dead = true; b.leaving = false; b.mesh.visible = false; this.g.combat.remove(b); }
   say(c, kind) {
     const g = this.g, P = g.player, b = c.bot, h = c.h;
-    if (!h.isPlayer && !(b && !P.dead && Math.hypot(b.x - P.x, b.z - P.z) < VOICE_R)) return;
+    if (!h.isPlayer && !(b && !P.dead && Math.hypot(b.x - P.x, b.z - P.z) < T.arrest.voiceR)) /* これより離れたプレイヤーには聞こえない（追われているのがプレイヤーなら常に聞こえる） */ return;
     g.feed(`🤖 連行ロボ「${pick(VOICE[kind], g.R).replace('{n}', h.isPlayer ? 'あなた' : h.s)}」`, kind === 'lost' ? 'warn' : 'bad');
   }
   wanted(h) { return this.chases.find(c => c.h === h); }
