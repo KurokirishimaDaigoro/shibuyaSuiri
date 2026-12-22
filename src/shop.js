@@ -4,6 +4,13 @@
 // 推理とのつながり：武器や弾を買うと店の記録に「服の色」が残り、会議で手がかりとして出る。ゴーグルの結果は会議で強い証言になる
 import * as THREE from 'three';
 import { T } from './tuning.js';
+import { pick } from './chars.js';
+/* バイトの雇い主の一言（T.money.jobs の順。シフトを終えたとき、プレイヤーだけ）。自動運転タクシーは尾形交通（docs/design/lloid-world.md） */
+const BOSS = [
+  ['店長「助かったよ。夜勤の子がまた来なくてね」', '店長「ありがとう。廃棄のおにぎり、持っていくかい？」'],
+  ['主任「お疲れ。……受け取ってくれるの、人間だけなんだよな」', '主任「お疲れさん。雨の日はみんな素通りだね」'],
+  ['尾形交通の係員「ピカピカだ。センサーの汚れは事故のもとでね」', '尾形交通の係員「助かる。こいつら、自分じゃ洗えないんだ」'],
+];
 import { cityStd } from './stdmat.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -86,7 +93,7 @@ export class Shop {
     for (const j of this.jobs) if (near(j, 2.4)) {
       const cd = (P.jobT || 0) - this.g.elapsed;
       if (cd > 0) return { label: `バイト：${j.name}（あと${Math.ceil(cd)}秒で次のシフト）`, key: '—', run: () => { } };
-      return { label: `バイト：${j.name}（${T.money.jobTime}秒で ${yen(T.money.job)}）`, key: 'E長押し', hold: true, pv: () => j.prog, run: (dt) => { P.wantCrouch = false; j.prog += dt / T.money.jobTime; if (j.prog >= 1) { j.prog = 0; P.jobT = this.g.elapsed + T.money.jobCd; this.earn(P, T.money.job, 'バイト'); } } };
+      return { label: `バイト：${j.name}（${T.money.jobTime}秒で ${yen(T.money.job)}）`, key: 'E長押し', hold: true, pv: () => j.prog, run: (dt) => { P.wantCrouch = false; j.prog += dt / T.money.jobTime; if (j.prog >= 1) { j.prog = 0; P.jobT = this.g.elapsed + T.money.jobCd; this.earn(P, T.money.job, `バイト：${j.name}`); const say = BOSS[this.jobs.indexOf(j)]; if (say) this.g.feed(pick(say, this.g.R), ''); } } };
     }
     if (P.goggle > 0) { const t = this.scanTarget(P); if (t) return { label: `🥽 識別ゴーグルで調べる：${t.s}（使うと動けない）`, key: 'E長押し', hold: true, freeze: true, pv: () => P.scanP || 0, run: (dt) => { P.scanP = (P.scanP || 0) + dt / T.goggle.time; if (P.scanP >= 1) { P.scanP = 0; this.scan(P, t); } } }; }
     return null;
