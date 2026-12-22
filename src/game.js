@@ -13,6 +13,7 @@ import { Arrest } from './arrest.js';
 import { Shop, yen } from './shop.js';
 import { ModKit } from './modkit.js';
 import { Items } from './items.js';
+import { BlackMarket } from './blackmarket.js';
 import { cityStd } from './stdmat.js';
 
 const $ = (s) => document.querySelector(s);
@@ -20,9 +21,9 @@ const wrapH = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const shuffle = (a, r) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す', car: '車ではねる', buzz: '防犯ブザーを壊す' };
+const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す', car: '車ではねる', buzz: '防犯ブザーを壊す', bomb: 'グレネードを投げる', bm: '闇市で買い物をする' };
 // 検視で分かる死因（凶器と一致する。証言の矛盾を見抜く手がかり）
-const WOUND = { gang: 'ギャングに殴られた跡', knife: '鋭い刃物の刺し傷', gun: '銃創', fist: '殴打の跡', car: '車にはねられた跡', police: '警備ロボの銃弾', closure: '封鎖区域のゲートの電撃', unknown: '原因不明' };
+const WOUND = { grenade: '爆発による損傷', gang: 'ギャングに殴られた跡', knife: '鋭い刃物の刺し傷', gun: '銃創', fist: '殴打の跡', car: '車にはねられた跡', police: '警備ロボの銃弾', closure: '封鎖区域のゲートの電撃', unknown: '原因不明' };
 // クロが獲物を狙う理由：[短い言葉, 役の発表で出す文（{t} に相手の名前）]
 const MOTIVES = [
   /* [短い名前, 役の発表の文, 連行されたときの告白]。クロは狩人（人間）、獲物は人に紛れたアンドロイド（「ロイドキラーロイド」の世界） */
@@ -164,7 +165,7 @@ export class Game {
     this.buildProps();
     this.gang = new Gang(this);
     this.arrest = new Arrest(this);
-    this.shop = new Shop(this); this.modkit = new ModKit(this); this.items = new Items(this);
+    this.shop = new Shop(this); this.modkit = new ModKit(this); this.items = new Items(this); this.bm = new BlackMarket(this);
     this.player.kind = 'human'; this.player.isPlayer = true; this.player.r = .38; this.player.top = 1.8;
     this.player.onEvade = () => { this.feed('手配が解除された', 'ok'); };
     this.npcs = [];
@@ -301,7 +302,7 @@ export class Game {
     this.closed = new Set(); this.pending = null; this.lastSupplyZone = null; this.nextClose = T.match.closeFirst; this.deathMsg = null; this.updateWalls();
     const placed = [];
     for (const h of shuffle([...this.all], R)) { let best = null, bd = -1; for (let t = 0; t < 24; t++) { const p = this.nav.randomPoint(R, 0, 0, h.isPlayer ? 260 : 340); const d = placed.reduce((m, q) => Math.min(m, Math.hypot(q[0] - p[0], q[1] - p[1])), 1e9); if (d > bd) { bd = d; best = p; } if (d > 30) break; } h.x = best[0]; h.z = best[1]; h.h = R() * 6.28; placed.push(best); if (!h.isPlayer) h.inCar = null; }
-    P.y = 0; P.vy = 0; this.clearGhost(); this.gang.reset(); this.modkit.reset(); this.items.reset(); this.shop.reset();
+    P.y = 0; P.vy = 0; this.clearGhost(); this.gang.reset(); this.modkit.reset(); this.items.reset(); this.bm.reset(); this.shop.reset();
     for (const s of this.sites) { s.broken = true; s.prog = 0; s.parts = 0; s.need = T.repair.parts; s.worker = null; s.sab = 0; s.sabT = undefined; }
     for (const h of this.all) { if (!h.partMesh) { h.partMesh = partMesh(); h.root.add(h.partMesh); } h.part = 0; }
     for (const p of this.pickups) { p.drop = false; p.holder = null; p.freeAt = null; this.placePickup(p); }
@@ -357,6 +358,7 @@ export class Game {
   // ---- 戦闘の出来事 → 目撃・手配・証拠 ----
   onCombat(e) {
     if (!this.active) return;
+    if (e.type === 'kill' && e.mob?.rich) this.bm.dropCash(e.mob); /* リッチな通行人は札束を落とす */
     this.items.onCombat(e); /* 防犯ブザー：襲われたら鳴る（ギャングに襲われても鳴る） */
     if (this.gang.onCombat(e)) return; /* ギャングが絡む事件は推理の証拠にしない */
     const a = e.actor || e.killer; if (!a) { if (e.type === 'kill' && e.victim?.def) this.died(e.victim, null, e.weapon || 'unknown'); return; } // 加害者不明でも死亡は記録する
@@ -379,7 +381,7 @@ export class Game {
       this.witness(w, a, e.weapon === 'knife' ? 'stab' : 'melee', e.x, e.z, e.victim?.def || e.victim?.gang ? e.victim : undefined); if (e.victim?.hostile) e.victim.hostile.add(a);
     } else if (e.type === 'kill') {
       const v = e.victim;
-      if (e.mob && a.def) this.shop.earn(a, T.money.mob, '通行人の財布'); /* 通行人を倒すとお金が手に入る（手配と目撃の危険と引き換え） */
+      if (e.mob && a.def) { if (e.weapon === 'grenade') this.bm.blastEarn(a); else this.shop.earn(a, T.money.mob, '通行人の財布'); } /* 通行人を倒すとお金が手に入る（手配と目撃の危険と引き換え） */
       if (v && v.police) { if (!a.police) this.police.add(a, T.heat.robot, e.x, e.z); return; }
       if (a.police) { if (v?.def) this.died(v, null, 'police'); return; }
       const w = this.stealth.witnesses(e.x, e.z, a, named);
@@ -437,12 +439,18 @@ export class Game {
     if (!this.active || P.dead || this.meeting || this.ended) return;
     P.cd = Math.max(0, (P.cd || 0) - dt); P.firing = Math.max(0, (P.firing || 0) - dt);
     if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) { const n = Math.min(T.weapons.gun.mag - P.mag, P.ammo - P.mag); P.mag += Math.max(0, n); } }
-    const list = ['fist', ...(P.hasKnife ? ['knife'] : []), ...(P.hasGun ? ['gun'] : [])];
+    const list = ['fist', ...(P.hasKnife ? ['knife'] : []), ...(P.hasGun ? ['gun'] : []), ...(P.grenades > 0 ? ['grenade'] : [])];
+    if (P.weapon === 'grenade' && !(P.grenades > 0)) P.weapon = P.hasGun ? 'gun' : P.hasKnife ? 'knife' : 'fist';
     if (a.weaponNext) { P.weapon = list[(list.indexOf(P.weapon) + 1) % list.length]; this.sound.ui('pick'); }
-    if (a.weapon) { const w = ['fist', 'knife', 'gun'][a.weapon - 1]; if (list.includes(w)) P.weapon = w; }
+    if (a.weapon) { const w = ['fist', 'knife', 'gun', 'grenade'][a.weapon - 1]; if (list.includes(w)) P.weapon = w; }
     if (a.reload && P.weapon === 'gun') this.reload(P);
     if (a.attack && P.cd <= 0) {
-      if (P.weapon === 'gun') {
+      if (P.weapon === 'grenade') {
+        /* グレネード：照準の先へ投げる（届かなければ手前に落ちる） */
+        const probe = this.combat.cast(P, aimRay.o, aimRay.d, T.weapons.grenade.range + 20, aimRay.skip); const t = probe.t;
+        const tx = aimRay.o.x + aimRay.d.x * t, ty = Math.max(0, aimRay.o.y + aimRay.d.y * t), tz = aimRay.o.z + aimRay.d.z * t;
+        P.h = Math.atan2(tx - P.x, tz - P.z); P.attack('fist'); P.cd = T.weapons.grenade.cd; this.bm.throwFrom(P, P.x + Math.sin(P.h) * .5, 1.7, P.z + Math.cos(P.h) * .5, tx, ty, tz);
+      } else if (P.weapon === 'gun') {
         if (P.reloadT > 0) { } else if (P.mag <= 0) { if (P.ammo > 0) this.reload(P); else { this.sound.ui('empty'); P.cd = .25; } }
         else {
           // 画面中央の照準の先へ、銃口から撃つ
@@ -521,7 +529,7 @@ export class Game {
     }
     for (const b of this.boxes) if (near(b, 2.2)) return this.isClosed(b.x, b.z) ? { label: '封鎖区域の部品箱は使えない', key: '—', run: () => { } } : P.part >= this.partCap(P) ? { label: '部品を持っている：障害へ運ぶ', key: '—', run: () => { } } : { label: (P.role === 'kuro' ? '部品を受け取る（シロのふり）' : '部品を受け取る') + (P.hasCase ? '：2個' : ''), key: 'E', run: () => { this.takePart(P); } };
     { const ga = this.gang.action(P); if (ga && Math.hypot(this.gang.vault.x - P.x, this.gang.vault.z - P.z) < 2.4) return ga; }
-    { const ma = this.modkit.action(P); if (ma) return ma; const ia = this.items.action(P); if (ia) return ia; const sa = this.shop.action(P); if (sa) return sa; }
+    { const ma = this.modkit.action(P); if (ma) return ma; const ia = this.items.action(P); if (ia) return ia; const ba = this.bm.action(P); if (ba) return ba; const sa = this.shop.action(P); if (sa) return sa; }
     for (const L of this.lockers) if (near(L, 2.4)) { const cd = this.changeT - this.elapsed; return { label: cd > 0 ? `着替え（あと${Math.ceil(cd)}秒）` : '着替える（服の色を変える）', key: 'E', run: () => { if (cd <= 0) this.changeClothes(P); } }; }
     return this.gang.action(P);
   }
@@ -624,7 +632,7 @@ export class Game {
     this.busUpdate(dt, ctx);
     // NPC
     for (const h of this.all) if (!h.isPlayer) this.aiUpdate(h, dt, ctx);
-    this.gang.update(dt); this.shop.update(dt); this.items.update(dt);
+    this.gang.update(dt); this.shop.update(dt); this.items.update(dt); this.bm.update(dt);
     this.arrest.update(dt);
     // 勝敗
     this.winCheck();
@@ -1093,7 +1101,7 @@ export class Game {
     const talks = new Set(alib.map(([h]) => h).filter(Boolean)); const acc = [], filler = new Set(); /* 「見た！」と名指しされた人は、そのすぐ後に言い返す。filler＝中身のない一言（言い返すときに消してよいもの） */
     for (const h of alive) {
       if (h.isPlayer) continue;
-      const strong = h.mem.filter(m => m.who && m.who.def && !m.who.dead && !m.who.gone && ['kill', 'stab', 'shot', 'melee', 'sabotage', 'car', 'buzz'].includes(m.what)).filter((m, i, a) => !a.slice(i + 1).some(o => o.who === m.who && ((o.victim || null) === (m.victim || null) || (!m.victim && o.what === 'kill' && o.t - m.t < 30)) && (o.what === m.what || o.what === 'kill'))).slice(-2); /* 同じ相手の同じ出来事は1回だけ話す（刺す→殺すなら殺すを残す。相手の分からない「撃つ」のすぐ後に「〇〇を殺す」を見たなら、殺すだけ） */
+      const strong = h.mem.filter(m => m.who && m.who.def && !m.who.dead && !m.who.gone && ['kill', 'stab', 'shot', 'melee', 'sabotage', 'car', 'buzz', 'bomb', 'bm'].includes(m.what)).filter((m, i, a) => !a.slice(i + 1).some(o => o.who === m.who && ((o.victim || null) === (m.victim || null) || (!m.victim && o.what === 'kill' && o.t - m.t < 30)) && (o.what === m.what || o.what === 'kill'))).slice(-2); /* 同じ相手の同じ出来事は1回だけ話す（刺す→殺すなら殺すを残す。相手の分からない「撃つ」のすぐ後に「〇〇を殺す」を見たなら、殺すだけ） */
       const w = h.skill === 'social' ? 2 : 1;
       if (h.role === 'kuro') {
         const m = strong.find(m => m.who.role === 'shiro');
@@ -1350,11 +1358,11 @@ export class Game {
       $('#stars').innerHTML = [1, 2, 3, 4, 5].map(i => `<i class="${i <= stars ? 'on' + (hs.flash ? ' fl' : '') : ''}">★</i>`).join('');
     }
     // 武器・HP
-    const weaponState = `${P.weapon}/${P.mag}/${P.ammo}/${P.reloadT > 0}/${P.hp}/${P.maxHp}/${P.hasGun}/${P.hasKnife}`;
+    const weaponState = `${P.weapon}/${P.grenades}/${P.mag}/${P.ammo}/${P.reloadT > 0}/${P.hp}/${P.maxHp}/${P.hasGun}/${P.hasKnife}`;
     if (this.weaponState !== weaponState) {
       this.weaponState = weaponState;
-      const W = T.weapons[P.weapon]; $('#wpn').innerHTML = `<div class="wn">${W.name}</div>${P.weapon === 'gun' ? `<div class="am"><b>${P.mag}</b> / ${Math.max(0, P.ammo - P.mag)}${P.reloadT > 0 ? ' <small>リロード中</small>' : ''}</div>` : ''}<div class="hp"><div style="width:${Math.max(0, P.hp / P.maxHp * 100)}%"></div></div>
-        <div class="wl">${['fist', 'knife', 'gun'].map((k, i) => `<span class="${P.weapon === k ? 'on' : ''} ${k === 'knife' && !P.hasKnife || k === 'gun' && !P.hasGun ? 'no' : ''}">${i + 1}</span>`).join('')}</div>`;
+      const W = T.weapons[P.weapon]; $('#wpn').innerHTML = `<div class="wn">${W.name}</div>${P.weapon === 'gun' ? `<div class="am"><b>${P.mag}</b> / ${Math.max(0, P.ammo - P.mag)}${P.reloadT > 0 ? ' <small>リロード中</small>' : ''}</div>` : P.weapon === 'grenade' ? `<div class="am"><b>${P.grenades}</b> 個</div>` : ''}<div class="hp"><div style="width:${Math.max(0, P.hp / P.maxHp * 100)}%"></div></div>
+        <div class="wl">${['fist', 'knife', 'gun', ...(P.grenades > 0 ? ['grenade'] : [])].map((k, i) => `<span class="${P.weapon === k ? 'on' : ''} ${k === 'knife' && !P.hasKnife || k === 'gun' && !P.hasGun ? 'no' : ''}">${i + 1}</span>`).join('')}</div>`;
     }
     $('#dmg').style.opacity = P.ghost ? Math.max(0, .7 - P.ghost.t * .35) /* 幽霊になったら赤みを2秒で引かせる */ : Math.max(0, (1 - P.hp / P.maxHp) * .7 + (P.hurtT > 0 ? P.hurtT * 2 : 0));
     // 照準
@@ -1440,7 +1448,7 @@ export class Game {
     if (this.ping && (this.ping.t -= 1 / 60) > 0) out.push({ x: this.ping.x, z: this.ping.z, c: '#ffae00', edge: true, blink: true, local: true });
     for (const p of this.pickups) if (!p.taken && (p.unique || p.supply || Math.hypot(p.x - P.x, p.z - P.z) < T.pickups.mapR)) out.push(p.unique ? { x: p.x, z: p.z, c: p.kind === 'tool' ? '#ff8a1a' : '#b6ff3a', s: 'sq', label: P.role === 'shiro' ? (p.kind === 'tool' ? '工具' : 'ケース') : '', lg: p.kind === 'tool' ? '工具セット' : '部品ケース' } : p.supply ? { x: p.x, z: p.z, c: '#29e6ff', s: 'sq', edge: true, big: true, blink: true, label: '補給', lg: '補給物資' } : { x: p.x, z: p.z, c: p.kind === 'gun' ? '#29e6ff' : '#ff6ad5', local: true }); /* 補給物資は全体地図にも、ミニマップの端にも出す */
     out.push({ x: this.koban.x, z: this.koban.z, c: '#ff8060', local: true });
-    this.items.marks(out);
+    this.items.marks(out); this.bm.marks(out);
     this.gang.marks(out);
     this.arrest.marks(out);
     return out;

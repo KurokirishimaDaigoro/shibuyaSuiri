@@ -133,7 +133,8 @@ export class Gang {
     const clue = k ? `アジトの防犯カメラ：${k.zone}で${k.v.s}が倒れたころ、「${k.kcw}の服」の人物が映っていた` : 'アジトの防犯カメラには、まだ何も映っていない';
     if (k) g.tips.push({ cw: k.kcw, t: g.elapsed });
     const [c0, c1] = T.gang.vaultCash; V.cash = Math.round((c0 + g.R() * (c1 - c0)) / 100) * 100;
-    g.fx.banner('金庫が開いた', `拳銃と弾、現金 ${yen(V.cash)}`, 'win'); g.feed(clue, 'warn'); g.sound.ui('done');
+    const loot = P.role === 'kuro' ? g.bm.vaultLoot(P) : ''; /* 闇市の品（グレネードかレーダー）が入っていることがある。シロには使えないので出ない */
+    g.fx.banner('金庫が開いた', `拳銃と弾、現金 ${yen(V.cash)}${loot ? '、' + loot : ''}`, 'win'); g.feed(clue, 'warn'); g.sound.ui('done');
     const hp = this.helper; if (hp && hp.ai) hp.ai.followT = 0;
     if (hp && !hp.dead && !hp.gone) { this.dealWith = hp; this.splitMenu(); } else { g.shop.earn(P, V.cash, '金庫の現金', true); V.cash = 0; }
   }

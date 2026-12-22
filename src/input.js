@@ -7,7 +7,7 @@
 export const KEYS = {
   f: ['w', 'arrowup'], b: ['s', 'arrowdown'], l: ['a', 'arrowleft'], r: ['d', 'arrowright'],
   run: ['shift'], jump: [' '], interact: ['e'], attack: ['f'], weaponNext: ['q'], reload: ['r'], crouch: ['c'],
-  w1: ['1'], w2: ['2'], w3: ['3'], view: ['v'], map: ['m'], time: ['t'], weather: ['y'], help: ['h'],
+  w1: ['1'], w2: ['2'], w3: ['3'], w4: ['4'], view: ['v'], map: ['m'], time: ['t'], weather: ['y'], help: ['h'],
 };
 
 // 単発入力がないフレームでは空のバッファを共有する。
@@ -41,7 +41,7 @@ export class Input {
   hold(a, v) { this.touchHeld[a] = v; }
   frame(stick) {
     const e = this.edge; this.edge = EMPTY_EDGE;
-    const w = e.w1 ? 1 : e.w2 ? 2 : e.w3 ? 3 : 0;
+    const w = e.w1 ? 1 : e.w2 ? 2 : e.w3 ? 3 : e.w4 ? 4 : 0;
     const run = this.held('run'), jump = this.held('jump');
     if (run) this.crouch = false;
     return {

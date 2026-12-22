@@ -10,7 +10,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 export const yen = (n) => '¥' + Math.round(n).toLocaleString('ja-JP');
 
 /* 屋台の形（台＋柱＋光る看板）。見た目は Codex に磨いてもらう前提の最小の立体 */
-function standMesh(col) {
+export function standMesh(col) {
   const g = new THREE.Group();
   g.add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.05, .9).translate(0, .525, 0), cityStd({ color: 0x30343c, roughness: .55, metalness: .3 }, 1)));
   g.add(new THREE.Mesh(new THREE.BoxGeometry(1.9, .06, 1).translate(0, 1.08, 0), cityStd({ color: 0x8a919c, roughness: .4, metalness: .5 }, 1)));
@@ -40,7 +40,8 @@ export class Shop {
     if (h.isPlayer) this.g.feed(`💴 +${yen(n)}（${why}）　所持金 ${yen(h.money)}`, 'ok');
   }
   /* 商品：[キー, 名前, 値段, 買えない理由（空なら買える）] */
-  items(h) {
+  items(h, s = this.at) {
+    if (s?.bm) return this.g.bm.items(h); /* 闇市（クロ専用）の商品 */
     const P = T.shop.price;
     return [
       ['gun', '拳銃（弾つき）', P.gun, h.hasGun ? '持っている' : ''],
@@ -53,8 +54,8 @@ export class Shop {
       ['goggle', `識別ゴーグル（1回きり。近くの1人が人間かアンドロイドか分かる。残り${this.goggleStock}個）`, P.goggle, this.goggleStock <= 0 ? '売り切れ' : h.goggle ? '持っている' : h.goggleBought ? '1人1回まで' : ''],
     ];
   }
-  buy(h, k) {
-    const it = this.items(h).find(i => i[0] === k); if (!it || it[3] || (h.money || 0) < it[2]) return false;
+  buy(h, k, s = h.isPlayer ? this.at : null) {
+    const it = this.items(h, s).find(i => i[0] === k); if (!it || it[3] || (h.money || 0) < it[2]) return false;
     h.money -= it[2]; const g = this.g, W = T.weapons.gun, cw = h.cw;
     if (h.marked > 0) { h.marked = Math.max(0, h.marked - it[2]); this.log.push({ t: g.elapsed, k: 'marked', cw, who: h }); } /* 印のついた札で払うと、店に残る */ /* 買ったときに着ている服の色（変装は着替える前の色） */
     if (k === 'gun') { h.hasGun = true; h.mag = W.mag; h.ammo = W.mag + T.shop.gunAmmo; }
@@ -64,9 +65,11 @@ export class Shop {
     else if (k === 'disguise') this.disguise(h);
     else if (k === 'modkit') this.g.modkit.bought(h);
     else if (k === 'detector' || k === 'buzzer') this.g.items.bought(h, k);
+    else if (k === 'grenade' || k === 'radar') this.g.bm.bought(h, k);
     else if (k === 'goggle') { h.goggle = 1; h.goggleBought = true; this.goggleStock--; }
     /* 武器・弾・変装は店の記録に服の色が残る（変装は着替える前の色）。会議の手がかりになる */
     if (['gun', 'ammo', 'knife', 'disguise', 'goggle'].includes(k)) this.log.push({ t: g.elapsed, k, cw, who: h });
+    if (s?.bm) g.bm.witnessBuy(h, s); /* 闇市は店の記録を残さない。ただし、買うところを見られると証言される */
     if (h.isPlayer) { g.sound.ui('pick'); g.feed(`🛒 ${it[1]}を買った（${yen(it[2])}）　残り ${yen(h.money)}`, 'ok'); }
     return true;
   }
@@ -116,7 +119,7 @@ export class Shop {
     if (this.ch) { this.el.innerHTML = `<div class="shp" role="dialog" aria-label="${esc(this.ch.title)}"><div class="shh"><b>${esc(this.ch.title)}</b><span class="shm">所持金 ${yen(P.money || 0)}</span><button type="button" class="shx" aria-label="閉じる">✕</button></div>${this.ch.opts.map((o, i) => `<button type="button" data-c="${i}"><span>${esc(o.l)}</span>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')}<p class="shn">${esc(this.ch.desc)}</p></div>`; return; }
     this.el.innerHTML = `<div class="shp" role="dialog" aria-label="ショップ"><div class="shh"><b>${esc(this.at.name)}</b><span class="shm">所持金 ${yen(P.money || 0)}</span><button type="button" class="shx" aria-label="閉じる">✕</button></div>
       ${this.items(P).map(([k, n, p, no]) => `<button type="button" data-k="${k}" ${no || (P.money || 0) < p ? 'disabled' : ''}><span>${esc(n)}</span><b>${yen(p)}</b>${no ? `<small>${esc(no)}</small>` : (P.money || 0) < p ? '<small>お金が足りない</small>' : ''}</button>`).join('')}
-      <p class="shn">買い物の間も、時間は進んでいます。武器・弾・変装を買うと、店の記録に服の色が残ります。</p></div>`;
+      <p class="shn">${this.at.bm ? '闇市は記録を残さない。ただし、買うところを見られると会議で話される。' : '買い物の間も、時間は進んでいます。武器・弾・変装を買うと、店の記録に服の色が残ります。'}</p></div>`;
   }
   get isOpen() { return !!this.el && !this.el.hidden; }
   close() { if (this.el) this.el.hidden = true; this.at = null; this.ch = null; }
