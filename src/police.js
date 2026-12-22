@@ -168,10 +168,12 @@ export class Police {
     // ---- 手配度の減衰（見られていない時間が続くと解除）----
     for (const [a, hh] of this.heat) {
       if (a.dead || a.gone) { this.heat.delete(a); continue; }
-      if (a === tgt && seen) { hh.evade = 0; hh.x = a.x; hh.z = a.z; hh.flash = false; }
+      const lim = T.heat.evadeBase + T.heat.evadePerStar * Math.ceil(hh.stars); hh.sayT = Math.max(0, (hh.sayT || 0) - dt);
+      if (a === tgt && seen) { if (a.isPlayer && hh.lost && hh.sayT <= 0) { this.say?.('🚓 治安ドローン「対象を再確認。追跡を再開」', 'bad'); hh.sayT = 8; } hh.lost = false; hh.evade = 0; hh.x = a.x; hh.z = a.z; hh.flash = false; }
       else {
         hh.evade += dt; hh.flash = true;
-        const lim = T.heat.evadeBase + T.heat.evadePerStar * Math.ceil(hh.stars);
+        /* 見失ったことを放送で伝える（このまま隠れていれば手配が解ける、が分かるように） */
+        if (a.isPlayer && !hh.lost && hh.evade > 2 && hh.sayT <= 0) { hh.lost = true; hh.sayT = 8; this.say?.(`🚓 治安ドローン「対象を見失った。最後に見た地点を捜索中」（あと${Math.ceil(lim - hh.evade)}秒見つからなければ手配が解ける）`, 'warn'); }
         if (hh.evade > lim) { this.heat.delete(a); if (a.isPlayer) a.onEvade?.(); }
       }
     }
