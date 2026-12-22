@@ -30,13 +30,13 @@ export class Shop {
   }
   /* 試合の始め：全員の所持金・ゴーグルを配り直す */
   reset() {
-    for (const h of this.g.all) { h.money = T.money.start; h.goggle = 0; h.goggleBought = false; h.fakeClaimed = false; h.known = new Map(); h.goggleSaw = null; h.jobT = 0; h.shopT = 0; }
+    for (const h of this.g.all) { h.money = T.money.start; h.marked = 0; h.goggle = 0; h.goggleBought = false; h.fakeClaimed = false; h.known = new Map(); h.goggleSaw = null; h.jobT = 0; h.shopT = 0; }
     /* 貯金係：シロの AI のうち aiSavers 人は、ゴーグルの代金が貯まるまで部品運びよりバイトを優先する（全員が部品運びで手が空かないため） */
     { const ws = this.g.all.filter(h => h.role === 'shiro' && !h.isPlayer); for (const h of this.g.all) h.saver = false; const jd = (h) => Math.min(...this.jobs.map(j => Math.hypot(j.x - h.x, j.z - h.z))); ws.sort((a, b) => jd(a) - jd(b)); for (let i = 0; i < T.shop.aiSavers && i < ws.length; i++) ws[i].saver = true; } /* バイトの屋台にいちばん近いシロ */
     this.goggleStock = T.goggle.stock; this.log = []; this.hinted = false; for (const j of this.jobs) j.prog = 0; this.close();
   }
-  earn(h, n, why) {
-    if (!h || !h.def || h.dead || h.gone || !n) return; h.money = (h.money || 0) + n;
+  earn(h, n, why, marked) {
+    if (!h || !h.def || h.dead || h.gone || !n) return; h.money = (h.money || 0) + n; if (marked) h.marked = (h.marked || 0) + n; /* アジトの金庫の札には印がある */
     if (h.isPlayer) this.g.feed(`💴 +${yen(n)}（${why}）　所持金 ${yen(h.money)}`, 'ok');
   }
   /* 商品：[キー, 名前, 値段, 買えない理由（空なら買える）] */
@@ -53,7 +53,8 @@ export class Shop {
   }
   buy(h, k) {
     const it = this.items(h).find(i => i[0] === k); if (!it || it[3] || (h.money || 0) < it[2]) return false;
-    h.money -= it[2]; const g = this.g, W = T.weapons.gun, cw = h.cw; /* 買ったときに着ている服の色（変装は着替える前の色） */
+    h.money -= it[2]; const g = this.g, W = T.weapons.gun, cw = h.cw;
+    if (h.marked > 0) { h.marked = Math.max(0, h.marked - it[2]); this.log.push({ t: g.elapsed, k: 'marked', cw, who: h }); } /* 印のついた札で払うと、店に残る */ /* 買ったときに着ている服の色（変装は着替える前の色） */
     if (k === 'gun') { h.hasGun = true; h.mag = W.mag; h.ammo = W.mag + T.shop.gunAmmo; }
     else if (k === 'ammo') h.ammo += W.mag;
     else if (k === 'knife') h.hasKnife = true;
@@ -98,21 +99,23 @@ export class Shop {
     if (h.isPlayer) { g.sound.ui('reveal'); g.fx.banner(human ? `${t.s}は人間` : `${t.s}はアンドロイド`, human ? 'ゴーグルが赤く光った。狩人だ。……向こうも気づいた' : 'ゴーグルが緑に光った。仲間だ', human ? 'lose' : 'win'); g.feed(`🥽 識別ゴーグル：${t.s}は${human ? '人間（クロ）' : 'アンドロイド（シロ）'}だった`, human ? 'bad' : 'ok'); }
     else if (t.isPlayer && human) g.feed(`🥽 ${h.s}に識別ゴーグルを向けられた。正体を知られた`, 'bad');
   }
-  open(s) {
-    const g = this.g, P = g.player; this.at = s;
+  /* 選択の画面（金庫の分け前など）。opts: [{ l: 文言, run }]。選ぶまで閉じても、もう一度開ける */
+  open(s, ch = null) {
+    const g = this.g, P = g.player; this.at = s; this.ch = ch;
     if (!this.el) { this.el = document.createElement('div'); this.el.id = 'shopUI'; this.el.hidden = true; document.body.appendChild(this.el);
-      this.el.addEventListener('click', (e) => { const b = e.target.closest('button[data-k]'); if (b) { this.buy(P, b.dataset.k); this.render(); } else if (e.target.closest('.shx') || e.target === this.el) this.close(); });
+      this.el.addEventListener('click', (e) => { const c = e.target.closest('button[data-c]'); if (c && this.ch) { const o = this.ch.opts[+c.dataset.c]; this.close(); o.run(); return; } const b = e.target.closest('button[data-k]'); if (b) { this.buy(P, b.dataset.k); this.render(); } else if (e.target.closest('.shx') || e.target === this.el) this.close(); });
       this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key === 'e' || e.key === 'E') this.close(); e.stopPropagation(); }); }
     this.render(); this.el.hidden = false; this.el.querySelector('.shx')?.focus({ preventScroll: true });
   }
   render() {
     const P = this.g.player; if (!this.el || !this.at) return;
+    if (this.ch) { this.el.innerHTML = `<div class="shp" role="dialog" aria-label="${esc(this.ch.title)}"><div class="shh"><b>${esc(this.ch.title)}</b><span class="shm">所持金 ${yen(P.money || 0)}</span><button type="button" class="shx" aria-label="閉じる">✕</button></div>${this.ch.opts.map((o, i) => `<button type="button" data-c="${i}"><span>${esc(o.l)}</span>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')}<p class="shn">${esc(this.ch.desc)}</p></div>`; return; }
     this.el.innerHTML = `<div class="shp" role="dialog" aria-label="ショップ"><div class="shh"><b>${esc(this.at.name)}</b><span class="shm">所持金 ${yen(P.money || 0)}</span><button type="button" class="shx" aria-label="閉じる">✕</button></div>
       ${this.items(P).map(([k, n, p, no]) => `<button type="button" data-k="${k}" ${no || (P.money || 0) < p ? 'disabled' : ''}><span>${esc(n)}</span><b>${yen(p)}</b>${no ? `<small>${esc(no)}</small>` : (P.money || 0) < p ? '<small>お金が足りない</small>' : ''}</button>`).join('')}
       <p class="shn">買い物の間も、時間は進んでいます。武器・弾・変装を買うと、店の記録に服の色が残ります。</p></div>`;
   }
   get isOpen() { return !!this.el && !this.el.hidden; }
-  close() { if (this.el) this.el.hidden = true; this.at = null; }
+  close() { if (this.el) this.el.hidden = true; this.at = null; this.ch = null; }
   update(dt) {
     const g = this.g, P = g.player;
     if (this.isOpen && (P.dead || P.ghost || g.meeting || g.ended || !this.at || Math.hypot(this.at.x - P.x, this.at.z - P.z) > 4)) this.close();
@@ -150,6 +153,7 @@ export class Shop {
     const g = this.g, out = [], G = T.goggle;
     const recent = this.log.filter(L => g.elapsed - L.t < T.shop.logWindow && ['gun', 'ammo', 'knife', 'disguise'].includes(L.k));
     if (recent.length) { const L = recent[recent.length - 1]; out.push([null, `店の記録（${ago(g.elapsed - L.t)}）：「${L.cw}の服」の客が${L.k === 'gun' ? '拳銃' : L.k === 'ammo' ? '拳銃の弾' : L.k === 'disguise' ? '変装セット' : 'ナイフ'}を買っていった`]); }
+    { const m = this.log.filter(L => L.k === 'marked' && g.elapsed - L.t < T.shop.logWindow).pop(); if (m) { out.push([null, `店の記録（${ago(g.elapsed - m.t)}）：印のついた札（アジトの金庫の金）で払った「${m.cw}の服」の客がいた`]); for (const h of alive) if (h.cw === m.cw) add(h, T.gang.markedSus); } }
     /* ゴーグルの結果は「本人の主張」。クロの AI が、ゴーグルを使ったふりをして嘘をつくこともある（kawa さん：他の人が疑えるように） */
     const claims = [];
     for (const h of alive) { const s = h.goggleSaw; if (!s || s.told || h.isPlayer || h.role !== 'shiro') continue; s.told = true; claims.push([h, s.who, s.role === 'kuro']); }
