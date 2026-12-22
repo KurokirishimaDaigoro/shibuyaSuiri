@@ -15,7 +15,7 @@ export class BlackMarket {
   constructor(g) {
     this.g = g;
     this.stalls = T.bm.at.map(([x, z, name]) => { const q = g.nearWalk(x, z); const m = standMesh(new THREE.Color(1.6, .3, 2.6)); m.position.set(q[0], 0, q[1]); m.rotation.y = Math.atan2(-q[0], -q[1]); g.scene.add(m); return { x: q[0], z: q[1], mesh: m, name, bm: true }; });
-    this.nades = []; this.booms = []; this.pending = []; this.wrecks = []; this.cash = []; this.richSet = false;
+    this.nades = []; this.booms = []; this.blasts = []; this.pending = []; this.wrecks = []; this.cash = []; this.richSet = false;
     const fm = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 2.6, .6), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
     this.fire = []; for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), fm.clone()); m.visible = false; m.layers.enableAll(); g.scene.add(m); this.fire.push({ m, t: 0 }); }
     this.nadeGeo = new THREE.SphereGeometry(.07, 8, 6); this.nadeMat = new THREE.MeshStandardMaterial({ color: 0x2f3a22, roughness: .6, metalness: .3 });
@@ -24,7 +24,7 @@ export class BlackMarket {
   reset() {
     const g = this.g; for (const h of g.all) { h.grenades = 0; h.radarT = 0; }
     for (const n of this.nades) g.scene.remove(n.mesh); for (const c of this.cash) g.scene.remove(c.mesh);
-    this.nades = []; this.pending = []; this.cash = []; this.earnQ = new Map();
+    this.nades = []; this.pending = []; this.cash = []; this.earnQ = new Map(); this.blasts = [];
     if (!this.richSet) this.setupRich();
   }
   /* リッチな通行人：群衆のうち何人かを、金色のコートにする（倒れても同じ人が別の場所で歩き直す） */
@@ -102,7 +102,12 @@ export class BlackMarket {
     this.from = null; C.crowd.scare(x, z, 70, 10);
     /* 手配・目撃・爆発音（見た人は「グレネードを投げるのを見た」） */
     if (!car && att?.def) { const w = g.stealth.witnesses(from.x, from.z, att, g.all.filter(o => !o.dead && !o.gone && o !== att)); g.police.add(att, (w.mobs.length || w.named.length) ? T.heat.killSeen : T.heat.shotSeen, from.x, from.z, true); g.witness(w, att, 'bomb', from.x, from.z); }
-    g.heard?.(x, z, '爆発音');
+    g.heard?.(x, z, '爆発音', W.hear);
+    /* 街中に聞こえる：爆発の場所が全員の地図にしばらく出て、近くのシロの AI が見に行く（防犯ブザーと同じ動き） */
+    const near = this.blasts.find(b => b.t > 0 && Math.hypot(b.x - x, b.z - z) < 25);
+    if (near) near.t = W.mapTime; else { const b = { x, z, t: W.mapTime, at: g.elapsed, broke: null }; this.blasts.push(b);
+      const goers = g.all.filter(h => h.role === 'shiro' && !h.mod && !h.isPlayer && !h.dead && !h.gone && h.ai && Math.hypot(h.x - x, h.z - z) < W.react && Math.hypot(h.x - x, h.z - z) > W.r + 4).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z));
+      for (const h of goers.slice(0, W.goers)) if (!h.ai.buzzTo) h.ai.buzzTo = b; }
     /* 車の誘爆：近くの車が少し遅れて爆発する（人が乗っている車は、試作では誘爆しない） */
     for (const c of g.traffic.cars) { if (c.hidden || c.boom || c.npc || c === P.car) continue; if (Math.hypot(c.rx - x, c.rz - z) < (car ? W.carChainR : W.chainR)) { c.boom = true; this.pending.push({ c, t: W.chainDelay[0] + g.R() * (W.chainDelay[1] - W.chainDelay[0]), att, from }); } }
   }
@@ -114,6 +119,7 @@ export class BlackMarket {
   update(dt) {
     const g = this.g, W = T.weapons.grenade, P = g.player;
     for (const h of g.all) if (h.radarT > 0) h.radarT = Math.max(0, h.radarT - dt);
+    for (const b of this.blasts) b.t -= dt; this.blasts = this.blasts.filter(b => b.t > 0);
     for (const [a, q] of this.earnQ) { q.t -= dt; if (q.t <= 0) { this.earnQ.delete(a); g.shop.earn(a, q.n, `焼け残った財布 ${q.k}人分`); } }
     /* 投げたグレネード：放物線。地面で跳ね、建物で跳ね返る */
     for (const n of this.nades) {
@@ -134,6 +140,7 @@ export class BlackMarket {
   marks(out) {
     const g = this.g, P = g.player, sees = P.role === 'kuro' || !!P.ghost;
     if (sees) for (const s of this.stalls) out.push({ x: s.x, z: s.z, c: '#b45cff', s: 'sq', label: '闇市', lg: '闇市（クロ専用）' });
+    for (const b of this.blasts) out.push({ x: b.x, z: b.z, c: '#ff7a1a', big: true, blink: true, edge: true, label: '爆発', lg: '爆発があった場所' });
     if (P.radarT > 0) for (const p of this.richPeds()) out.push({ x: p.rx, z: p.rz, c: '#ffd23a', s: 'tri', edge: true, label: '¥', lg: 'リッチな通行人（レーダー）' });
     for (const c of this.cash) if (Math.hypot(c.x - P.x, c.z - P.z) < 80) out.push({ x: c.x, z: c.z, c: '#ffd23a', s: 'sq', label: '札束', lg: '札束' });
   }
