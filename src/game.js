@@ -366,7 +366,7 @@ export class Game {
       if (a.police) return;
       this.crowd.scare(e.x, e.z, 45, 7); const w = this.stealth.witnesses(e.x, e.z, a, named);
       this.police.add(a, (w.mobs.length || w.named.length) ? T.heat.shotSeen : T.heat.shotHeard, e.x, e.z, true);
-      this.witness(w, a, 'shot', e.x, e.z, e.victim?.def ? e.victim : undefined); /* 誰を撃ったかも覚える（会議で「〇〇を撃つのを見た」） */ if (e.victim?.isPlayer || e.victim?.def) e.victim.hostile?.add(a);
+      this.witness(w, a, 'shot', e.x, e.z, e.victim?.def || e.victim?.gang ? e.victim : undefined); /* 誰を撃ったかも覚える（会議で「〇〇を撃つのを見た」） */ if (e.victim?.isPlayer || e.victim?.def) e.victim.hostile?.add(a);
       this.heard(e.x, e.z, '銃声');
     } else if (e.type === 'hurt' && e.weapon === 'car') {
       const w = this.stealth.witnesses(e.x, e.z, a, named); if (w.mobs.length || w.named.length) this.police.add(a, T.heat.melee, e.x, e.z);
@@ -374,7 +374,7 @@ export class Game {
     } else if (e.type === 'melee' && e.hit) {
       if (a.police) return; const w = this.stealth.witnesses(e.x, e.z, a, named);
       if (w.mobs.length || w.named.length) this.police.add(a, T.heat.melee, e.x, e.z);
-      this.witness(w, a, e.weapon === 'knife' ? 'stab' : 'melee', e.x, e.z, e.victim?.def ? e.victim : undefined); if (e.victim?.hostile) e.victim.hostile.add(a);
+      this.witness(w, a, e.weapon === 'knife' ? 'stab' : 'melee', e.x, e.z, e.victim?.def || e.victim?.gang ? e.victim : undefined); if (e.victim?.hostile) e.victim.hostile.add(a);
     } else if (e.type === 'kill') {
       const v = e.victim;
       if (e.mob && a.def) this.shop.earn(a, T.money.mob, '通行人の財布'); /* 通行人を倒すとお金が手に入る（手配と目撃の危険と引き換え） */
@@ -392,6 +392,7 @@ export class Game {
   }
   witness(w, a, what, x, z, victim, car, selfDef) {
     const t = this.elapsed;
+    if (victim?.gang && !car) return; /* ギャングとの撃ち合いは、獲物狩りの証拠にしない（会議の目撃情報・告発に出さない。手配は別に付く） */
     if (w.mobs.length && a.def && car) { // 車ではねた：通行人に分かるのは車の色と種類だけ
       const prev = this.log.find(l => l.actor === a && l.car && t - l.t < 8);
       if (prev) { if (what === 'kill') prev.what = 'kill'; prev.n = Math.max(prev.n, w.mobs.length); }
@@ -1086,25 +1087,31 @@ export class Game {
     const add = (h, n) => { if (score.has(h)) score.set(h, score.get(h) + n); };
     /* 先に検視・アリバイを作り、そこで話す人には「何も見てない」を言わせない（同じ人の発言が食い違わないように） */
     const alib = []; if (body) this.alibiLines(body, alive, alib, add);
-    const talks = new Set(alib.map(([h]) => h).filter(Boolean));
+    const talks = new Set(alib.map(([h]) => h).filter(Boolean)); const acc = [], filler = new Set(); /* 「見た！」と名指しされた人は、そのすぐ後に言い返す。filler＝中身のない一言（言い返すときに消してよいもの） */
     for (const h of alive) {
       if (h.isPlayer) continue;
-      const strong = h.mem.filter(m => m.who && m.who.def && !m.who.dead && !m.who.gone && ['kill', 'stab', 'shot', 'melee', 'sabotage', 'car'].includes(m.what)).filter((m, i, a) => !a.slice(i + 1).some(o => o.who === m.who && (o.victim || null) === (m.victim || null) && (o.what === m.what || o.what === 'kill'))).slice(-2); /* 同じ相手の同じ出来事は1回だけ話す（刺す→殺すなら殺すを残す） */
+      const strong = h.mem.filter(m => m.who && m.who.def && !m.who.dead && !m.who.gone && ['kill', 'stab', 'shot', 'melee', 'sabotage', 'car'].includes(m.what)).filter((m, i, a) => !a.slice(i + 1).some(o => o.who === m.who && ((o.victim || null) === (m.victim || null) || (!m.victim && o.what === 'kill' && o.t - m.t < 30)) && (o.what === m.what || o.what === 'kill'))).slice(-2); /* 同じ相手の同じ出来事は1回だけ話す（刺す→殺すなら殺すを残す。相手の分からない「撃つ」のすぐ後に「〇〇を殺す」を見たなら、殺すだけ） */
       const w = h.skill === 'social' ? 2 : 1;
       if (h.role === 'kuro') {
         const m = strong.find(m => m.who.role === 'shiro');
-        if (m) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); lines.push([h, `${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た`]); add(m.who, 3 * w); }
+        if (m) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); lines.push([h, `${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た`]); acc.push([lines.at(-1), m.who, h]); add(m.who, 3 * w); }
         else if (talks.has(h)) { /* アリバイで話す */ }
         else if (this.R() < .3) { const t = alive.filter(o => o.role === 'shiro' && o !== h); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (pick(h.def.sus, this.R) || '{v}の動きが怪しかった').replace('{v}', v.s)]); add(v, 1 * w); } }
-        else if (this.R() < .5) lines.push([h, pick(h.def.none, this.R) || '何も見てない']);
-      } else if (strong.length) { for (const m of strong) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); const again = m.told ? '前の会議でも言ったけど、' : ''; m.told = true; /* 同じ目撃を次の会議で新しい話のように繰り返さない */ if (m.selfDef) { lines.push([h, `${again}${m.who.s}が${m.zone}で${vic}倒すのを見た。でも先に襲われてた。身を守ったんだと思う`]); add(m.who, T.vote.selfDefSeen * w); if (m.victim && !m.victim.dead) add(m.victim, 3 * w); continue; } /* 正当防衛は、見ていた人が事情も話す（殺人と同じ重さで疑わない） */ lines.push([h, `${again}${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た！`]); add(m.who, 3 * w); } }
+        else if (this.R() < .5) { lines.push([h, pick(h.def.none, this.R) || '何も見てない']); filler.add(lines.at(-1)); }
+      } else if (strong.length) { for (const m of strong) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); const again = m.told ? '前の会議でも言ったけど、' : ''; m.told = true; /* 同じ目撃を次の会議で新しい話のように繰り返さない */ if (m.selfDef) { lines.push([h, `${again}${m.who.s}が${m.zone}で${vic}倒すのを見た。でも先に襲われてた。身を守ったんだと思う`]); add(m.who, T.vote.selfDefSeen * w); if (m.victim && !m.victim.dead) add(m.victim, 3 * w); continue; } /* 正当防衛は、見ていた人が事情も話す（殺人と同じ重さで疑わない） */ lines.push([h, `${again}${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た！`]); acc.push([lines.at(-1), m.who, h]); add(m.who, 3 * w); } }
       else if (h.mem.some(m => m.what === 'tipcolor' && !m.who.dead && !m.who.gone && m.who !== h)) { /* タレコミの色の服を着ていた人を覚えている。今は着替えていれば強い手がかり */
         const m = h.mem.filter(m => m.what === 'tipcolor' && !m.who.dead && !m.who.gone && m.who !== h).sort((a, b) => (b.who.cw !== b.cw) - (a.who.cw !== a.cw) || b.t - a.t)[0]; const ch = m.who.cw !== m.cw;
         lines.push([h, `${m.told ? '前の会議でも言ったけど、' : ''}タレコミの「${m.cw}の服」、${m.zone}で${m.who.s}が着てた${ch ? `。今は${m.who.cw}の服に着替えてる` : ''}`]); m.told = true; add(m.who, ch ? T.ai.tipChanged : T.ai.tipSeen); }
       else if (talks.has(h)) { /* アリバイで話す */ }
       else if (this.R() < .2) { /* シロも根拠の薄い疑いを口にする（「怪しかった」と言うのがクロだけにならないように） */
         const t = alive.filter(o => o !== h && !o.isPlayer); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (pick(h.def.sus, this.R) || '{v}が一人でうろうろしてた').replace('{v}', v.s)]); add(v, .5 * w); } }
-      else if (this.R() < .3) lines.push([h, h.ai.st === 'repair' ? '修理してたから何も…' : pick(h.def.none, this.R) || '何も見てない']);
+      else if (this.R() < .3) { lines.push([h, h.ai.st === 'repair' ? '修理してたから何も…' : pick(h.def.none, this.R) || '何も見てない']); filler.add(lines.at(-1)); }
+    }
+    /* 名指しされた人の言い返し：告発のすぐ後に入れ、その人の中身のない一言（「何も見てない」など）は消す。クロもシロも同じ言い方なので、言い返しだけでは見分けられない */
+    for (const [line, who, by] of acc) {
+      if (who.isPlayer || who.dead || who.gone || acc.some(a => a[1] === who && a[0] !== line && lines.indexOf(a[0]) < lines.indexOf(line))) continue;
+      for (let i = lines.length - 1; i >= 0; i--) if (lines[i][0] === who && filler.has(lines[i])) lines.splice(i, 1); /* 消すのは中身のない一言だけ（タレコミの色・正当防衛・怪しい人の話など、点数に効く発言は残す） */
+      lines.splice(lines.indexOf(line) + 1, 0, [who, (who.def?.deny || '違う、私じゃない。{v}の見間違いだ').replace('{v}', by.s)]);
     }
     lines.push(...alib);
     // 群衆の目撃情報（服の色）
@@ -1119,7 +1126,8 @@ export class Game {
     if (!lines.length) lines.push([null, '誰も、何も見ていない。']);
     const reason = body ? `${by.s}が${body.v.s}の遺体を発見（${this.zone(body.x, body.z)}）` : `${by.s}が緊急ボタンを押した`;
     this.modkit.glitch(lines); /* 書き換えられたアンドロイドの発言のノイズ */
-    this.meeting = { t: T.match.meetingTime, lines, shown: 0, lineT: .6, votes: new Map(), score, alive, phase: 'talk', reason, my: undefined };
+    const mt = T.match.meetingTime + Math.min(T.vote.longMax, Math.max(0, lines.length - T.vote.longFrom) * T.vote.longPer); /* 発言が多い会議は、読む時間を延ばす（1行1秒を切らないように） */
+    this.meeting = { t: mt, tot: mt, lines, shown: 0, lineT: .6, votes: new Map(), score, alive, phase: 'talk', reason, my: undefined };
     this.sound.ui('alarm'); this.renderMeeting(true);
     if (by.isPlayer === false && body) this.feed(`${by.s}が遺体を通報した`, 'warn');
   }
@@ -1219,10 +1227,10 @@ export class Game {
     const M = this.meeting, el = $('#meet');
     if (M.phase === 'talk') {
       M.t -= dt; M.lineT -= dt;
-      if (M.lineT <= 0 && M.shown < M.lines.length) { M.lineT = Math.max(.55, Math.min(1.3, (T.match.meetingTime - 8) / M.lines.length)); /* 発言が多い会議でも投票前に全部出す */ const [h, txt] = M.lines[M.shown++]; const d = document.createElement('div'); d.className = 'ml' + (h ? '' : ' sys'); d.innerHTML = h ? `<i style="background:${cssHex(h.def.jacket)}"></i><b>${esc(h.s)}</b>「${esc(txt)}」` : esc(txt); el.querySelector('.mchat').appendChild(d); const ma = el.querySelector('.malib'); if (ma) el.querySelector('.mchat').appendChild(ma); /* まだ選んでいない居場所の選択肢は、いつも発言の一番下に置く（自動で下へ送られても見える） */ el.querySelector('.mchat').scrollTop = 1e5; }
+      if (M.lineT <= 0 && M.shown < M.lines.length) { M.lineT = Math.max(.55, Math.min(1.3, (M.tot - 8) / M.lines.length)); /* 発言が多い会議でも投票前に全部出す */ const [h, txt] = M.lines[M.shown++]; const d = document.createElement('div'); d.className = 'ml' + (h ? '' : ' sys'); d.innerHTML = h ? `<i style="background:${cssHex(h.def.jacket)}"></i><b>${esc(h.s)}</b>「${esc(txt)}」` : esc(txt); el.querySelector('.mchat').appendChild(d); const ma = el.querySelector('.malib'); if (ma) el.querySelector('.mchat').appendChild(ma); /* まだ選んでいない居場所の選択肢は、いつも発言の一番下に置く（自動で下へ送られても見える） */ el.querySelector('.mchat').scrollTop = 1e5; }
       if (el.querySelector('.mc.sum') && M.sumShown !== M.shown) this.renderSummary();
       el.querySelector('.mtime').textContent = `投票まで ${Math.ceil(M.t)} 秒`;
-      if (M.t <= 0 || (M.my !== undefined && M.shown >= M.lines.length && M.t < T.match.meetingTime - 6)) this.tally();
+      if (M.t <= 0 || (M.my !== undefined && M.shown >= M.lines.length && M.t < M.tot - 6)) this.tally();
     } else { M.t -= dt; if (M.t <= 0) this.endMeeting(); }
   }
   tally() {
