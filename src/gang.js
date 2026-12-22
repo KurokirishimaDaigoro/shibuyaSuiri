@@ -141,7 +141,7 @@ export class Gang {
   splitMenu() {
     const g = this.g, P = g.player, V = this.vault, hp = this.dealWith, half = Math.floor(V.cash / 2 / 100) * 100;
     g.shop.open({ x: V.x, z: V.z, name: '金庫' }, { title: `金庫の現金 ${yen(V.cash)}`, desc: `${hp.s}と一緒に開けた。分け前はどうする？ 札には印がついていて、店で使うと記録に残る。`, opts: [
-      { l: `山分けする（${yen(V.cash - half)}ずつ）`, sub: `${hp.s}は次の会議で、あなたをかばう`, run: () => { g.shop.earn(P, V.cash - half, '金庫の分け前', true); g.shop.earn(hp, half, '金庫の分け前', true); this.deal = { kind: 'share', who: hp, t: g.elapsed }; V.cash = 0; g.feed(`${hp.s}「助かる。……このことは覚えておく」`, ''); } },
+      { l: `山分けする（${yen(V.cash - half)}ずつ）`, sub: `${hp.s}は次の会議で、あなたをかばう`, run: () => { if (hp.dead || hp.gone) { g.shop.earn(P, V.cash, '金庫の現金', true); V.cash = 0; g.feed(`${hp.s}はもういない。現金はすべて受け取った`, 'warn'); return; } /* 画面を開いている間に手伝った人がいなくなった */ g.shop.earn(P, V.cash - half, '金庫の分け前', true); g.shop.earn(hp, half, '金庫の分け前', true); this.deal = { kind: 'share', who: hp, t: g.elapsed }; V.cash = 0; g.feed(`${hp.s}「助かる。……このことは覚えておく」`, ''); } },
       { l: `独り占めする（${yen(V.cash)}）`, sub: `${hp.s}は次の会議で、あなたを疑う`, run: () => { g.shop.earn(P, V.cash, '金庫の現金（独り占め）', true); this.deal = { kind: 'greed', who: hp, t: g.elapsed }; V.cash = 0; g.feed(`${hp.s}「……そういう人なんだ」`, 'bad'); } },
     ] });
   }
