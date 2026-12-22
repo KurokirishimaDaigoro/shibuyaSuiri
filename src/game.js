@@ -1163,7 +1163,7 @@ export class Game {
         const alone = this.R() < .4; said.set(h, fake); lied.add(h); lines.push([h, `そのころは${fake}にいた${alone ? '。一人だった' : ''}`]); /* 正直な人と同じ言い回し（言い方で嘘がばれないように） */
         const mate = alive.find(m => m !== h && m.role === 'kuro' && !m.isPlayer && !said.has(m)); /* もう自分の居場所を話した仲間にはかばわせない（発言が食い違うため） */
         const ms = mate && k.snap.find(s => s.h === mate), seenWith = ms && k.snap.some(s => s.h !== mate && s.h.role === 'shiro' && Math.hypot(s.x - ms.x, s.z - ms.z) < 15); /* 仲間がそのころシロと一緒にいたなら、かばうと食い違いを指摘されやすいので控える */
-        if (mate && !alone && this.R() < (seenWith ? T.vote.coverRisky : .5)) { /* 「一人だった」と言った後に「一緒だった」とかばうと、正直な人どうしでは起きない食い違いになるのでかばわない */ lines.push([mate, `${h.s}とは${fake}で一緒だったよ`]); said.set(mate, fake); lied.add(mate); add(h, -0.6); if (sighted) add(mate, 1.2); }
+        if (mate && !alone && this.R() < (seenWith ? T.alibi.coverRisky : .5)) { /* 「一人だった」と言った後に「一緒だった」とかばうと、正直な人どうしでは起きない食い違いになるのでかばわない */ lines.push([mate, `${h.s}とは${fake}で一緒だったよ`]); said.set(mate, fake); lied.add(mate); add(h, -0.6); if (sighted) add(mate, 1.2); }
         if (sighted) add(h, 1.2); /* 見かけた証言と食い違う */
         continue;
       }
@@ -1180,7 +1180,7 @@ export class Game {
       else if (!buddy && o.d < 40) add(h, 0.4); /* 現場のすぐ近くに一人でいた */
     }
     /* アリバイの食い違い：一緒にいたはずの相手が別の場所を言っていたら、シロが指摘する（嘘のアリバイは犯人とかばった仲間しか言わない） */
-    for (const p of pairs) { const z = said.get(p.b); if (!lied.has(p.b) || !z || z === p.zone || p.b.dead || p.b.gone) continue; /* 地名の境目で言い方が揃わないだけの正直な人は指摘しない */ lines.push([p.h, `待って。${p.b.s}は「${z}にいた」と言ったけど、そのころ${p.b.s}は私と${p.zone}にいた`]); add(p.b, T.vote.alibiClash); }
+    for (const p of pairs) { const z = said.get(p.b); if (!lied.has(p.b) || !z || z === p.zone || p.b.dead || p.b.gone) continue; /* 地名の境目で言い方が揃わないだけの正直な人は指摘しない */ lines.push([p.h, `待って。${p.b.s}は「${z}にいた」と言ったけど、そのころ${p.b.s}は私と${p.zone}にいた`]); add(p.b, T.alibi.clash); }
     this.meetingFacts = { zone: k.zone, weapon: k.weapon, said };
     /* プレイヤーの居場所：シロは本当の居場所を話す。クロは会議の中で「本当の居場所」か「嘘」を選ぶ（嘘は、現場近くで見られていれば指摘される） */
     const P = this.player, ps = at.get(P);
