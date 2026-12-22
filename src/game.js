@@ -447,6 +447,8 @@ export class Game {
     if (a.weaponNext) { P.weapon = list[(list.indexOf(P.weapon) + 1) % list.length]; this.sound.ui('pick'); }
     if (a.weapon) { const w = ['fist', 'knife', 'gun', 'grenade'][a.weapon - 1]; if (list.includes(w)) P.weapon = w; }
     if (a.reload && P.weapon === 'gun') this.reload(P);
+    /* グレネードを持っている間：照準の先までの距離と、届くかどうか（武器の欄に出す） */
+    if (P.weapon === 'grenade') { const pr = this.combat.cast(P, aimRay.o, aimRay.d, T.weapons.grenade.range + 40, aimRay.skip); const tx = aimRay.o.x + aimRay.d.x * pr.t, tz = aimRay.o.z + aimRay.d.z * pr.t; const d = Math.hypot(tx - P.x, tz - P.z); this.nadeAim = { d: Math.round(d), ok: d <= T.weapons.grenade.range }; } else this.nadeAim = null;
     if (a.attack && P.cd <= 0) {
       if (P.weapon === 'grenade') {
         /* グレネード：照準の先へ投げる（届かなければ手前に落ちる） */
@@ -1295,7 +1297,7 @@ export class Game {
     const who = (h) => `<i style="background:${cssHex(h.def.jacket)}"></i><b>${esc(h.s)}</b>${h.isPlayer ? '（あなた）' : ''}`;
     let s = `<div class="sm-h">名前が挙がった人${M.shown >= M.lines.length ? '（疑いの強い順）' : '（名前が出た順）'}</div>`;
     s += D.people.length ? D.people.map(r => `<div class="sm-p"><div class="sm-n">${who(r.h)}<span class="sm-l ${r.lvl[1]}">疑い：${r.lvl[0]}</span></div>${r.says.map(([s, t]) => `<div class="sm-q">${s ? esc(s.s) + '：' : ''}${esc(t)}</div>`).join('')}</div>`).join('') : `<div class="sm-q">まだ誰の名前も挙がっていない</div>`;
-    if (D.clues.length) s += `<div class="sm-h">手がかり（目撃・タレコミ）</div>` + D.clues.map(t => `<div class="sm-q">${esc(t)}</div>`).join('');
+    if (D.clues.length) s += `<div class="sm-h">手がかり（目撃・タレコミ・記録）</div>` + D.clues.map(t => `<div class="sm-q">${esc(t)}</div>`).join('');
     if (M.shown < M.lines.length) s += `<div class="sm-q sm-w">発言はまだ続いています（${M.shown}/${M.lines.length}）</div>`;
     if (this.meetLog.length) s += `<div class="sm-h">これまでの会議</div>` + this.meetLog.map(L => `<div class="sm-q">${L.n}回目（${esc(L.at)}）：${esc(L.reason)} → ${esc(L.out)}${L.top.length ? `。名前が挙がった：${esc(L.top.join('、'))}` : ''}</div>`).join('');
     el.innerHTML = s;
@@ -1363,15 +1365,15 @@ export class Game {
       $('#stars').innerHTML = [1, 2, 3, 4, 5].map(i => `<i class="${i <= stars ? 'on' + (hs.flash ? ' fl' : '') : ''}">★</i>`).join('');
     }
     // 武器・HP
-    const weaponState = `${P.weapon}/${P.grenades}/${P.mag}/${P.ammo}/${P.reloadT > 0}/${P.hp}/${P.maxHp}/${P.hasGun}/${P.hasKnife}`;
+    const weaponState = `${P.weapon}/${P.grenades}/${this.nadeAim ? this.nadeAim.d + (this.nadeAim.ok ? 'o' : 'x') : ''}/${P.mag}/${P.ammo}/${P.reloadT > 0}/${P.hp}/${P.maxHp}/${P.hasGun}/${P.hasKnife}`;
     if (this.weaponState !== weaponState) {
       this.weaponState = weaponState;
-      const W = T.weapons[P.weapon]; $('#wpn').innerHTML = `<div class="wn">${W.name}</div>${P.weapon === 'gun' ? `<div class="am"><b>${P.mag}</b> / ${Math.max(0, P.ammo - P.mag)}${P.reloadT > 0 ? ' <small>リロード中</small>' : ''}</div>` : P.weapon === 'grenade' ? `<div class="am"><b>${P.grenades}</b> 個</div>` : ''}<div class="hp"><div style="width:${Math.max(0, P.hp / P.maxHp * 100)}%"></div></div>
+      const W = T.weapons[P.weapon]; $('#wpn').innerHTML = `<div class="wn">${W.name}</div>${P.weapon === 'gun' ? `<div class="am"><b>${P.mag}</b> / ${Math.max(0, P.ammo - P.mag)}${P.reloadT > 0 ? ' <small>リロード中</small>' : ''}</div>` : P.weapon === 'grenade' ? `<div class="am"><b>${P.grenades}</b> 個${this.nadeAim ? `　${this.nadeAim.ok ? `${this.nadeAim.d}m 先へ` : `<small>${T.weapons.grenade.range}m までしか届かない</small>`}` : ''}</div>` : ''}<div class="hp"><div style="width:${Math.max(0, P.hp / P.maxHp * 100)}%"></div></div>
         <div class="wl">${['fist', 'knife', 'gun', ...(P.grenades > 0 ? ['grenade'] : [])].map((k, i) => `<span class="${P.weapon === k ? 'on' : ''} ${k === 'knife' && !P.hasKnife || k === 'gun' && !P.hasGun ? 'no' : ''}">${i + 1}</span>`).join('')}</div>`;
     }
     $('#dmg').style.opacity = P.ghost ? Math.max(0, .7 - P.ghost.t * .35) /* 幽霊になったら赤みを2秒で引かせる */ : Math.max(0, (1 - P.hp / P.maxHp) * .7 + (P.hurtT > 0 ? P.hurtT * 2 : 0));
     // 照準
-    const xh = $('#xhair'); xh.hidden = P.weapon !== 'gun' || P.inCar || P.dead; xh.classList.toggle('aim', !!P.aiming);
+    const xh = $('#xhair'); xh.hidden = (P.weapon !== 'gun' && P.weapon !== 'grenade') || P.inCar || P.dead; xh.classList.toggle('nade', P.weapon === 'grenade'); xh.classList.toggle('far', P.weapon === 'grenade' && !!this.nadeAim && !this.nadeAim.ok); xh.classList.toggle('aim', !!P.aiming);
     if (this.hitMarkT > 0) { this.hitMarkT -= dt; xh.classList.add('hit'); xh.classList.toggle('kill', this.hitMark === 2); } else xh.classList.remove('hit', 'kill');
     // E の案内（修理の進み具合つき）
     const c = this.ctxAct; const pe = $('#gprompt');
