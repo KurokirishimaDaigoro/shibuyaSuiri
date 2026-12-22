@@ -17,13 +17,21 @@ export class ModKit {
   action(P) {
     if (!P.modkit || P.role !== 'kuro' || P.dead || P.ghost) return null; const t = this.target(P, T.mod.range); if (!t) return null;
     return { label: `🔧 改造キット：${t.s}の制御を書き換える（${T.mod.time}秒。相手は動けない）`, key: 'E長押し', hold: true, freeze: true, pv: () => P.modP || 0,
-      run: (dt) => { if (P.modT !== t) { P.modT = t; P.modP = 0; } P.modP += dt / T.mod.time; this.hold(t); if (P.modP >= 1) { P.modP = 0; this.convert(P, t); } } };
+      run: (dt) => this.progress(P, t, dt) };
   }
-  /* 書き換えの間、相手は動けない */
-  hold(t) { if (t.ai) { t.ai.st = 'modheld'; t.ai.path = null; t.ai.heldUntil = this.g.elapsed + T.mod.freeze; } }
+  /* 書き換えの進み。手を離す・相手が替わると最初から。書き換えの間に見た人は、その場で目撃として残る（途中でやめても残る） */
+  progress(by, t, dt) {
+    const g = this.g; if (by.modT !== t) { by.modT = t; by.modP = 0; by.modWit = new Set(); }
+    this.hold(t);
+    const w = g.stealth.witnesses(t.x, t.z, by, g.all.filter(o => !o.dead && !o.gone && o !== t && o !== by));
+    const named = w.named.filter(n => !by.modWit.has(n)), mobs = by.modWit.has('mobs') ? [] : w.mobs;
+    if (named.length || mobs.length) { for (const n of named) by.modWit.add(n); if (mobs.length) by.modWit.add('mobs'); g.witness({ mobs, named }, by, 'melee', t.x, t.z, t); } /* 「襲っていた」として記録 */
+    by.modP += dt / T.mod.time; if (by.modP >= 1) { by.modP = 0; by.modT = null; this.convert(by, t); }
+  }
+  /* 書き換えの間、相手は動けない（最大 freeze 秒。続けて呼んでも延びない） */
+  hold(t) { const A = t.ai; if (!A) return; if (A.st !== 'modheld') A.heldUntil = this.g.elapsed + T.mod.freeze; A.st = 'modheld'; A.path = null; }
   convert(by, t) {
     const g = this.g; by.modkit = 0; by.modUsed = true; t.mod = true; t.modBy = by; this.hold(t); t.hostile?.clear?.(); t.part = 0;
-    const w = g.stealth.witnesses(t.x, t.z, by, g.all.filter(o => !o.dead && !o.gone && o !== t)); if (w.named.length || w.mobs.length) g.witness(w, by, 'melee', t.x, t.z, t); /* 見られていれば「襲っていた」と記録される */
     if (by.isPlayer) { g.fx.banner('制御を書き換えた', `${t.s}はクロの手先になった`, 'win'); g.sound.ui('done'); }
     g.feed(by.isPlayer ? `🔧 ${t.s}の制御を書き換えた。修理をやめて、妨害に回る` : 'どこかで、アンドロイドが一瞬止まった気がする', by.isPlayer ? 'ok' : '');
   }
@@ -41,10 +49,10 @@ export class ModKit {
     if (h.role === 'kuro' && h.modkit && !g.sudden && !h.inCar) {
       const t = this.target(h, T.mod.aiSeek); if (!t) return false;
       const named = g.all.filter(o => o.def && !o.dead && !o.gone && o !== t && o !== h);
-      const w = g.stealth.witnesses(t.x, t.z, h, named); if (w.named.length) return false; /* 見られていたらやめる */
+      const w = g.stealth.witnesses(t.x, t.z, h, named); if (w.named.length) { h.modT = null; return false; } /* 見られていたらやめる（やり直しは最初から） */
       const d = Math.hypot(t.x - h.x, t.z - h.z);
-      if (d < T.mod.range) { h.modP = (h.modP || 0) + T.ai.decide / T.mod.time; this.hold(t); if (h.modP >= 1) { h.modP = 0; this.convert(h, t); } A.st = 'modding'; A.path = null; return true; }
-      h.modP = 0; if (A.st !== 'modgo' || !A.path || g.elapsed - A.pathT > 2) g.goTo(h, t.x, t.z, 'modgo', d > 20); return true;
+      if (d < T.mod.range) { const now = g.elapsed, dt = A.st === 'modding' && A.modLast != null ? Math.min(1, now - A.modLast) : T.ai.decide; A.modLast = now; /* 遠くの AI は判断の間隔が長いので、実際に経った時間で進める */ this.progress(h, t, dt); A.st = 'modding'; A.path = null; return true; }
+      h.modT = null; if (A.st !== 'modgo' || !A.path || g.elapsed - A.pathT > 2) g.goTo(h, t.x, t.z, 'modgo', d > 20); return true;
     }
     return false;
   }

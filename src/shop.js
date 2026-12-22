@@ -122,7 +122,7 @@ export class Shop {
     const g = this.g, P = g.player;
     if (this.isOpen && (P.dead || P.ghost || g.meeting || g.ended || !this.at || Math.hypot(this.at.x - P.x, this.at.z - P.z) > 4)) this.close();
     if (!this.hinted && g.elapsed > T.shop.hintAt && !P.ghost) { this.hinted = true; g.feed(P.role === 'kuro' ? '💴 金色の看板＝ショップ（拳銃・弾・変装）。ただし買うと店の記録に服の色が残る' : '💴 金色の看板＝ショップ（救急キット・識別ゴーグル）、水色の看板＝バイト。部品を付けてもお金が入る'); }
-    if (!g.holding?.freeze) P.scanP = 0; /* 手を離すと調べ直し */
+    if (!g.holding?.freeze) { P.scanP = 0; P.modT = null; } /* 手を離すと、ゴーグルも改造キットも最初から */ /* 手を離すと調べ直し */
     for (const j of this.jobs) if (!g.holding || g.ctxAct?.label?.indexOf(j.name) < 0) j.prog = Math.max(0, j.prog - dt * .5); /* 手を離すと作業が少しずつ戻る */
     this.aiT = (this.aiT || 0) - dt; if (this.aiT > 0) return; this.aiT = 1;
     for (const h of g.all) {
