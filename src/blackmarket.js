@@ -8,13 +8,20 @@
 import * as THREE from 'three';
 import { T } from './tuning.js';
 import { standMesh, yen } from './shop.js';
+import { pick } from './chars.js';
+/* 売人の台詞（T.bm.at の順）：開いたとき・買ったとき・シロ（アンドロイド）を断るとき。路地裏＝無口な老人、高架下＝調子のいい若者、ガード下＝事務的な女 */
+const SELLER = [
+  { hi: ['……金はあるのか', '……狩りの道具か。見ていけ'], buy: ['……火の扱いには気をつけな', '……俺から買ったことは忘れろ'], no: ['……アンドロイドに売るものはない。人間を連れてきな', '……鉄の匂いがする客には売らねえ'] },
+  { hi: ['お、人間の客だ。今夜は何を狩る？', 'いらっしゃい。安くはないけど、確かな品だよ'], buy: ['毎度！ 派手にやりすぎると警察が来るからね', 'まいど。ドローンには気をつけて'], no: ['ごめんね、アンドロイドはお断りなんだ', 'あんた、人間じゃないでしょ。目で分かるよ'] },
+  { hi: ['現金のみ。記録は残さない', '用件だけ言って'], buy: ['取引成立。ここで会ったことは誰にも言わないで', '確かに。……見られていないといいわね'], no: ['機械に売る品はないわ', '回路の匂いがする。帰って'] },
+];
 
 const GOLD = [1.0, .78, .22];
 
 export class BlackMarket {
   constructor(g) {
     this.g = g;
-    this.stalls = T.bm.at.map(([x, z, name]) => { const q = g.nearWalk(x, z); const m = standMesh(new THREE.Color(1.6, .3, 2.6)); m.position.set(q[0], 0, q[1]); m.rotation.y = Math.atan2(-q[0], -q[1]); g.scene.add(m); return { x: q[0], z: q[1], mesh: m, name, bm: true }; });
+    this.stalls = T.bm.at.map(([x, z, name], i) => { const q = g.nearWalk(x, z); const m = standMesh(new THREE.Color(1.6, .3, 2.6)); m.position.set(q[0], 0, q[1]); m.rotation.y = Math.atan2(-q[0], -q[1]); g.scene.add(m); return { x: q[0], z: q[1], mesh: m, name, bm: true, i }; });
     this.nades = []; this.booms = []; this.blasts = []; this.pending = []; this.wrecks = []; this.cash = []; this.richSet = false;
     const fm = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 2.6, .6), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
     this.fire = []; for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), fm.clone()); m.visible = false; m.layers.enableAll(); g.scene.add(m); this.fire.push({ m, t: 0 }); }
@@ -44,7 +51,9 @@ export class BlackMarket {
     ];
     return out;
   }
+  say(s, kind) { const L = SELLER[s.i % SELLER.length]; this.g.feed(`${s.name}「${pick(L[kind], this.g.R)}」`, kind === 'no' ? 'warn' : ''); }
   bought(h, k) {
+    if (h.isPlayer && this.g.shop.at?.bm) this.say(this.g.shop.at, 'buy');
     if (k === 'grenade') { h.grenades = (h.grenades || 0) + 1; if (h.isPlayer && h.weapon !== 'gun') h.weapon = 'grenade'; }
     else if (k === 'radar') { h.radarT = T.bm.radarTime; if (h.isPlayer) this.g.feed(`📡 レーダー：${T.bm.radarTime}秒、リッチな通行人が地図に映る`, 'ok'); }
   }
@@ -61,8 +70,8 @@ export class BlackMarket {
   action(P) {
     if (P.dead || P.ghost) return null;
     const s = this.stalls.find(s => Math.hypot(s.x - P.x, s.z - P.z) < 2.4); if (!s) return null;
-    if (P.role !== 'kuro') return { label: `🚫 ${s.name}（売人は黙っている）`, key: 'E', run: () => this.g.feed(`売人「……アンドロイドに売るものはない。人間を連れてきな」`, 'warn') };
-    return { label: `🗝 ${s.name}（クロ専用。所持金 ${yen(P.money || 0)}）`, key: 'E', run: () => this.g.shop.open(s) };
+    if (P.role !== 'kuro') return { label: `🚫 ${s.name}（売人は黙っている）`, key: 'E', run: () => this.say(s, 'no') };
+    return { label: `🗝 ${s.name}（クロ専用。所持金 ${yen(P.money || 0)}）`, key: 'E', run: () => { this.say(s, 'hi'); this.g.shop.open(s); } };
   }
   /* 札束を落とす（リッチな通行人が倒れたとき） */
   dropCash(p) {
