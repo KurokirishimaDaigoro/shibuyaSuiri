@@ -45,7 +45,7 @@ export const T = {
   money: { start: 1000, mob: 800, part: 1000, sabotage: 1500, prey: 5000, job: 1500, jobTime: 10, jobCd: 40,
     jobs: [[-30, 40, 'コンビニの品出し'], [110, -60, 'ティッシュ配り'], [-130, -150, '自動運転タクシーの洗車']] },
   /* ショップ：置き場所・値段。aiR＝AI が通りがかりに買う距離。logWindow＝店の記録が会議に出る秒数 */
-  shop: { at: [[20, -20, '回収センター直営店'], [-95, -60, '闇の自販機'], [60, -120, '駅裏の質屋']], price: { gun: 6000, ammo: 1500, knife: 2500, med: 2000, disguise: 3000, goggle: 6000 }, gunAmmo: 12, aiR: 14, aiKeep: 0, logWindow: 150 },
+  shop: { at: [[20, -20, '回収センター直営店'], [-95, -60, '闇の自販機'], [60, -120, '駅裏の質屋']], price: { gun: 6000, ammo: 1500, knife: 2500, med: 2000, disguise: 3000, goggle: 6000 }, gunAmmo: 12, aiR: 14, aiDetour: 250, /* 獲物を仕留めたクロの AI が拳銃を買いに寄り道する最大距離（m） */ hintAt: 15, /* 試合開始から何秒後に店とバイトの案内を出すか */ aiKeep: 0, logWindow: 150 },
   /* 識別ゴーグル：1試合に stock 個まで売る。range m 以内の前方の1人を time 秒で調べる。voteWeight＝AI の証言の疑いの重み */
   goggle: { stock: 2, range: 9, time: 2, voteWeight: 2.5 }, /* 2.5＝防犯カメラの「1人だけ映った」（camSolo 2）より少し強いが、それだけで連行が決まるほどではない */
   ghost: { walk: 6, run: 16, height: 2.4, repairMul: .5, breaks: 1 }, // 死後の幽霊：移動の速さ（m/秒）と目線の高さ。シロの幽霊は部品の取り付けを repairMul 倍の速さで続けられ、クロの幽霊は修理済みの障害を breaks 回だけ壊せる
