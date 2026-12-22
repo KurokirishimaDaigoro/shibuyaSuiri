@@ -30,7 +30,9 @@ export class Shop {
   }
   /* 試合の始め：全員の所持金・ゴーグルを配り直す */
   reset() {
-    for (const h of this.g.all) { h.money = T.money.start; h.goggle = 0; h.known = new Map(); h.goggleSaw = null; h.jobT = 0; h.shopT = 0; }
+    for (const h of this.g.all) { h.money = T.money.start; h.goggle = 0; h.goggleBought = false; h.fakeClaimed = false; h.known = new Map(); h.goggleSaw = null; h.jobT = 0; h.shopT = 0; }
+    /* 貯金係：シロの AI のうち aiSavers 人は、ゴーグルの代金が貯まるまで部品運びよりバイトを優先する（全員が部品運びで手が空かないため） */
+    { const ws = this.g.all.filter(h => h.role === 'shiro' && !h.isPlayer); for (const h of this.g.all) h.saver = false; const jd = (h) => Math.min(...this.jobs.map(j => Math.hypot(j.x - h.x, j.z - h.z))); ws.sort((a, b) => jd(a) - jd(b)); for (let i = 0; i < T.shop.aiSavers && i < ws.length; i++) ws[i].saver = true; } /* バイトの屋台にいちばん近いシロ */
     this.goggleStock = T.goggle.stock; this.log = []; this.hinted = false; for (const j of this.jobs) j.prog = 0; this.close();
   }
   earn(h, n, why) {
@@ -46,7 +48,7 @@ export class Shop {
       ['knife', 'ナイフ', P.knife, h.hasKnife ? '持っている' : ''],
       ['med', '救急キット（体力が全快する）', P.med, h.hp >= h.maxHp ? '体力は満タン' : ''],
       ['disguise', '変装セット（その場で服の色を変える）', P.disguise, ''],
-      ['goggle', `識別ゴーグル（1回きり。近くの1人が人間かアンドロイドか分かる。残り${this.goggleStock}個）`, P.goggle, this.goggleStock <= 0 ? '売り切れ' : h.goggle ? '持っている' : ''],
+      ['goggle', `識別ゴーグル（1回きり。近くの1人が人間かアンドロイドか分かる。残り${this.goggleStock}個）`, P.goggle, this.goggleStock <= 0 ? '売り切れ' : h.goggle ? '持っている' : h.goggleBought ? '1人1回まで' : ''],
     ];
   }
   buy(h, k) {
@@ -57,9 +59,9 @@ export class Shop {
     else if (k === 'knife') h.hasKnife = true;
     else if (k === 'med') h.hp = h.maxHp;
     else if (k === 'disguise') this.disguise(h);
-    else if (k === 'goggle') { h.goggle = 1; this.goggleStock--; }
+    else if (k === 'goggle') { h.goggle = 1; h.goggleBought = true; this.goggleStock--; }
     /* 武器・弾・変装は店の記録に服の色が残る（変装は着替える前の色）。会議の手がかりになる */
-    if (['gun', 'ammo', 'knife', 'disguise'].includes(k)) this.log.push({ t: g.elapsed, k, cw, who: h });
+    if (['gun', 'ammo', 'knife', 'disguise', 'goggle'].includes(k)) this.log.push({ t: g.elapsed, k, cw, who: h });
     if (h.isPlayer) { g.sound.ui('pick'); g.feed(`🛒 ${it[1]}を買った（${yen(it[2])}）　残り ${yen(h.money)}`, 'ok'); }
     return true;
   }
@@ -82,9 +84,11 @@ export class Shop {
     return null;
   }
   /* ゴーグルを向ける相手：前方の近い人（見通せる人だけ） */
-  scanTarget(h) {
+  /* 前の会議で疑いが強かった人（AI のゴーグルの使いどころ） */
+  strongSus() { const s = this.g.lastScore; return s ? [...s].filter(([o, n]) => n >= T.vote.sumStrong).map(([o]) => o) : []; }
+  scanTarget(h, only) {
     const g = this.g, fx = Math.sin(h.h), fz = Math.cos(h.h); let best = null, bd = T.goggle.range;
-    for (const o of g.all) { if (o === h || o.dead || o.gone || o.ghost || h.known?.has(o)) continue; const dx = o.x - h.x, dz = o.z - h.z, d = Math.hypot(dx, dz); if (d >= bd || (h.isPlayer && (dx * fx + dz * fz) / (d || 1) < .5)) continue; if (!g.stealth.los(h.x, h.z, 1.6, o.x, o.z, 1.4)) continue; bd = d; best = o; }
+    for (const o of g.all) { if (o === h || o.dead || o.gone || o.ghost || h.known?.has(o) || (only && !only.includes(o))) continue; const dx = o.x - h.x, dz = o.z - h.z, d = Math.hypot(dx, dz); if (d >= bd || (h.isPlayer && (dx * fx + dz * fz) / (d || 1) < .5)) continue; if (!g.stealth.los(h.x, h.z, 1.6, o.x, o.z, 1.4)) continue; bd = d; best = o; }
     return best;
   }
   /* 識別：人間（クロ・狩人）かアンドロイド（シロ）か。クロに使うと気づかれ、狙われる */
@@ -121,22 +125,58 @@ export class Shop {
       /* AI は店の近くを通ったときだけ買う（寄り道はしない）。クロは武器と弾、シロは救急キットとゴーグル */
       if (this.shops.some(s => Math.hypot(s.x - h.x, s.z - h.z) < T.shop.aiR)) {
         if (h.role === 'kuro') { if (!h.hasKnife) this.buy(h, 'knife'); if (h.hasGun && h.ammo < T.weapons.gun.mag) this.buy(h, 'ammo'); if (!h.hasGun && h.money >= T.shop.price.gun + T.shop.aiKeep) this.buy(h, 'gun'); }
-        else { if (h.hp < h.maxHp * .6) this.buy(h, 'med'); if (!h.goggle && !h.goggleSaw) this.buy(h, 'goggle'); }
+        else { if (h.hp < h.maxHp * .6) this.buy(h, 'med'); if (!h.goggle && !h.goggleBought) this.buy(h, 'goggle'); }
       }
       /* ゴーグルを持ったシロの AI：近くの、まだ分からない人に使う（会議で証言する） */
-      if (h.goggle && h.role === 'shiro') { const t = this.scanTarget(h); if (t && g.R() < .25) this.scan(h, t); }
+      /* ゴーグルを持ったシロの AI：使うのは終盤か、前の会議で疑いが強かった相手が近くにいるときだけ（kawa さんの判断） */
+      if (h.goggle && h.role === 'shiro') { const late = g.sudden || g.time < T.goggle.aiLate; const t = this.scanTarget(h, late ? null : this.strongSus()); if (t && g.R() < .25) this.scan(h, t); }
     }
   }
+  /* 手が空いたシロの AI：ゴーグルの代金が貯まっていれば店へ、まだならバイトをする。処理したら true */
+  aiIdle(h) {
+    const g = this.g, A = h.ai, M = T.money; if (h.role !== 'shiro' || h.isPlayer || h.inCar || g.sudden) return false;
+    if (A.st === 'job') { if (Math.hypot(A.goal.x - h.x, A.goal.z - h.z) > 3) { A.st = 'idle'; return false; } if (g.elapsed < A.jobUntil) return true; h.jobT = g.elapsed + M.jobCd; this.earn(h, M.job, 'バイト'); if (h.saver && (h.money || 0) < T.shop.price.goggle) { A.st = 'jobwait'; return true; } A.st = 'idle'; return false; }
+    if (h.goggle || h.goggleBought || this.goggleStock <= 0) return false;
+    const near = (list) => { let b = null, bd = T.shop.aiJobR; for (const s of list) { if (g.avoid(s.x, s.z)) continue; const d = Math.hypot(s.x - h.x, s.z - h.z); if (d < bd) { bd = d; b = s; } } return b; };
+    if ((h.money || 0) >= T.shop.price.goggle) { const s = near(this.shops); if (!s) return false; if (A.st !== 'toshop' || !A.path) g.goTo(h, s.x, s.z, 'toshop', Math.hypot(s.x - h.x, s.z - h.z) > 40); return true; }
+    if ((h.jobT || 0) > g.elapsed) { if (h.saver && A.goal && this.jobs.includes(A.goal) && Math.hypot(A.goal.x - h.x, A.goal.z - h.z) < 4) { A.st = 'jobwait'; A.path = null; return true; } return false; } /* 貯金係は次のバイトまでその場で待つ */
+    const j = near(this.jobs); if (!j) return false;
+    if (Math.hypot(j.x - h.x, j.z - h.z) < 2.2) { A.st = 'job'; A.goal = j; A.path = null; A.jobUntil = g.elapsed + M.jobTime; return true; }
+    if (A.st !== 'tojob' || !A.path) { g.goTo(h, j.x, j.z, 'tojob', Math.hypot(j.x - h.x, j.z - h.z) > 40); A.goal = j; }
+    return true;
+  }
   /* 会議の手がかり：店の記録とゴーグルの証言。add(相手, 点数) は疑いの点数 */
-  meetingLines(alive, add, ago) {
-    const g = this.g, out = [];
+  meetingLines(alive, add, ago, score) {
+    const g = this.g, out = [], G = T.goggle;
     const recent = this.log.filter(L => g.elapsed - L.t < T.shop.logWindow && ['gun', 'ammo', 'knife', 'disguise'].includes(L.k));
     if (recent.length) { const L = recent[recent.length - 1]; out.push([null, `店の記録（${ago(g.elapsed - L.t)}）：「${L.cw}の服」の客が${L.k === 'gun' ? '拳銃' : L.k === 'ammo' ? '拳銃の弾' : L.k === 'disguise' ? '変装セット' : 'ナイフ'}を買っていった`]); }
-    for (const h of alive) {
-      const s = h.goggleSaw; if (!s || s.told || h.isPlayer) continue; s.told = true;
-      if (h.role === 'shiro') { out.push([h, s.role === 'kuro' ? `識別ゴーグルで見た。${s.who.s}は人間だ。狩人がいる` : `識別ゴーグルで見た。${s.who.s}はアンドロイドだった`]); add(s.who, s.role === 'kuro' ? T.goggle.voteWeight : -T.goggle.voteWeight * .5); }
-    }
+    /* ゴーグルの結果は「本人の主張」。クロの AI が、ゴーグルを使ったふりをして嘘をつくこともある（kawa さん：他の人が疑えるように） */
+    const claims = [];
+    for (const h of alive) { const s = h.goggleSaw; if (!s || s.told || h.isPlayer || h.role !== 'shiro') continue; s.told = true; claims.push([h, s.who, s.role === 'kuro']); }
+    if (this.goggleStock < G.stock) for (const h of alive) { if (h.role !== 'kuro' || h.isPlayer || h.fakeClaimed || g.R() >= G.fakeP) continue; const vs = alive.filter(o => o.role === 'shiro'); if (!vs.length) break; h.fakeClaimed = true; claims.push([h, vs[Math.floor(g.R() * vs.length)], true]); break; }
+    if (!claims.length) return out;
+    const bought = this.log.filter(L => L.k === 'goggle');
+    out.push(this.goggleRecord(bought));
+    for (const [h, t, human] of claims) this.claimLines(h, t, human, alive, add, score, out, bought);
     return out;
+  }
+  /* 1件の主張。信用は、話す人自身への疑いと、店の記録（ゴーグルを買った客の服の色）で決まる。言われた側は言い返す（シロでもクロでも同じ重み） */
+  claimLines(h, t, human, alive, add, score, out, bought) {
+    const G = T.goggle; let cred = 1 / (1 + Math.max(0, score?.get(h) || 0) / G.credDiv);
+    out.push([h, human ? `識別ゴーグルで見た。${t.s}は人間だ。狩人がいる` : `識別ゴーグルで見た。${t.s}はアンドロイドだった`]);
+    if (!bought.some(L => L.cw === h.cw || L.cw === h.def.cw)) { const d = alive.find(o => o.role === 'shiro' && o !== h && o !== t && !o.isPlayer); if (d) out.push([d, `店の記録に「${h.cw}の服」の客はいない。${h.s}の話はおかしい`]); add(h, G.liePenalty); cred *= .2; }
+    add(t, human ? G.voteWeight * cred : -G.voteWeight * .5 * cred);
+    if (human && !t.isPlayer && !t.dead && !t.gone && alive.includes(t)) { out.push([t, this.g.R() < .5 ? `でたらめだ。ゴーグルなんて、ただの言い訳だろ` : `${h.s}こそ怪しい。なぜ私を名指しする？`]); add(h, G.rebut); }
+  }
+  goggleRecord(bought) { return [null, `店の記録：識別ゴーグルは${bought.length}個売れた（買った客の服：${bought.map(L => L.cw).join('、') || 'なし'}）`]; }
+  /* プレイヤーが会議でゴーグルの結果を話す */
+  playerClaim(M) {
+    const P = this.g.player, s = P.goggleSaw; if (!s || s.told || !M) return; s.told = true;
+    const add = (h, n) => { if (M.score.has(h)) M.score.set(h, M.score.get(h) + n); };
+    const bought = this.log.filter(L => L.k === 'goggle'), out = [];
+    if (!M.lines.some(l => !l[0] && l[1].startsWith('店の記録：識別ゴーグル'))) out.push(this.goggleRecord(bought)); /* AI の主張がなかった会議でも、販売の記録を出す */
+    this.claimLines(P, s.who, s.role === 'kuro', M.alive, add, M.score, out, bought);
+    for (const l of out) M.lines.push(l);
   }
   marks(P) {
     const out = [];

@@ -45,9 +45,9 @@ export const T = {
   money: { start: 1000, mob: 800, part: 1000, sabotage: 1500, prey: 5000, job: 1500, jobTime: 10, jobCd: 40,
     jobs: [[-30, 40, 'コンビニの品出し'], [110, -60, 'ティッシュ配り'], [-130, -150, '自動運転タクシーの洗車']] },
   /* ショップ：置き場所・値段。aiR＝AI が通りがかりに買う距離。logWindow＝店の記録が会議に出る秒数 */
-  shop: { at: [[20, -20, '回収センター直営店'], [-95, -60, '闇の自販機'], [60, -120, '駅裏の質屋']], price: { gun: 6000, ammo: 1500, knife: 2500, med: 2000, disguise: 3000, goggle: 6000 }, gunAmmo: 12, aiR: 14, aiDetour: 250, /* 獲物を仕留めたクロの AI が拳銃を買いに寄り道する最大距離（m） */ hintAt: 15, /* 試合開始から何秒後に店とバイトの案内を出すか */ aiKeep: 0, logWindow: 150 },
+  shop: { at: [[20, -20, '回収センター直営店'], [-95, -60, '闇の自販機'], [60, -120, '駅裏の質屋']], price: { gun: 6000, ammo: 1500, knife: 2500, med: 2000, disguise: 3000, goggle: 6000 }, gunAmmo: 12, aiR: 14, aiDetour: 250, aiJobR: 250, aiSavers: 1, /* 手が空いたシロの AI がバイト・ゴーグルを買いに行く距離（m） */ /* 獲物を仕留めたクロの AI が拳銃を買いに寄り道する最大距離（m） */ hintAt: 15, /* 試合開始から何秒後に店とバイトの案内を出すか */ aiKeep: 0, logWindow: 150 },
   /* 識別ゴーグル：1試合に stock 個まで売る。range m 以内の前方の1人を time 秒で調べる。voteWeight＝AI の証言の疑いの重み */
-  goggle: { stock: 2, range: 9, time: 2, voteWeight: 2.5 }, /* 2.5＝防犯カメラの「1人だけ映った」（camSolo 2）より少し強いが、それだけで連行が決まるほどではない */
+  goggle: { stock: 2, range: 9, time: 2, voteWeight: 2.5, aiLate: 150, credDiv: 3, liePenalty: 2, rebut: .5, fakeP: .3 }, /* aiLate＝AI のシロがだれにでも使ってよい残り秒数（それまでは前の会議で疑いが強い相手だけ）。credDiv＝話す人への疑いがこの点数で主張の重みが半分。liePenalty＝店の記録と合わない主張への疑い。rebut＝言い返されたときの疑い。fakeP＝クロの AI が会議でゴーグルの嘘をつく確率（ゴーグルが売れたあと、1人1回） */ /* 2.5＝防犯カメラの「1人だけ映った」（camSolo 2）より少し強いが、それだけで連行が決まるほどではない */
   ghost: { walk: 6, run: 16, height: 2.4, repairMul: .5, breaks: 1 }, // 死後の幽霊：移動の速さ（m/秒）と目線の高さ。シロの幽霊は部品の取り付けを repairMul 倍の速さで続けられ、クロの幽霊は修理済みの障害を breaks 回だけ壊せる
   under: { car: 5.5, walk: 3.5, minThick: 3, pillarGap: 6, roadClear: 2.5, walkClear: 1.2, pillarW: .9 },
   car: { dmgPerMps: 10, minSpeed: 5, aiSpeed: 12, aiRam: 15, aiTakeDist: 140, aiFrom: 60, aiRetry: 45 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
