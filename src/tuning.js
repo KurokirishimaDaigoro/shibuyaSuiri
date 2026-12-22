@@ -50,6 +50,8 @@ export const T = {
   goggle: { stock: 2, range: 9, time: 2, voteWeight: 2.5, aiLate: 150, credDiv: 3, liePenalty: 2, rebut: .5, fakeP: .3 }, /* aiLate＝AI のシロがだれにでも使ってよい残り秒数（それまでは前の会議で疑いが強い相手だけ）。credDiv＝話す人への疑いがこの点数で主張の重みが半分。liePenalty＝店の記録と合わない主張への疑い。rebut＝言い返されたときの疑い。fakeP＝クロの AI が会議でゴーグルの嘘をつく確率（ゴーグルが売れたあと、1人1回） */ /* 2.5＝防犯カメラの「1人だけ映った」（camSolo 2）より少し強いが、それだけで連行が決まるほどではない */
   /* 改造キット（試作、2026-12-22 kawa さんの判断。元のゲームの洗脳装置）：クロ専用・1試合 stock 個。range m 以内のアンドロイドを time 秒で書き換える（相手は freeze 秒動けない）。aiSeek＝キットを持つクロの AI が相手を探す距離。sabP＝書き換えられたアンドロイドが妨害に行く確率（判断ごと）。glitchP＝会議の発言にノイズが混じる確率 */
   mod: { parityCount: 0, /* 1＝手先を「シロが減りすぎた」の判定でクロの側に足す（2人分の差）。0＝シロから引くだけ（1人分） */ price: 5000, stock: 1, range: 2.2, time: 3, freeze: 5, aiSeek: 60, sabP: .2, glitchP: .5 },
+  /* 会議のアリバイ：clash＝「一緒にいたはずの相手が嘘の場所を言った」と指摘された人に足す疑い。coverRisky＝クロの仲間が、そのころシロと一緒にいたのに犯人をかばう確率（ふつうは .5） */
+  alibi: { clash: 2, coverRisky: .15 },
   ghost: { walk: 6, run: 16, height: 2.4, repairMul: .5, breaks: 1 }, // 死後の幽霊：移動の速さ（m/秒）と目線の高さ。シロの幽霊は部品の取り付けを repairMul 倍の速さで続けられ、クロの幽霊は修理済みの障害を breaks 回だけ壊せる
   under: { car: 5.5, walk: 3.5, minThick: 3, pillarGap: 6, roadClear: 2.5, walkClear: 1.2, pillarW: .9 },
   car: { dmgPerMps: 10, minSpeed: 5, aiSpeed: 12, aiRam: 15, aiTakeDist: 140, aiFrom: 60, aiRetry: 45 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
