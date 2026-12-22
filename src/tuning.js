@@ -52,6 +52,8 @@ export const T = {
   mod: { parityCount: 0, /* 1＝手先を「シロが減りすぎた」の判定でクロの側に足す（2人分の差）。0＝シロから引くだけ（1人分） */ price: 5000, stock: 1, range: 2.2, time: 3, freeze: 5, aiSeek: 60, sabP: .2, glitchP: .5 },
   /* 会議のアリバイ：clash＝「一緒にいたはずの相手が嘘の場所を言った」と指摘された人に足す疑い。coverRisky＝クロの仲間が、そのころシロと一緒にいたのに犯人をかばう確率（ふつうは .5） */
   alibi: { clash: 2, coverRisky: .15 },
+  /* 凶器探知機と防犯ブザー（2026-12-22 kawa さんの依頼。数値は仮決め）。detTime＝探知機が映す秒数。buzzTime＝ブザーが地図に出る秒数（持ち主が倒れたら壊されるまで鳴り続ける）。buzzReact / buzzGo＝様子を見に行くシロの AI の範囲（m）と人数。buzzCheck＝見に行くのをあきらめる秒数。buzzHear＝音が聞こえる距離。breakR / breakTime＝壊せる距離と長押しの秒数。aiBreakR / aiBreakP＝クロの AI が壊しに行く距離と確率（判断ごと）。buzzKeep＝会議で話す期間（秒） */
+  items: { detPrice: 3000, detTime: 20, buzzPrice: 1500, buzzTime: 10, buzzReact: 160, buzzGo: 2, buzzCheck: 40, buzzHear: 90, buzzBeep: .6, breakR: 2, breakTime: 1.5, aiBreakR: 25, aiBreakP: .7, buzzKeep: 150 },
   ghost: { walk: 6, run: 16, height: 2.4, repairMul: .5, breaks: 1 }, // 死後の幽霊：移動の速さ（m/秒）と目線の高さ。シロの幽霊は部品の取り付けを repairMul 倍の速さで続けられ、クロの幽霊は修理済みの障害を breaks 回だけ壊せる
   under: { car: 5.5, walk: 3.5, minThick: 3, pillarGap: 6, roadClear: 2.5, walkClear: 1.2, pillarW: .9 },
   car: { dmgPerMps: 10, minSpeed: 5, aiSpeed: 12, aiRam: 15, aiTakeDist: 140, aiFrom: 60, aiRetry: 45 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
