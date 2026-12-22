@@ -48,6 +48,7 @@ export class Shop {
       ['knife', 'ナイフ', P.knife, h.hasKnife ? '持っている' : ''],
       ['med', '救急キット（体力が全快する）', P.med, h.hp >= h.maxHp ? '体力は満タン' : ''],
       ['disguise', '変装セット（その場で服の色を変える）', P.disguise, ''],
+      ...(this.g.modkit?.item(h) ? [this.g.modkit.item(h)] : []),
       ['goggle', `識別ゴーグル（1回きり。近くの1人が人間かアンドロイドか分かる。残り${this.goggleStock}個）`, P.goggle, this.goggleStock <= 0 ? '売り切れ' : h.goggle ? '持っている' : h.goggleBought ? '1人1回まで' : ''],
     ];
   }
@@ -60,6 +61,7 @@ export class Shop {
     else if (k === 'knife') h.hasKnife = true;
     else if (k === 'med') h.hp = h.maxHp;
     else if (k === 'disguise') this.disguise(h);
+    else if (k === 'modkit') this.g.modkit.bought(h);
     else if (k === 'goggle') { h.goggle = 1; h.goggleBought = true; this.goggleStock--; }
     /* 武器・弾・変装は店の記録に服の色が残る（変装は着替える前の色）。会議の手がかりになる */
     if (['gun', 'ammo', 'knife', 'disguise', 'goggle'].includes(k)) this.log.push({ t: g.elapsed, k, cw, who: h });
@@ -94,9 +96,9 @@ export class Shop {
   }
   /* 識別：人間（クロ・狩人）かアンドロイド（シロ）か。クロに使うと気づかれ、狙われる */
   scan(h, t) {
-    const g = this.g; h.goggle = 0; const human = t.role === 'kuro'; h.known.set(t, t.role); h.goggleSaw = { who: t, role: t.role, at: g.elapsed };
+    const g = this.g; h.goggle = 0; const human = t.role === 'kuro' || !!t.mod; /* 書き換えられたアンドロイドは「改造されている」＝クロの側と分かる */ h.known.set(t, human ? 'kuro' : 'shiro'); h.goggleSaw = { who: t, role: human ? 'kuro' : 'shiro', mod: !!t.mod, at: g.elapsed };
     if (human && t.hostile && !t.isPlayer) t.hostile.add(h); /* 正体を見られた狩人は、見た相手を狙う */
-    if (h.isPlayer) { g.sound.ui('reveal'); g.fx.banner(human ? `${t.s}は人間` : `${t.s}はアンドロイド`, human ? 'ゴーグルが赤く光った。狩人だ。……向こうも気づいた' : 'ゴーグルが緑に光った。仲間だ', human ? 'lose' : 'win'); g.feed(`🥽 識別ゴーグル：${t.s}は${human ? '人間（クロ）' : 'アンドロイド（シロ）'}だった`, human ? 'bad' : 'ok'); }
+    if (h.isPlayer) { g.sound.ui('reveal'); g.fx.banner(t.mod ? `${t.s}は改造されている` : human ? `${t.s}は人間` : `${t.s}はアンドロイド`, t.mod ? 'ゴーグルが赤く光った。制御が書き換えられている。クロの手先だ' : human ? 'ゴーグルが赤く光った。狩人だ。……向こうも気づいた' : 'ゴーグルが緑に光った。仲間だ', human ? 'lose' : 'win'); g.feed(`🥽 識別ゴーグル：${t.s}は${t.mod ? '改造されたアンドロイド（クロの手先）' : human ? '人間（クロ）' : 'アンドロイド（シロ）'}だった`, human ? 'bad' : 'ok'); }
     else if (t.isPlayer && human) g.feed(`🥽 ${h.s}に識別ゴーグルを向けられた。正体を知られた`, 'bad');
   }
   /* 選択の画面（金庫の分け前など）。opts: [{ l: 文言, run }]。選ぶまで閉じても、もう一度開ける */
@@ -127,7 +129,7 @@ export class Shop {
       if (h.isPlayer || h.dead || h.gone) continue;
       /* AI は店の近くを通ったときだけ買う（寄り道はしない）。クロは武器と弾、シロは救急キットとゴーグル */
       if (this.shops.some(s => Math.hypot(s.x - h.x, s.z - h.z) < T.shop.aiR)) {
-        if (h.role === 'kuro') { if (!h.hasKnife) this.buy(h, 'knife'); if (h.hasGun && h.ammo < T.weapons.gun.mag) this.buy(h, 'ammo'); if (!h.hasGun && h.money >= T.shop.price.gun + T.shop.aiKeep) this.buy(h, 'gun'); }
+        if (h.role === 'kuro') { if (!h.modUsed && !h.modkit && h.money >= T.mod.price) this.buy(h, 'modkit'); /* 改造キットが買えるなら先に */ if (!h.hasKnife) this.buy(h, 'knife'); if (h.hasGun && h.ammo < T.weapons.gun.mag) this.buy(h, 'ammo'); if (!h.hasGun && h.money >= T.shop.price.gun + T.shop.aiKeep) this.buy(h, 'gun'); }
         else { if (h.hp < h.maxHp * .6) this.buy(h, 'med'); if (!h.goggle && !h.goggleBought) this.buy(h, 'goggle'); }
       }
       /* ゴーグルを持ったシロの AI：近くの、まだ分からない人に使う（会議で証言する） */
@@ -156,8 +158,8 @@ export class Shop {
     { const m = this.log.filter(L => L.k === 'marked' && g.elapsed - L.t < T.shop.logWindow).pop(); if (m) { out.push([null, `店の記録（${ago(g.elapsed - m.t)}）：印のついた札（アジトの金庫の金）で払った「${m.cw}の服」の客がいた`]); for (const h of alive) if (h.cw === m.cw) add(h, T.gang.markedSus); } }
     /* ゴーグルの結果は「本人の主張」。クロの AI が、ゴーグルを使ったふりをして嘘をつくこともある（kawa さん：他の人が疑えるように） */
     const claims = [];
-    for (const h of alive) { const s = h.goggleSaw; if (!s || s.told || h.isPlayer || h.role !== 'shiro') continue; s.told = true; claims.push([h, s.who, s.role === 'kuro']); }
-    if (this.goggleStock < G.stock) for (const h of alive) { if (h.role !== 'kuro' || h.isPlayer || h.fakeClaimed || g.R() >= G.fakeP) continue; const vs = alive.filter(o => o.role === 'shiro'); if (!vs.length) break; h.fakeClaimed = true; claims.push([h, vs[Math.floor(g.R() * vs.length)], true]); break; }
+    for (const h of alive) { const s = h.goggleSaw; if (!s || s.told || h.isPlayer || h.role !== 'shiro' || h.mod) continue; s.told = true; claims.push([h, s.who, s.role === 'kuro']); }
+    if (this.goggleStock < G.stock) for (const h of alive) { if (h.role !== 'kuro' || h.isPlayer || h.fakeClaimed || g.R() >= G.fakeP) continue; const vs = alive.filter(o => o.role === 'shiro' && !o.mod); if (!vs.length) break; h.fakeClaimed = true; claims.push([h, vs[Math.floor(g.R() * vs.length)], true]); break; }
     if (!claims.length) return out;
     const bought = this.log.filter(L => L.k === 'goggle');
     out.push(this.goggleRecord(bought));
@@ -167,7 +169,7 @@ export class Shop {
   /* 1件の主張。信用は、話す人自身への疑いと、店の記録（ゴーグルを買った客の服の色）で決まる。言われた側は言い返す（シロでもクロでも同じ重み） */
   claimLines(h, t, human, alive, add, score, out, bought) {
     const G = T.goggle; let cred = 1 / (1 + Math.max(0, score?.get(h) || 0) / G.credDiv);
-    out.push([h, human ? `識別ゴーグルで見た。${t.s}は人間だ。狩人がいる` : `識別ゴーグルで見た。${t.s}はアンドロイドだった`]);
+    out.push([h, human ? (t.mod && !h.mod && h.role === 'shiro' ? `識別ゴーグルで見た。${t.s}は改造されている。クロの手先だ` : `識別ゴーグルで見た。${t.s}は人間だ。狩人がいる`) : `識別ゴーグルで見た。${t.s}はアンドロイドだった`]);
     if (!bought.some(L => L.cw === h.cw || L.cw === h.def.cw)) { const d = alive.find(o => o.role === 'shiro' && o !== h && o !== t && !o.isPlayer); if (d) out.push([d, `店の記録に「${h.cw}の服」の客はいない。${h.s}の話はおかしい`]); add(h, G.liePenalty); cred *= .2; }
     add(t, human ? G.voteWeight * cred : -G.voteWeight * .5 * cred);
     if (human && !t.isPlayer && !t.dead && !t.gone && alive.includes(t)) { out.push([t, this.g.R() < .5 ? `でたらめだ。ゴーグルなんて、ただの言い訳だろ` : `${h.s}こそ怪しい。なぜ私を名指しする？`]); add(h, G.rebut); }
