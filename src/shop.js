@@ -70,7 +70,7 @@ export class Shop {
     /* 武器・弾・変装は店の記録に服の色が残る（変装は着替える前の色）。会議の手がかりになる */
     if (['gun', 'ammo', 'knife', 'disguise', 'goggle'].includes(k)) this.log.push({ t: g.elapsed, k, cw, who: h });
     if (s?.bm) g.bm.witnessBuy(h, s); /* 闇市は店の記録を残さない。ただし、買うところを見られると証言される */
-    if (h.isPlayer) { g.sound.ui('pick'); g.feed(`🛒 ${it[1]}を買った（${yen(it[2])}）　残り ${yen(h.money)}`, 'ok'); }
+    if (h.isPlayer) { g.sound.ui('pick'); g.feed(`🛒 ${it[1].split('（')[0]}を買った（${yen(it[2])}）　残り ${yen(h.money)}`, 'ok'); }
     return true;
   }
   disguise(h) {
