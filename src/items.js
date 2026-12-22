@@ -31,6 +31,8 @@ export class Items {
   /* 襲われたとき（game.onCombat の先頭から呼ぶ） */
   onCombat(e) {
     if (e.type !== 'hurt' && e.type !== 'kill') return; const v = e.victim, a = e.killer;
+    /* 鳴っている間に持ち主が倒れた：その場に落ちて、壊されるまで鳴り続ける */
+    if (e.type === 'kill' && v?.def) { const r = this.rings.find(r => r.owner === v && !r.dropped && !r.broke && r.t > 0); if (r) { r.dropped = true; r.t = Infinity; r.x = v.x; r.z = v.z; r.zone = this.g.zone(v.x, v.z); r.mesh = buzzerMesh(); r.mesh.position.set(v.x + .5, 0, v.z + .3); this.g.scene.add(r.mesh); return; } }
     if (!v?.def || !v.buzzer || !a || a === v) return;
     v.buzzer = 0; const g = this.g, killed = e.type === 'kill';
     const r = { x: v.x, z: v.z, t: killed ? Infinity : T.items.buzzTime, owner: v, zone: g.zone(v.x, v.z), at: g.elapsed, dropped: killed, broke: null, prog: 0 };
