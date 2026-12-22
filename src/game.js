@@ -280,7 +280,7 @@ export class Game {
     const others = shuffle([...Array(12).keys()].filter(i => i !== pc), R);
     const kuroIdx = new Set(side === 'kuro' ? [pc, ...others.slice(0, T.match.kuro - 1)] : others.slice(0, T.match.kuro));
     const P = this.player; this.all = [];
-    const setup = (h, i) => { const d = CHARS[i]; Object.assign(h, { def: d, cid: i, name: d.name, s: d.s, skill: d.skill, role: kuroIdx.has(i) ? 'kuro' : 'shiro', hp: d.skill === 'strong' ? 130 : 100, maxHp: d.skill === 'strong' ? 130 : 100, dead: false, deadMark: false, grudgeLost: null, deadAt: null, killWeapon: null, lastHit: null, firing: 0, reloadT: 0, part: 0, hasTool: false, hasCase: false, exp: 0, lv: 1, blending: false, gone: null, kind: 'human', r: .38, top: 1.8, mem: [], hostile: new Set(), ammo: 0, mag: 0, hasKnife: false, hasGun: false, weapon: 'fist', grudge: null, grudgeDone: false, killer: null, color: d.jacket, cw: d.cw, lastHurt: -99, guardUsed: false, changeCd: 0 }); h.setJacket(d.jacket); h.setAccent(d.accent); if (h.isPlayer) h.style({ hairStyle: d.hairStyle ?? 0, hair: d.hair ?? 0x0e0b0a, skin: d.skin ?? 0xc89a7c, cap: d.cap }); this.all.push(h); };
+    const setup = (h, i) => { const d = CHARS[i]; Object.assign(h, { innoSaid: null, def: d, cid: i, name: d.name, s: d.s, skill: d.skill, role: kuroIdx.has(i) ? 'kuro' : 'shiro', hp: d.skill === 'strong' ? 130 : 100, maxHp: d.skill === 'strong' ? 130 : 100, dead: false, deadMark: false, grudgeLost: null, deadAt: null, killWeapon: null, lastHit: null, firing: 0, reloadT: 0, part: 0, hasTool: false, hasCase: false, exp: 0, lv: 1, blending: false, gone: null, kind: 'human', r: .38, top: 1.8, mem: [], hostile: new Set(), ammo: 0, mag: 0, hasKnife: false, hasGun: false, weapon: 'fist', grudge: null, grudgeDone: false, killer: null, color: d.jacket, cw: d.cw, lastHurt: -99, guardUsed: false, changeCd: 0 }); h.setJacket(d.jacket); h.setAccent(d.accent); if (h.isPlayer) h.style({ hairStyle: d.hairStyle ?? 0, hair: d.hair ?? 0x0e0b0a, skin: d.skin ?? 0xc89a7c, cap: d.cap }); this.all.push(h); };
     setup(P, pc); P.dead = false; P.deadT = 0; P.root.visible = true; P.body.rotation.set(0, 0, 0); P.speedMul = P.skill === 'runner' ? 1.2 : 1;
     // NPC（初回だけモデルを作る）
     const npcIdx = [...Array(12).keys()].filter(i => i !== pc);
@@ -1127,7 +1127,7 @@ export class Game {
     for (const [line, who, by] of acc) {
       if (who.isPlayer || who.dead || who.gone || acc.some(a => a[1] === who && a[0] !== line && lines.indexOf(a[0]) < lines.indexOf(line))) continue;
       for (let i = lines.length - 1; i >= 0; i--) if (lines[i][0] === who && filler.has(lines[i])) lines.splice(i, 1); /* 消すのは中身のない一言だけ（タレコミの色・正当防衛・怪しい人の話など、点数に効く発言は残す） */
-      lines.splice(lines.indexOf(line) + 1, 0, [who, (who.def?.deny || '違う、私じゃない。{v}の見間違いだ').replace('{v}', by.s)]); add(who, T.alibi.denySelf); add(by, T.alibi.denyBack); /* 言い返すと、自分への疑いが少し下がり、相手に少し向く（告発の +3 に比べて小さく） */
+      lines.splice(lines.indexOf(line) + 1, 0, [who, (pick(who.def?.deny, this.R) || '違う、私じゃない。{v}の見間違いだ').replace('{v}', by.s)]); add(who, T.alibi.denySelf); add(by, T.alibi.denyBack); /* 言い返すと、自分への疑いが少し下がり、相手に少し向く（告発の +3 に比べて小さく） */
     }
     lines.push(...alib);
     // 群衆の目撃情報（服の色）
@@ -1314,7 +1314,7 @@ export class Game {
   }
   /* 連行ロボにつかまった（arrest.js から）。ここで初めて退場し、正体が分かる */
   arrestNow(h) {
-    h.gone = 'arrested'; for (const k of this.all) if (k.role === 'kuro' && k.grudge === h && !k.grudgeDone) k.grudgeLost = 'arrested'; /* 獲物が連行されても、仕留めたことにはならない */ h.root.visible = false; this.combat.remove(h); this.police.clear(h); if (h.isPlayer) this.toGhost('あなたは連行された'); else { const kuro = h.role === 'kuro'; const said = kuro ? (h.motive ? h.motive[2].replace('{t}', h.grudge?.s || 'あいつ') : 'ばれたか') : (h.def.inno || 'おれじゃない……');
+    h.gone = 'arrested'; for (const k of this.all) if (k.role === 'kuro' && k.grudge === h && !k.grudgeDone) k.grudgeLost = 'arrested'; /* 獲物が連行されても、仕留めたことにはならない */ h.root.visible = false; this.combat.remove(h); this.police.clear(h); if (h.isPlayer) this.toGhost('あなたは連行された'); else { const kuro = h.role === 'kuro'; const said = kuro ? (h.motive ? h.motive[2].replace('{t}', h.grudge?.s || 'あいつ') : 'ばれたか') : (h.innoSaid ??= pick(h.def.inno, this.R) || 'おれじゃない……'); /* つかまったときと同じ台詞 */
       this.feed(`${h.s}（${kuro ? 'クロ' : 'シロ'}）が連行された：「${said}」`, kuro ? 'ok' : 'bad');
       this.fx.banner(kuro ? 'クロを連行' : '無実の連行', `${h.s}は${kuro ? 'クロだった' : 'シロだった'}。「${said}」`, (kuro === (this.player.role === 'shiro')) ? 'win' : 'lose'); /* 連行の瞬間に正体と最後のひと言（告白・抗議）を見せる */ }
     for (const o of this.all) { o.mem = o.mem.filter(m => !m.who?.gone); }
