@@ -1084,7 +1084,7 @@ export class Game {
     const add = (h, n) => { if (score.has(h)) score.set(h, score.get(h) + n); };
     /* 先に検視・アリバイを作り、そこで話す人には「何も見てない」を言わせない（同じ人の発言が食い違わないように） */
     const alib = []; if (body) this.alibiLines(body, alive, alib, add);
-    const talks = new Set(alib.map(([h]) => h).filter(Boolean)); const acc = []; /* 「見た！」と名指しされた人は、そのすぐ後に言い返す */
+    const talks = new Set(alib.map(([h]) => h).filter(Boolean)); const acc = [], filler = new Set(); /* 「見た！」と名指しされた人は、そのすぐ後に言い返す。filler＝中身のない一言（言い返すときに消してよいもの） */
     for (const h of alive) {
       if (h.isPlayer) continue;
       const strong = h.mem.filter(m => m.who && m.who.def && !m.who.dead && !m.who.gone && ['kill', 'stab', 'shot', 'melee', 'sabotage', 'car'].includes(m.what)).filter((m, i, a) => !a.slice(i + 1).some(o => o.who === m.who && ((o.victim || null) === (m.victim || null) || (!m.victim && o.what === 'kill' && o.t - m.t < 30)) && (o.what === m.what || o.what === 'kill'))).slice(-2); /* 同じ相手の同じ出来事は1回だけ話す（刺す→殺すなら殺すを残す。相手の分からない「撃つ」のすぐ後に「〇〇を殺す」を見たなら、殺すだけ） */
@@ -1094,7 +1094,7 @@ export class Game {
         if (m) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); lines.push([h, `${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た`]); acc.push([lines.at(-1), m.who, h]); add(m.who, 3 * w); }
         else if (talks.has(h)) { /* アリバイで話す */ }
         else if (this.R() < .3) { const t = alive.filter(o => o.role === 'shiro' && o !== h); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (pick(h.def.sus, this.R) || '{v}の動きが怪しかった').replace('{v}', v.s)]); add(v, 1 * w); } }
-        else if (this.R() < .5) lines.push([h, pick(h.def.none, this.R) || '何も見てない']);
+        else if (this.R() < .5) { lines.push([h, pick(h.def.none, this.R) || '何も見てない']); filler.add(lines.at(-1)); }
       } else if (strong.length) { for (const m of strong) { const vic = m.victim?.s && m.victim !== h ? m.victim.s + 'を' : (m.what === 'stab' || m.what === 'melee' ? '誰かを' : ''); const again = m.told ? '前の会議でも言ったけど、' : ''; m.told = true; /* 同じ目撃を次の会議で新しい話のように繰り返さない */ if (m.selfDef) { lines.push([h, `${again}${m.who.s}が${m.zone}で${vic}倒すのを見た。でも先に襲われてた。身を守ったんだと思う`]); add(m.who, T.vote.selfDefSeen * w); if (m.victim && !m.victim.dead) add(m.victim, 3 * w); continue; } /* 正当防衛は、見ていた人が事情も話す（殺人と同じ重さで疑わない） */ lines.push([h, `${again}${m.who.s}が${m.zone}で${m.what === 'sabotage' ? '障害をいじる' : vic + (VERB[m.what] || '暴れる')}のを見た！`]); acc.push([lines.at(-1), m.who, h]); add(m.who, 3 * w); } }
       else if (h.mem.some(m => m.what === 'tipcolor' && !m.who.dead && !m.who.gone && m.who !== h)) { /* タレコミの色の服を着ていた人を覚えている。今は着替えていれば強い手がかり */
         const m = h.mem.filter(m => m.what === 'tipcolor' && !m.who.dead && !m.who.gone && m.who !== h).sort((a, b) => (b.who.cw !== b.cw) - (a.who.cw !== a.cw) || b.t - a.t)[0]; const ch = m.who.cw !== m.cw;
@@ -1102,12 +1102,12 @@ export class Game {
       else if (talks.has(h)) { /* アリバイで話す */ }
       else if (this.R() < .2) { /* シロも根拠の薄い疑いを口にする（「怪しかった」と言うのがクロだけにならないように） */
         const t = alive.filter(o => o !== h && !o.isPlayer); const v = t[Math.floor(this.R() * t.length)]; if (v) { lines.push([h, (pick(h.def.sus, this.R) || '{v}が一人でうろうろしてた').replace('{v}', v.s)]); add(v, .5 * w); } }
-      else if (this.R() < .3) lines.push([h, h.ai.st === 'repair' ? '修理してたから何も…' : pick(h.def.none, this.R) || '何も見てない']);
+      else if (this.R() < .3) { lines.push([h, h.ai.st === 'repair' ? '修理してたから何も…' : pick(h.def.none, this.R) || '何も見てない']); filler.add(lines.at(-1)); }
     }
-    /* 名指しされた人の言い返し：告発のすぐ後に入れ、その人の関係のない一言（「何も見てない」など）は消す。クロもシロも同じ言い方なので、言い返しだけでは見分けられない */
+    /* 名指しされた人の言い返し：告発のすぐ後に入れ、その人の中身のない一言（「何も見てない」など）は消す。クロもシロも同じ言い方なので、言い返しだけでは見分けられない */
     for (const [line, who, by] of acc) {
       if (who.isPlayer || who.dead || who.gone || acc.some(a => a[1] === who && a[0] !== line && lines.indexOf(a[0]) < lines.indexOf(line))) continue;
-      for (let i = lines.length - 1; i >= 0; i--) if (lines[i][0] === who && !acc.some(a => a[0] === lines[i])) lines.splice(i, 1);
+      for (let i = lines.length - 1; i >= 0; i--) if (lines[i][0] === who && filler.has(lines[i])) lines.splice(i, 1); /* 消すのは中身のない一言だけ（タレコミの色・正当防衛・怪しい人の話など、点数に効く発言は残す） */
       lines.splice(lines.indexOf(line) + 1, 0, [who, (who.def?.deny || '違う、私じゃない。{v}の見間違いだ').replace('{v}', by.s)]);
     }
     lines.push(...alib);
