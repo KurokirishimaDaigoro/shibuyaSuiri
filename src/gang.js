@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { T } from './tuning.js';
 import { Human } from './human.js';
 import { cityStd } from './stdmat.js';
+import { yen } from './shop.js';
 
 const wrapH = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -54,7 +55,7 @@ export class Gang {
   hide() { for (const h of this.members) { h.root.visible = false; this.g.combat.remove(h); } }
   /* 試合ごとに配置し直す：アジト組はアジトの中、街角の組は駅前以外の地区にばらける */
   reset() {
-    const g = this.g, G = T.gang, R = g.R; this.helper = null; this.vaultT = 0; this.alarmT = 0; this.vault.open = false;
+    const g = this.g, G = T.gang, R = g.R; this.helper = null; this.vaultT = 0; this.alarmT = 0; this.vault.open = false; this.vault.cash = 0; this.deal = null;
     this.placeBase(Math.floor(R() * G.bases.length) % G.bases.length);
     const spots = []; for (let k = 0; k < G.streetGroups; k++) { const p = g.openPoint(0, 0, 330); spots.push(p); }
     for (const h of this.members) {
@@ -77,7 +78,7 @@ export class Gang {
   onCombat(e) {
     const a = e.actor || e.killer, v = e.victim;
     if (a?.gang) { if (v && !v.gang) { v.hostile?.add(a); if (e.type === 'kill' && v.def) this.g.died(v, null, 'gang'); } return true; }
-    if (v?.gang && a && !a.police) { this.groupAggro(v, a); if (e.type === 'kill' && a.isPlayer) this.g.feed(v.boss ? 'ギャングのボスを倒した' : 'ギャングを倒した', 'ok'); return true; }
+    if (v?.gang && a && !a.police) { this.groupAggro(v, a); if (e.type === 'kill') { if (a.isPlayer) this.g.feed(v.boss ? 'ギャングのボスを倒した' : 'ギャングを倒した', 'ok'); if (a.def) this.g.shop.earn(a, v.boss ? T.gang.bossCash : T.gang.memberCash, v.boss ? 'ボスの財布' : 'ギャングの財布'); } return true; }
     return false;
   }
   update(dt) {
@@ -131,14 +132,31 @@ export class Gang {
     const k = [...g.kills].reverse().find(k => k.killer?.def && k.killer.role === 'kuro' && k.kcw); /* タレコミと同じく「獲物を狙う者」の服だけを残す（正当防衛のシロを映さない） */
     const clue = k ? `アジトの防犯カメラ：${k.zone}で${k.v.s}が倒れたころ、「${k.kcw}の服」の人物が映っていた` : 'アジトの防犯カメラには、まだ何も映っていない';
     if (k) g.tips.push({ cw: k.kcw, t: g.elapsed });
-    g.fx.banner('金庫が開いた', '拳銃と弾を手に入れた', 'win'); g.feed(clue, 'warn'); g.sound.ui('done');
-    if (this.helper && this.helper.ai) this.helper.ai.followT = 0;
+    const [c0, c1] = T.gang.vaultCash; V.cash = Math.round((c0 + g.R() * (c1 - c0)) / 100) * 100;
+    g.fx.banner('金庫が開いた', `拳銃と弾、現金 ${yen(V.cash)}`, 'win'); g.feed(clue, 'warn'); g.sound.ui('done');
+    const hp = this.helper; if (hp && hp.ai) hp.ai.followT = 0;
+    if (hp && !hp.dead && !hp.gone) { this.dealWith = hp; this.splitMenu(); } else { g.shop.earn(P, V.cash, '金庫の現金', true); V.cash = 0; }
+  }
+  /* 分け前：山分けか独り占めか。どちらも次の会議で、手伝った人が話す（独り占めは疑われ、山分けはかばってもらえる） */
+  splitMenu() {
+    const g = this.g, P = g.player, V = this.vault, hp = this.dealWith, half = Math.floor(V.cash / 2 / 100) * 100;
+    g.shop.open({ x: V.x, z: V.z, name: '金庫' }, { title: `金庫の現金 ${yen(V.cash)}`, desc: `${hp.s}と一緒に開けた。分け前はどうする？ 札には印がついていて、店で使うと記録に残る。`, opts: [
+      { l: `山分けする（${yen(V.cash - half)}ずつ）`, sub: `${hp.s}は次の会議で、あなたをかばう`, run: () => { g.shop.earn(P, V.cash - half, '金庫の分け前', true); g.shop.earn(hp, half, '金庫の分け前', true); this.deal = { kind: 'share', who: hp, t: g.elapsed }; V.cash = 0; g.feed(`${hp.s}「助かる。……このことは覚えておく」`, ''); } },
+      { l: `独り占めする（${yen(V.cash)}）`, sub: `${hp.s}は次の会議で、あなたを疑う`, run: () => { g.shop.earn(P, V.cash, '金庫の現金（独り占め）', true); this.deal = { kind: 'greed', who: hp, t: g.elapsed }; V.cash = 0; g.feed(`${hp.s}「……そういう人なんだ」`, 'bad'); } },
+    ] });
+  }
+  /* 会議：金庫の分け前を、手伝った人が話す（1回だけ） */
+  meetingLines(alive, add) {
+    const d = this.deal, P = this.g.player; if (!d || d.told || !alive.includes(d.who) || !alive.includes(P)) return [];
+    d.told = true;
+    if (d.kind === 'greed') { add(P, T.gang.greedSus); return [[d.who, `${P.s}とアジトの金庫を開けた。なのに金を独り占めした。信用できない`]]; }
+    add(P, -T.gang.shareTrust); return [[d.who, `${P.s}とアジトの金庫を開けた。分け前はきちんと分けてくれた。${P.s}は信用していい`]];
   }
   /* プレイヤーのE操作（game.contextAction から呼ぶ） */
   action(P) {
     const g = this.g, V = this.vault, d = Math.hypot(V.x - P.x, V.z - P.z);
     if (d < 2.4) {
-      if (V.open) return { label: '金庫：空っぽだ', key: '—', run: () => { } };
+      if (V.open) { if (!(V.cash > 0)) return { label: '金庫：空っぽだ', key: '—', run: () => { } }; const hp = this.dealWith; return hp && !hp.dead && !hp.gone ? { label: `金庫の現金 ${yen(V.cash)}：分け前を決める`, key: 'E', run: () => this.splitMenu() } : { label: `金庫の現金 ${yen(V.cash)}を取る`, key: 'E', run: () => { this.g.shop.earn(P, V.cash, '金庫の現金', true); V.cash = 0; } }; }
       if (this.vaultT > 0) return { label: `解錠中… あと${Math.ceil(this.vaultT)}秒（仲間と金庫のそばを離れるな）`, key: '—', run: () => { } };
       const hp = this.helper; const ok = hp && !hp.dead && !hp.gone && Math.hypot(hp.x - V.x, hp.z - V.z) < T.gang.helpR;
       return ok ? { label: `${hp.s}と一緒にダイヤルを回す（${T.gang.unlock}秒・警報が鳴る）`, key: 'E', run: () => this.startVault() } : { label: '二重ロックの金庫：2人で同時に回さないと開かない（近くの人に「ついて来て」と頼む）', key: '—', run: () => { } };

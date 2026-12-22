@@ -20,7 +20,7 @@ export const T = {
   police: { droneSpeed: 14, droneH: 17, droneSight: 26, droneLose: .3, robotSpeed: 5.4, robotRange: 24, robotDmg: 8, robotCd: .55, robotSpread: .06 },
   /* ギャング（元の『山手線推理』から）：円山町のアジト（見張り＋ボス、奥に二重ロックの金庫）と、街角にたむろする組 */
   gang: { bases: [[-262, 58, '円山町'], [-118, -170, '宇田川町'], [222, -45, '宮益坂'], [-212, 240, '南平台'], [36, -345, '神南']], vaultOff: [-8, 4], baseR: 14, leash: 20, baseN: 3, streetGroups: 2, groupN: 2, hp: 80, bossHp: 220, run: 4.0, hitCd: .95, bossCd: 1.0, bossDmg: 14,
-    bump: 1.0, giveUp: 60, unlock: 10, helpR: 5, askR: 60, followT: 90,
+    bump: 1.0, giveUp: 60, unlock: 10, memberCash: 600, bossCash: 2500, vaultCash: [5000, 7000], greedSus: 1.5, shareTrust: .8, markedSus: 1, /* お金：子分・ボスの財布、金庫の現金（幅）。会議：独り占めへの疑い・山分けでかばわれる分・印のついた札で払った服の色への疑い（2026-12-22 kawa さん） */ helpR: 5, askR: 60, followT: 90,
     bossStop: 14, bossRun: 3.2, bossRange: 26, aimTol: .35, bossSpread: .03, meleeStop: 1.4, meleeR: 1.7, /* ボス：この距離まで寄って撃つ／子分：殴る距離 */
     homeR: 8, homeWalk: 1.6, idleT: [3, 5], idleR: 3, idleWalk: 1.1, /* ふだんのぶらつき */ followNear: 3, followBack: 1.5, followRun: 10 /* 同行：この距離より離れたら追う・後ろに付く距離・走る距離 */ },
   repair: { sabCd: 30, /* クロのAIが同じ障害を続けて壊さない間隔（秒） */ install: 15, parts: 2, boxes: 6, skillMul: 1.6, rebreak: 4, tamper: 3, sites: 4,
