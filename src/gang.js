@@ -6,6 +6,12 @@ import { T } from './tuning.js';
 import { Human } from './human.js';
 import { cityStd } from './stdmat.js';
 import { yen } from './shop.js';
+import { pick } from './chars.js';
+/* ギャングの台詞：アジトに近づいたときの見張りの警告、絡んできたときの一言（子分／ボス） */
+const WARN = ['おい、そこで止まれ。この先はうちのシマだ', '迷子か？ 回れ右して帰んな', '見ねえ顔だな。それ以上来たら、ただじゃおかねえ', 'アンドロイドか人間か知らねえが、ここは通さねえ'];
+const SHOUT = { base: ['入っていいって誰が言った！', 'おい、侵入者だ！ 囲め！', 'ボスの金庫に近づく奴は許さねえ！'],
+  street: ['どこ見て歩いてんだ、てめえ！', '肩がぶつかったぞ。詫びは体で払え', 'いい度胸じゃねえか。来いよ'],
+  boss: ['……俺のシマで騒ぐな。片付けろ', '金庫の金が欲しいか。なら、俺を倒してからにしな'] };
 
 const wrapH = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -66,13 +72,17 @@ export class Gang {
       g.combat.add(h);
     }
   }
+  shout(h) { /* 絡んできたギャングの一言（プレイヤーの近くのときだけ） */
+    const g = this.g, P = g.player; if (!h || Math.hypot(h.x - P.x, h.z - P.z) > T.gang.voiceR) return;
+    g.feed(`${h.boss ? 'ギャングのボス' : 'ギャング'}「${pick(h.boss ? SHOUT.boss : SHOUT[h.home === 'base' ? 'base' : 'street'], g.R)}」`, 'bad');
+  }
   inBase(x, z) { return Math.hypot(x - this.base.x, z - this.base.z) < T.gang.baseR; }
-  alert(foe, why) { /* アジト中が一斉に動く */ for (const h of this.members) if (h.home === 'base' && !h.dead) h.foe = foe; if (foe.isPlayer && why) this.g.feed(why, 'bad'); }
+  alert(foe, why) { /* アジト中が一斉に動く */ for (const h of this.members) if (h.home === 'base' && !h.dead) h.foe = foe; if (foe.isPlayer && why) { this.g.feed(why, 'bad'); this.shout(this.members.filter(h => h.home === 'base' && !h.dead).sort((a, b) => Math.hypot(a.x - foe.x, a.z - foe.z) - Math.hypot(b.x - foe.x, b.z - foe.z))[0]); } }
   groupAggro(v, foe) { for (const o of this.members) if (!o.dead && (o === v || (v.home === 'base' ? o.home === 'base' : o.home === 'street' && o.grp === v.grp))) { const first = !o.foe; o.foe = foe; if (first && o === v && foe.isPlayer) this.g.feed(v.home === 'base' ? 'アジトのギャングが襲ってきた！' : 'ギャングに絡まれた！', 'bad'); } }
   aggro(h, foe) {
     if (h.dead || !foe || foe.gang) return; const first = !h.foe; h.foe = foe;
     for (const o of this.members) if (!o.dead && o !== h && (h.home === 'base' ? o.home === 'base' : o.grp === h.grp && o.home === 'street')) o.foe = o.foe || foe;
-    if (first && foe.isPlayer) this.g.feed(h.home === 'base' ? 'アジトのギャングが襲ってきた！' : 'ギャングに絡まれた！', 'bad');
+    if (first && foe.isPlayer) { this.g.feed(h.home === 'base' ? 'アジトのギャングが襲ってきた！' : 'ギャングに絡まれた！', 'bad'); this.shout(h); }
   }
   /* 戦闘イベント（game.onCombat の先頭から呼ぶ）。ギャングが絡む事件は推理の証拠にしない：会議で「ギャングを倒すのを見た」と疑われないように */
   onCombat(e) {
@@ -84,6 +94,9 @@ export class Gang {
   update(dt) {
     const g = this.g, G = T.gang, P = g.player, cars = g.traffic.cars;
     const live = !P.dead && !P.ghost && !P.inCar && !g.ended ? [P] : []; /* 絡まれるきっかけはプレイヤーだけ（AI同士の偶然の喧嘩で試合が崩れないように） */
+    this.warnT = Math.max(0, (this.warnT || 0) - dt);
+    if (live.length && this.warnT <= 0 && !this.inBase(P.x, P.z) && Math.hypot(P.x - this.base.x, P.z - this.base.z) < T.gang.baseR + T.gang.warnR && this.members.some(h => h.home === 'base' && !h.dead && !h.foe)) {
+      this.warnT = T.gang.warnCd; g.feed(`アジトの見張り「${pick(WARN, g.R)}」`, 'warn'); } /* 入る前に一度だけ警告する（入ると一斉に襲ってくる） */
     for (const h of this.members) {
       if (h.dead) { if (h.root.visible) h.animate(dt); continue; }
       const near = Math.hypot(h.x - P.x, h.z - P.z) < T.ai.visibleRadius; h.root.visible = near; h.cd -= dt;
