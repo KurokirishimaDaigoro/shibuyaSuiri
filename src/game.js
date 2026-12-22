@@ -12,6 +12,7 @@ import { Gang } from './gang.js';
 import { Arrest } from './arrest.js';
 import { Shop, yen } from './shop.js';
 import { ModKit } from './modkit.js';
+import { Items } from './items.js';
 import { cityStd } from './stdmat.js';
 
 const $ = (s) => document.querySelector(s);
@@ -19,7 +20,7 @@ const wrapH = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const shuffle = (a, r) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す', car: '車ではねる' };
+const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す', car: '車ではねる', buzz: '防犯ブザーを壊す' };
 // 検視で分かる死因（凶器と一致する。証言の矛盾を見抜く手がかり）
 const WOUND = { gang: 'ギャングに殴られた跡', knife: '鋭い刃物の刺し傷', gun: '銃創', fist: '殴打の跡', car: '車にはねられた跡', police: '警備ロボの銃弾', closure: '封鎖区域のゲートの電撃', unknown: '原因不明' };
 // クロが獲物を狙う理由：[短い言葉, 役の発表で出す文（{t} に相手の名前）]
@@ -163,7 +164,7 @@ export class Game {
     this.buildProps();
     this.gang = new Gang(this);
     this.arrest = new Arrest(this);
-    this.shop = new Shop(this); this.modkit = new ModKit(this);
+    this.shop = new Shop(this); this.modkit = new ModKit(this); this.items = new Items(this);
     this.player.kind = 'human'; this.player.isPlayer = true; this.player.r = .38; this.player.top = 1.8;
     this.player.onEvade = () => { this.feed('手配が解除された', 'ok'); };
     this.npcs = [];
@@ -300,7 +301,7 @@ export class Game {
     this.closed = new Set(); this.pending = null; this.lastSupplyZone = null; this.nextClose = T.match.closeFirst; this.deathMsg = null; this.updateWalls();
     const placed = [];
     for (const h of shuffle([...this.all], R)) { let best = null, bd = -1; for (let t = 0; t < 24; t++) { const p = this.nav.randomPoint(R, 0, 0, h.isPlayer ? 260 : 340); const d = placed.reduce((m, q) => Math.min(m, Math.hypot(q[0] - p[0], q[1] - p[1])), 1e9); if (d > bd) { bd = d; best = p; } if (d > 30) break; } h.x = best[0]; h.z = best[1]; h.h = R() * 6.28; placed.push(best); if (!h.isPlayer) h.inCar = null; }
-    P.y = 0; P.vy = 0; this.clearGhost(); this.gang.reset(); this.modkit.reset(); this.shop.reset();
+    P.y = 0; P.vy = 0; this.clearGhost(); this.gang.reset(); this.modkit.reset(); this.items.reset(); this.shop.reset();
     for (const s of this.sites) { s.broken = true; s.prog = 0; s.parts = 0; s.need = T.repair.parts; s.worker = null; s.sab = 0; s.sabT = undefined; }
     for (const h of this.all) { if (!h.partMesh) { h.partMesh = partMesh(); h.root.add(h.partMesh); } h.part = 0; }
     for (const p of this.pickups) { p.drop = false; p.holder = null; p.freeAt = null; this.placePickup(p); }
@@ -356,6 +357,7 @@ export class Game {
   // ---- 戦闘の出来事 → 目撃・手配・証拠 ----
   onCombat(e) {
     if (!this.active) return;
+    this.items.onCombat(e); /* 防犯ブザー：襲われたら鳴る（ギャングに襲われても鳴る） */
     if (this.gang.onCombat(e)) return; /* ギャングが絡む事件は推理の証拠にしない */
     const a = e.actor || e.killer; if (!a) { if (e.type === 'kill' && e.victim?.def) this.died(e.victim, null, e.weapon || 'unknown'); return; } // 加害者不明でも死亡は記録する
     const named = this.all.filter(h => !h.dead && !h.gone);
@@ -519,7 +521,7 @@ export class Game {
     }
     for (const b of this.boxes) if (near(b, 2.2)) return this.isClosed(b.x, b.z) ? { label: '封鎖区域の部品箱は使えない', key: '—', run: () => { } } : P.part >= this.partCap(P) ? { label: '部品を持っている：障害へ運ぶ', key: '—', run: () => { } } : { label: (P.role === 'kuro' ? '部品を受け取る（シロのふり）' : '部品を受け取る') + (P.hasCase ? '：2個' : ''), key: 'E', run: () => { this.takePart(P); } };
     { const ga = this.gang.action(P); if (ga && Math.hypot(this.gang.vault.x - P.x, this.gang.vault.z - P.z) < 2.4) return ga; }
-    { const ma = this.modkit.action(P); if (ma) return ma; const sa = this.shop.action(P); if (sa) return sa; }
+    { const ma = this.modkit.action(P); if (ma) return ma; const ia = this.items.action(P); if (ia) return ia; const sa = this.shop.action(P); if (sa) return sa; }
     for (const L of this.lockers) if (near(L, 2.4)) { const cd = this.changeT - this.elapsed; return { label: cd > 0 ? `着替え（あと${Math.ceil(cd)}秒）` : '着替える（服の色を変える）', key: 'E', run: () => { if (cd <= 0) this.changeClothes(P); } }; }
     return this.gang.action(P);
   }
@@ -622,7 +624,7 @@ export class Game {
     this.busUpdate(dt, ctx);
     // NPC
     for (const h of this.all) if (!h.isPlayer) this.aiUpdate(h, dt, ctx);
-    this.gang.update(dt); this.shop.update(dt);
+    this.gang.update(dt); this.shop.update(dt); this.items.update(dt);
     this.arrest.update(dt);
     // 勝敗
     this.winCheck();
@@ -860,6 +862,7 @@ export class Game {
     // 封鎖（予告中・封鎖済み）の地区からは退避する
     { const di = this.districtAt(h.x, h.z); if (this.closed.has(di) || (this.pending && this.pending.i === di && this.pending.t < T.match.closeWarn - 3)) { if (A.st !== 'evac' || !A.path) { const [x, z] = this.evacPoint(h); if (h.inCar) this.driveTo(h, x, z, 'evac'); else this.goTo(h, x, z, 'evac', true); } return; } }
     if (A.st === 'fight') A.st = 'idle';
+    if (this.items.decide(h)) return; /* 防犯ブザー：クロは落ちたブザーを壊しに、シロは鳴った場所を見に行く */
     if (this.modkit.decide(h)) return; /* 改造キット：書き換えの間は動けない・書き換えられたアンドロイドは妨害に回る・キットを持つクロは人目のない相手を探す */
     if (this.gang.decide(h)) return; /* 金庫を開けるのを頼まれた人はプレイヤーについて行く（戦う・逃げる・封鎖からの退避は、ついて行くより先） */
     // 遺体を見つけたら通報
@@ -1090,7 +1093,7 @@ export class Game {
     const talks = new Set(alib.map(([h]) => h).filter(Boolean)); const acc = [], filler = new Set(); /* 「見た！」と名指しされた人は、そのすぐ後に言い返す。filler＝中身のない一言（言い返すときに消してよいもの） */
     for (const h of alive) {
       if (h.isPlayer) continue;
-      const strong = h.mem.filter(m => m.who && m.who.def && !m.who.dead && !m.who.gone && ['kill', 'stab', 'shot', 'melee', 'sabotage', 'car'].includes(m.what)).filter((m, i, a) => !a.slice(i + 1).some(o => o.who === m.who && ((o.victim || null) === (m.victim || null) || (!m.victim && o.what === 'kill' && o.t - m.t < 30)) && (o.what === m.what || o.what === 'kill'))).slice(-2); /* 同じ相手の同じ出来事は1回だけ話す（刺す→殺すなら殺すを残す。相手の分からない「撃つ」のすぐ後に「〇〇を殺す」を見たなら、殺すだけ） */
+      const strong = h.mem.filter(m => m.who && m.who.def && !m.who.dead && !m.who.gone && ['kill', 'stab', 'shot', 'melee', 'sabotage', 'car', 'buzz'].includes(m.what)).filter((m, i, a) => !a.slice(i + 1).some(o => o.who === m.who && ((o.victim || null) === (m.victim || null) || (!m.victim && o.what === 'kill' && o.t - m.t < 30)) && (o.what === m.what || o.what === 'kill'))).slice(-2); /* 同じ相手の同じ出来事は1回だけ話す（刺す→殺すなら殺すを残す。相手の分からない「撃つ」のすぐ後に「〇〇を殺す」を見たなら、殺すだけ） */
       const w = h.skill === 'social' ? 2 : 1;
       if (h.role === 'kuro') {
         const m = strong.find(m => m.who.role === 'shiro');
@@ -1122,7 +1125,7 @@ export class Game {
     // 通行人の証言は色だけ。見間違いもある（似た色にも少し疑いが向く）
     for (const l of recent) { if (l.car) { lines.push([null, `目撃情報（${ago(this.elapsed - l.t)}${this.elapsed - l.t < 50 ? '' : '前'}）：${l.zone}で「${l.car}」が人を${l.what === 'kill' ? 'はねて' : 'ひっかけて'}走り去った（通行人${l.n}人）。運転手の顔は見えなかった`]); continue; } lines.push([null, `目撃情報（${ago(this.elapsed - l.t)}${this.elapsed - l.t < 50 ? '' : '前'}）：${l.zone}で「${l.cw}っぽい服」の人物が${VERB[l.what]}のを、通行人${l.n}人が見ていた`]); for (const h of alive) { if (h.cw === l.cw) add(h, l.n >= 5 ? 1.6 : 1.1); else if ((LOOKALIKE[l.cw] || []).includes(h.cw)) add(h, .5); } }
     for (const tp of this.tips.filter(tp => tp.cw && this.elapsed - tp.t < T.events.tipKeep).slice(-2)) { lines.push([null, `タレコミ（${ago(this.elapsed - tp.t)}${this.elapsed - tp.t < 50 ? '' : '前'}）：獲物を狙う者の1人は「${tp.cw}の服」を着ていた`]); for (const h of alive) if (h.cw === tp.cw) add(h, T.events.tipScore); }
-    for (const l of this.shop.meetingLines(alive, add, ago, score)) lines.push(l); for (const l of this.gang.meetingLines(alive, add)) lines.push(l); /* 金庫の分け前 */ /* 店の記録と、識別ゴーグルの証言 */
+    for (const l of this.shop.meetingLines(alive, add, ago, score)) lines.push(l); for (const l of this.gang.meetingLines(alive, add)) lines.push(l); for (const l of this.items.meetingLines(ago)) lines.push(l); /* 防犯ブザーの記録 */ /* 金庫の分け前 */ /* 店の記録と、識別ゴーグルの証言 */
     if (!lines.length) lines.push([null, '誰も、何も見ていない。']);
     const reason = body ? `${by.s}が${body.v.s}の遺体を発見（${this.zone(body.x, body.z)}）` : `${by.s}が緊急ボタンを押した`;
     this.modkit.glitch(lines); /* 書き換えられたアンドロイドの発言のノイズ */
@@ -1290,6 +1293,7 @@ export class Game {
     const M = this.meeting; this.meeting = null; $('#meet').hidden = true; this.lastScore = M.score; /* AI のゴーグルの使いどころ（疑いの強い相手）に使う */
     { const D = this.summaryData(M, M.lines.length); const left = Math.max(0, this.time); this.meetLog.push({ n: this.meetLog.length + 1, at: `残り${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, reason: M.reason, out: M.out ? `${M.out.s}の連行が決まった` : '誰も連行されなかった', top: D.people.filter(r => r.sc > 0).slice(0, 3).map(r => r.h.s) }); }
     // 遺体は片付けられる（Among Usと同じ）
+    this.items.clearDropped();
     for (const b of this.bodies) { b.reported = true; if (b.v.dead) b.v.root.visible = false; if (b.corpse) b.corpse.visible = false; b.cleared = true; }
     if (M.out) this.arrest.start(M.out, this.meetLog[this.meetLog.length - 1]); /* 連行が決まっても、すぐには退場しない。連行ロボがつかまえたときに退場（kawa さんの方針） */
     for (const h of this.all) { h.mem = h.mem.filter(m => !m.who?.gone); }
@@ -1438,6 +1442,7 @@ export class Game {
     if (this.ping && (this.ping.t -= 1 / 60) > 0) out.push({ x: this.ping.x, z: this.ping.z, c: '#ffae00', edge: true, blink: true, local: true });
     for (const p of this.pickups) if (!p.taken && (p.unique || p.supply || Math.hypot(p.x - P.x, p.z - P.z) < T.pickups.mapR)) out.push(p.unique ? { x: p.x, z: p.z, c: p.kind === 'tool' ? '#ff8a1a' : '#b6ff3a', s: 'sq', label: P.role === 'shiro' ? (p.kind === 'tool' ? '工具' : 'ケース') : '', lg: p.kind === 'tool' ? '工具セット' : '部品ケース' } : p.supply ? { x: p.x, z: p.z, c: '#29e6ff', s: 'sq', edge: true, big: true, blink: true, label: '補給', lg: '補給物資' } : { x: p.x, z: p.z, c: p.kind === 'gun' ? '#29e6ff' : '#ff6ad5', local: true }); /* 補給物資は全体地図にも、ミニマップの端にも出す */
     out.push({ x: this.koban.x, z: this.koban.z, c: '#ff8060', local: true });
+    this.items.marks(out);
     this.gang.marks(out);
     this.arrest.marks(out);
     return out;

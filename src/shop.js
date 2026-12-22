@@ -49,6 +49,7 @@ export class Shop {
       ['med', '救急キット（体力が全快する）', P.med, h.hp >= h.maxHp ? '体力は満タン' : ''],
       ['disguise', '変装セット（その場で服の色を変える）', P.disguise, ''],
       ...(this.g.modkit?.item(h) ? [this.g.modkit.item(h)] : []),
+      ...(this.g.items?.shopItems(h) || []),
       ['goggle', `識別ゴーグル（1回きり。近くの1人が人間かアンドロイドか分かる。残り${this.goggleStock}個）`, P.goggle, this.goggleStock <= 0 ? '売り切れ' : h.goggle ? '持っている' : h.goggleBought ? '1人1回まで' : ''],
     ];
   }
@@ -62,6 +63,7 @@ export class Shop {
     else if (k === 'med') h.hp = h.maxHp;
     else if (k === 'disguise') this.disguise(h);
     else if (k === 'modkit') this.g.modkit.bought(h);
+    else if (k === 'detector' || k === 'buzzer') this.g.items.bought(h, k);
     else if (k === 'goggle') { h.goggle = 1; h.goggleBought = true; this.goggleStock--; }
     /* 武器・弾・変装は店の記録に服の色が残る（変装は着替える前の色）。会議の手がかりになる */
     if (['gun', 'ammo', 'knife', 'disguise', 'goggle'].includes(k)) this.log.push({ t: g.elapsed, k, cw, who: h });
@@ -130,7 +132,7 @@ export class Shop {
       /* AI は店の近くを通ったときだけ買う（寄り道はしない）。クロは武器と弾、シロは救急キットとゴーグル */
       if (this.shops.some(s => Math.hypot(s.x - h.x, s.z - h.z) < T.shop.aiR)) {
         if (h.role === 'kuro') { if (!h.modUsed && !h.modkit && h.money >= T.mod.price) this.buy(h, 'modkit'); /* 改造キットが買えるなら先に */ if (!h.hasKnife) this.buy(h, 'knife'); if (h.hasGun && h.ammo < T.weapons.gun.mag) this.buy(h, 'ammo'); if (!h.hasGun && h.money >= T.shop.price.gun + T.shop.aiKeep) this.buy(h, 'gun'); }
-        else { if (h.hp < h.maxHp * .6) this.buy(h, 'med'); if (!h.goggle && !h.goggleBought) this.buy(h, 'goggle'); }
+        else { if (h.hp < h.maxHp * .6) this.buy(h, 'med'); if (!h.goggle && !h.goggleBought) this.buy(h, 'goggle'); if (!h.buzzer && !h.buzzBought && h.money >= T.items.buzzPrice + (h.saver && !h.goggleBought ? T.shop.price.goggle : 0)) this.buy(h, 'buzzer'); /* ブザーは安いので、ゴーグルの貯金を崩さない範囲で */ }
       }
       /* ゴーグルを持ったシロの AI：近くの、まだ分からない人に使う（会議で証言する） */
       /* ゴーグルを持ったシロの AI：使うのは終盤か、前の会議で疑いが強かった相手が近くにいるときだけ（kawa さんの判断） */
@@ -141,8 +143,10 @@ export class Shop {
   aiIdle(h) {
     const g = this.g, A = h.ai, M = T.money; if (h.role !== 'shiro' || h.isPlayer || h.inCar || g.sudden) return false;
     if (A.st === 'job') { if (Math.hypot(A.goal.x - h.x, A.goal.z - h.z) > 3) { A.st = 'idle'; return false; } if (g.elapsed < A.jobUntil) return true; h.jobT = g.elapsed + M.jobCd; this.earn(h, M.job, 'バイト'); if (h.saver && (h.money || 0) < T.shop.price.goggle) { A.st = 'jobwait'; return true; } A.st = 'idle'; return false; }
-    if (h.goggle || h.goggleBought || this.goggleStock <= 0) return false;
     const near = (list) => { let b = null, bd = T.shop.aiJobR; for (const s of list) { if (g.avoid(s.x, s.z)) continue; const d = Math.hypot(s.x - h.x, s.z - h.z); if (d < bd) { bd = d; b = s; } } return b; };
+    /* 防犯ブザー：1試合に1回、ゴーグルの貯金を崩さない額があれば、近くの店に寄る */
+    if (!h.buzzer && !h.buzzBought && (h.money || 0) >= T.items.buzzPrice + (h.saver && !h.goggleBought ? T.shop.price.goggle : 0)) { const s = near(this.shops); if (s) { if (A.st !== 'toshop' || !A.path) g.goTo(h, s.x, s.z, 'toshop', Math.hypot(s.x - h.x, s.z - h.z) > 40); return true; } }
+    if (h.goggle || h.goggleBought || this.goggleStock <= 0) return false;
     if ((h.money || 0) >= T.shop.price.goggle) { const s = near(this.shops); if (!s) return false; if (A.st !== 'toshop' || !A.path) g.goTo(h, s.x, s.z, 'toshop', Math.hypot(s.x - h.x, s.z - h.z) > 40); return true; }
     if ((h.jobT || 0) > g.elapsed) { if (h.saver && A.goal && this.jobs.includes(A.goal) && Math.hypot(A.goal.x - h.x, A.goal.z - h.z) < 4) { A.st = 'jobwait'; A.path = null; return true; } return false; } /* 貯金係は次のバイトまでその場で待つ */
     const j = near(this.jobs); if (!j) return false;
