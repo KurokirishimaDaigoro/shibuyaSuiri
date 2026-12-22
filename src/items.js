@@ -15,7 +15,7 @@ function buzzerMesh() {
 
 export class Items {
   constructor(g) { this.g = g; this.rings = []; }
-  reset() { for (const r of this.rings) if (r.mesh) this.g.scene.remove(r.mesh); this.rings = []; for (const h of this.g.all) { h.buzzer = 0; h.detT = 0; } this.soundT = 0; }
+  reset() { for (const r of this.rings) if (r.mesh) this.g.scene.remove(r.mesh); this.rings = []; for (const h of this.g.all) { h.buzzer = 0; h.buzzBought = false; h.detT = 0; } this.soundT = 0; }
   /* ショップの商品 */
   shopItems(h) {
     const I = T.items;
@@ -26,7 +26,7 @@ export class Items {
   }
   bought(h, k) {
     if (k === 'detector') { h.detT = T.items.detTime; if (h.isPlayer) this.g.feed(`📡 凶器探知機：${T.items.detTime}秒、凶器を持っている人が地図に映る`, 'ok'); }
-    else if (k === 'buzzer') h.buzzer = 1;
+    else if (k === 'buzzer') { h.buzzer = 1; h.buzzBought = true; }
   }
   /* 襲われたとき（game.onCombat の先頭から呼ぶ） */
   onCombat(e) {
