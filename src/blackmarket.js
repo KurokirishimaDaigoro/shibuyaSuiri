@@ -77,7 +77,7 @@ export class BlackMarket {
     const W = T.weapons.grenade, dx = tx - ox, dz = tz - oz, d = Math.hypot(dx, dz), dd = Math.min(d, W.range), k = d > 0 ? dd / d : 0;
     const ex = ox + dx * k, ez = oz + dz * k, ft = Math.max(.45, Math.min(1.3, dd / W.speed)), ey = d > W.range ? 0 : ty;
     const mesh = new THREE.Mesh(this.nadeGeo, this.nadeMat); mesh.layers.enableAll(); this.g.scene.add(mesh);
-    this.nades.push({ att, x: ox, y: oy, z: oz, vx: (ex - ox) / ft, vz: (ez - oz) / ft, vy: (ey - oy + .5 * W.grav * ft * ft) / ft, t: W.fuse, mesh });
+    this.nades.push({ att, x: ox, y: oy, z: oz, vx: (ex - ox) / ft, vz: (ez - oz) / ft, vy: (ey - oy + .5 * W.grav * ft * ft) / ft, t: W.fuse, mesh, from: { x: att.x, z: att.z } });
     att.grenades--; this.g.sound.swing('fist', ox, oz);
   }
   /* 地面に落ちた：音がして、見えた AI は dodge の確率で逃げる（気づけば避けられる） */
@@ -86,23 +86,25 @@ export class BlackMarket {
     for (const h of g.all) { if (h.isPlayer || h.dead || h.gone || !h.ai || h === n.att) continue; if (Math.hypot(h.x - n.x, h.z - n.z) > W.r + 2 || g.R() >= W.dodge) continue; if (!g.stealth.los(h.x, h.z, 1.6, n.x, n.z, .3)) continue;
       const A = h.ai; A.st = 'flee'; A.from = { x: n.x, z: n.z }; A.fleeT = g.elapsed; A.path = null; }
   }
-  explode(x, z, att, car) {
+  /* from＝投げた場所。目撃と手配は、爆発した場所ではなく投げた場所で決める（爆発を見た人には、投げた人の服までは見えない） */
+  explode(x, z, att, car, from = { x, z }) {
     const g = this.g, C = g.combat, W = T.weapons.grenade, R = car ? W.carR : W.r, D = car ? W.carDmg : W.dmg;
     /* 演出（形と色は Codex に磨いてもらう前提） */
     const f = this.fire.find(f => f.t <= 0) || this.fire[0]; f.t = .55; f.x = x; f.z = z; f.r = R * .55; f.m.visible = true;
     C.spark(x, .8, z, 0, 1, 0, 30, [8, 4, 1.2]); C.flashes.push({ x, y: 1.5, z, t: .35, red: false });
     g.sound.burst?.(1.4, 260, 1.1, x, z, 'lowpass', .7); g.sound.tone(52, 28, .9, 1.1, 'sawtooth', x, z);
     const P = g.player, pd = Math.hypot(P.x - x, P.z - z); if (pd < 40) C.hitstop = Math.max(C.hitstop, .08 * (1 - pd / 40));
+    this.from = from; /* この間に起きた死傷の目撃は from で数える（game.onCombat） */
     /* 人・ロボ・ギャング */
     for (const a of [...C.actors]) { if (a.dead || a.gone || a.kind === 'drone') continue; const d = Math.hypot(a.x - x, a.z - z); if (d > R) continue; C.damage(a, D * (1 - .75 * d / R), att, { weapon: 'grenade' }); }
     /* 通行人 */
     for (const p of C.crowd.around(x, z, R)) { if (p.dead) continue; if (Math.hypot(p.rx - x, p.rz - z) < R * .85) C.killMob(p, att, 'grenade'); }
-    C.crowd.scare(x, z, 70, 10);
+    this.from = null; C.crowd.scare(x, z, 70, 10);
     /* 手配・目撃・爆発音（見た人は「グレネードを投げるのを見た」） */
-    if (!car && att?.def) { const w = g.stealth.witnesses(x, z, att, g.all.filter(o => !o.dead && !o.gone && o !== att)); g.police.add(att, (w.mobs.length || w.named.length) ? T.heat.killSeen : T.heat.shotSeen, x, z, true); g.witness(w, att, 'bomb', x, z); }
+    if (!car && att?.def) { const w = g.stealth.witnesses(from.x, from.z, att, g.all.filter(o => !o.dead && !o.gone && o !== att)); g.police.add(att, (w.mobs.length || w.named.length) ? T.heat.killSeen : T.heat.shotSeen, from.x, from.z, true); g.witness(w, att, 'bomb', from.x, from.z); }
     g.heard?.(x, z, '爆発音');
     /* 車の誘爆：近くの車が少し遅れて爆発する（人が乗っている車は、試作では誘爆しない） */
-    for (const c of g.traffic.cars) { if (c.hidden || c.boom || c.npc || c === P.car) continue; if (Math.hypot(c.rx - x, c.rz - z) < (car ? W.carChainR : W.chainR)) { c.boom = true; this.pending.push({ c, t: W.chainDelay[0] + g.R() * (W.chainDelay[1] - W.chainDelay[0]), att }); } }
+    for (const c of g.traffic.cars) { if (c.hidden || c.boom || c.npc || c === P.car) continue; if (Math.hypot(c.rx - x, c.rz - z) < (car ? W.carChainR : W.chainR)) { c.boom = true; this.pending.push({ c, t: W.chainDelay[0] + g.R() * (W.chainDelay[1] - W.chainDelay[0]), att, from }); } }
   }
   wreck(c) {
     const g = this.g; c.hidden = true; c.ai = false; c.parked = true;
@@ -119,10 +121,10 @@ export class BlackMarket {
       if (g.world.buildingAt(nx, nz, Math.max(.1, ny))) { n.vx *= -.35; n.vz *= -.35; } else { n.x = nx; n.z = nz; }
       n.y = ny; if (n.y < .07) { n.y = .07; n.vy = Math.abs(n.vy) * .3; n.vx *= .55; n.vz *= .55; if (!n.landed) { n.landed = true; this.landed(n); } }
       n.mesh.position.set(n.x, n.y, n.z); n.t -= dt;
-      if (n.t <= 0) { g.scene.remove(n.mesh); this.explode(n.x, n.z, n.att, false); }
+      if (n.t <= 0) { g.scene.remove(n.mesh); this.explode(n.x, n.z, n.att, false, n.from); }
     }
     this.nades = this.nades.filter(n => n.t > 0);
-    for (const q of this.pending) { q.t -= dt; if (q.t <= 0) { this.wreck(q.c); this.explode(q.c.rx, q.c.rz, q.att, true); } }
+    for (const q of this.pending) { q.t -= dt; if (q.t <= 0) { this.wreck(q.c); this.explode(q.c.rx, q.c.rz, q.att, true, q.from); } }
     this.pending = this.pending.filter(q => q.t > 0);
     for (const f of this.fire) { if (f.t <= 0) continue; f.t -= dt; const k = 1 - f.t / .55; f.m.position.set(f.x, 1 + k, f.z); f.m.scale.setScalar(f.r * (.35 + k)); f.m.material.opacity = Math.max(0, 1 - k * 1.1); if (f.t <= 0) f.m.visible = false; }
     /* 札束：近くを通った名前のある人が拾う */

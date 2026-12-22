@@ -360,6 +360,7 @@ export class Game {
     if (!this.active) return;
     if (e.type === 'kill' && e.mob?.rich) this.bm.dropCash(e.mob); /* リッチな通行人は札束を落とす */
     this.items.onCombat(e); /* 防犯ブザー：襲われたら鳴る（ギャングに襲われても鳴る） */
+    if (e.weapon === 'grenade' && this.bm.from) e = { ...e, x: this.bm.from.x, z: this.bm.from.z }; /* グレネードの死傷：目撃と手配は投げた場所で数える */
     if (this.gang.onCombat(e)) return; /* ギャングが絡む事件は推理の証拠にしない */
     const a = e.actor || e.killer; if (!a) { if (e.type === 'kill' && e.victim?.def) this.died(e.victim, null, e.weapon || 'unknown'); return; } // 加害者不明でも死亡は記録する
     const named = this.all.filter(h => !h.dead && !h.gone);
