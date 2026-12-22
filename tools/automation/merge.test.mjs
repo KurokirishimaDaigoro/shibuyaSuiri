@@ -35,6 +35,7 @@ test('自動マージしないファイルを含むとマージしない', () =>
   for (const f of ['SPEC.md', 'src/tuning.js', '.github/workflows/ci.yml', 'tools/automation/merge.mjs', 'AGENTS.md', 'CLAUDE.md']) {
     const x = base(); x.files.push({ filename: f }); assert.match(verdict(x).reason, /自動マージしないファイル/, f);
   }
+  const r = base(); r.files.push({ filename: 'docs/agent-notes.md', previous_filename: 'AGENTS.md', status: 'renamed' }); assert.match(verdict(r).reason, /AGENTS\.md/, '名前を変えた元のファイルも確かめる');
   const x = base(); x.files = [{ filename: 'docs/SPEC.md.bak' }, { filename: 'src/tuning.json' }]; assert.equal(verdict(x).ok, true);
   const y = base(); y.files = Array.from({ length: 300 }, (_, i) => ({ filename: 'a' + i })); assert.equal(verdict(y).ok, false);
 });

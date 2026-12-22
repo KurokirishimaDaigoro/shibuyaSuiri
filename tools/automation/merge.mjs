@@ -43,9 +43,10 @@ export function verdict({ repo, pr, files, checks, comments }) {
   if (!BRANCH_RE.test(pr.head?.ref || '')) return no('ブランチ名が ai/・claude/・codex/ で始まらない');
   if (pr.user?.login !== owner) return no('PRの作者がリポジトリの持ち主ではない');
   if (!Array.isArray(files) || files.length >= MAX_FILES) return no('変更ファイルを確かめられない');
-  const hit = files.map((f) => f.filename).find((n) => FORBIDDEN.some((p) => (p.endsWith('/') ? n.startsWith(p) : n === p)));
+  const names = files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)); /* 名前を変えたファイルは、元の名前も確かめる */
+  const hit = names.find((n) => FORBIDDEN.some((p) => (p.endsWith('/') ? n.startsWith(p) : n === p)));
   if (hit) return no('自動マージしないファイルを含む：' + hit);
-  if (/^(ai|claude)\//.test(pr.head.ref)) { const other = files.map((f) => f.filename).find((n) => CODEX_FILES.some((p) => (p.endsWith('/') ? n.startsWith(p) : n === p))); if (other) return no('担当外（Codex）のファイルを含む：' + other); }
+  if (/^(ai|claude)\//.test(pr.head.ref)) { const other = names.find((n) => CODEX_FILES.some((p) => (p.endsWith('/') ? n.startsWith(p) : n === p))); if (other) return no('担当外（Codex）のファイルを含む：' + other); }
   const runs = (checks || []).filter((c) => c.name === CHECK_NAME && c.head_sha === pr.head.sha);
   runs.sort((a, b) => String(a.started_at).localeCompare(String(b.started_at)));
   const run = runs[runs.length - 1];
@@ -98,18 +99,22 @@ async function main() {
   const repo = env.GITHUB_REPOSITORY, n = Number(env.PR);
   if (!env.GITHUB_TOKEN || !repo) throw new Error('GITHUB_TOKEN と GITHUB_REPOSITORY が必要です');
   if (!Number.isInteger(n) || n <= 0) { output('ok', false); output('reason', 'PR番号がない'); return; }
-  if (env.MODE === 'check') {
+  const check = async () => {
     const pr = await readPr(repo, n);
     const [files, checks, comments] = pr.state === 'open'
       ? await Promise.all([all('repos/' + repo + '/pulls/' + n + '/files'), all('repos/' + repo + '/commits/' + pr.head.sha + '/check-runs', 'check_runs'), all('repos/' + repo + '/issues/' + n + '/comments')])
       : [[], [], []];
-    const v = verdict({ repo, pr, files, checks, comments });
+    return { pr, v: verdict({ repo, pr, files, checks, comments }) };
+  };
+  if (env.MODE === 'check') {
+    const { pr, v } = await check();
     output('ok', v.ok); output('reason', v.reason); output('sha', pr.head?.sha || '');
     return;
   }
   if (env.MODE === 'merge') {
-    const pr = await readPr(repo, n);
-    if (pr.head?.sha !== env.SHA || pr.mergeable_state !== 'clean') { output('merged', false); console.log('調べた後にPRが変わったので、マージしません'); return; }
+    /* 待っている間にラベル・Codex のまとめ・コミットが変わっているかもしれないので、マージの直前に条件をすべて調べ直す */
+    const { pr, v } = await check();
+    if (!v.ok || pr.head?.sha !== env.SHA) { output('merged', false); console.log('マージの直前に調べ直したら条件から外れたので、マージしません：' + (v.reason || 'コミットが変わった')); return; }
     await gh('PUT', 'repos/' + repo + '/pulls/' + n + '/merge', { merge_method: 'merge', sha: env.SHA }); /* sha を渡すので、調べた後に push されていたら失敗する */
     output('merged', true);
     await gh('POST', 'repos/' + repo + '/issues/' + n + '/comments', { body: '🤖 自動マージしました（区分:小さな改善。CI合格・Codex の未解決の指摘なし・競合なし・自動マージしないファイルなし）。\n\nGitHub Pages の公開を呼びました。' });

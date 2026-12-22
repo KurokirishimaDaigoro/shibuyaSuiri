@@ -52,7 +52,7 @@
 
 実装（2026-12-22）：`.github/workflows/ai-merge.yml` と `tools/automation/merge.mjs`（条件の判定は `verdict()`、テストは `merge.test.mjs`）。
 - 動くきっかけ：CI の完了（`workflow_run`）、Codex のまとめコメント（作成・更新）、ラベル `区分:小さな改善` の付与（`pull_request_target`。PRのコードは取り出さない）、Actions の画面（PR番号を指定）。
-- 調べる（`check`）→ 回数の判定（`control.mjs` の `MODE=guard KIND=merge`、停止中・AI_KILL・1日の上限なら止まる）→ マージ（調べたときのコミットを `sha` に渡すので、その後に push されていたら失敗する）→ PR にコメント → Pages の公開を呼ぶ。
+- 調べる（`check`）→ 回数の判定（`control.mjs` の `MODE=guard KIND=merge`、停止中・AI_KILL・1日の上限なら止まる）→ マージの直前に条件をすべて調べ直す（待っている間のラベル・Codex のまとめ・コミットの変化を見る）→ マージ（調べたときのコミットを `sha` に渡す）→ PR にコメント → Pages の公開を呼ぶ。
 - 管理用Issueが「稼働中」（`/ai start`）のときだけマージする。停止中は何もしない（手動のマージに回る）。
 
 注意：`GITHUB_TOKEN` でマージすると、`main` への push をきっかけにした Pages の公開が動きません。そのため `ai-merge.yml` はマージの後に `pages.yml` を手動実行（workflow_dispatch）で呼びます。
