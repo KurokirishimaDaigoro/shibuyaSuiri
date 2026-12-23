@@ -1,5 +1,6 @@
 // 警察：手配度（★）、サーチライト付きドローン、警備ロボ
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { T } from './tuning.js';
 import { cityStd } from './stdmat.js';
 
@@ -29,7 +30,7 @@ function droneMesh() {
   return g;
 }
 
-export function robotMesh() {
+export function robotMesh(escort = false) {
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
   const plate = cityStd({ color: 0xc9d1dc, roughness: .3, metalness: .45 }, 1.6), navy = cityStd({ color: 0x1b2c5a, roughness: .4, metalness: .5 }, 1.4), joint = cityStd({ color: 0x111316, roughness: .5, metalness: .6 }, 1.2), stripe = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color(.1, .6, 2.6) });
   const visorM = new THREE.MeshBasicMaterial({ color: new THREE.Color(7, .4, .3), toneMapped: false });
@@ -49,6 +50,27 @@ export function robotMesh() {
   const [lu, ll] = mk(.17, 0, .48, .48, .16), [ru, rl] = mk(-.17, 0, .48, .48, .16), [la, lf] = mk(.4, .66, .34, .32, .12), [ra, rf] = mk(-.4, .66, .34, .32, .12);
   for (const f of [ll, rl]) f.add(new THREE.Mesh(new THREE.BoxGeometry(.2, .08, .32).translate(0, -.5, .06), joint));
   const gun = new THREE.Mesh(new THREE.BoxGeometry(.08, .34, .1).translate(0, -.38, .02), joint); rf.add(gun);
+  if (escort) {
+    // Amber armour and luminous double chevrons read from either side at night.
+    plate.color.set(0xed891e);
+    navy.color.set(0x213044);
+    stripe.emissive.setRGB(.3, 1.7, 3);
+    lampR.color.copy(lampB.color);
+    const bars = [];
+    for (const side of [-1, 1]) {
+      for (const y of [.39,.55]) {
+        bars.push(new THREE.BoxGeometry(.25,.055,.025)
+          .rotateZ(side*.44).translate(side*.105,y,0));
+      }
+    }
+    chest.geometry = badge.geometry = mergeGeometries(bars);
+    chest.position.z = .2;
+    badge.position.z = -.35;
+    // Merge fixed shoulder guards into the torso to keep the draw count unchanged.
+    torso.geometry = mergeGeometries([torso.geometry, ...[-1,1].map(side =>
+      new THREE.BoxGeometry(.28,.26,.49).rotateZ(-side*.18).translate(side*.4,.65,0))]);
+    shR.position.y = shB.position.y = .055;
+  }
   hips.add(lu, ru, la, ra);
   root.userData = { hips, lu, ll, ru, rl, la, lf, ra, rf, head, visorM, shR, shB };
   root.scale.setScalar(1.12);

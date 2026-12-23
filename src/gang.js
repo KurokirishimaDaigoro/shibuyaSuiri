@@ -1,6 +1,7 @@
 // ギャング：アジト（ボスと見張り。場所は円山町・宇田川町・宮益坂・南平台・神南から試合ごとにランダム）、街角にたむろする組、二重ロックの金庫。
 // 元の『山手線推理』のギャングを3Dの渋谷に移したもの。ぶつかる・殴る・アジトに入ると絡まれる。
 // 金庫は2人いないと開かない（近くの名前付きキャラに「ついて来て」と頼む）。開けると警報が鳴り、アジト中のギャングが来る。
+import { compactGang } from './gangGeometry.js';
 import * as THREE from 'three';
 import { T } from './tuning.js';
 import { Human } from './human.js';
@@ -48,6 +49,7 @@ export class Gang {
     for (let i = 0; i < G.baseN; i++) this.members.push(Object.assign(mk(false), { home: 'base' }));
     this.members.push(Object.assign(mk(true), { home: 'base' }));
     for (let i = 0; i < G.streetGroups * G.groupN; i++) this.members.push(Object.assign(mk(false), { home: 'street', grp: Math.floor(i / G.groupN) }));
+    compactGang(this.members);
     this.hide();
   }
   /* アジトの場所：T.gang.bases の候補のどれか（試合ごとにランダム） */
@@ -191,7 +193,7 @@ export class Gang {
     return true;
   }
   marks(out) {
-    const P = this.g.player; out.push({ x: this.base.x, z: this.base.z, c: '#ff3a5a', s: 'tri', label: 'アジト', lg: 'ギャング（取り立て屋）のアジト' });
+    const P = this.g.player; out.push({ x: this.base.x, z: this.base.z, c: '#ff3a5a', s: 'house', label: 'アジト', lg: 'ギャング（取り立て屋）のアジト' });
     for (const h of this.members) if (!h.dead && Math.hypot(h.x - P.x, h.z - P.z) < 35) out.push({ x: h.x, z: h.z, c: h.foe ? '#ff2040' : '#8a2030', local: true });
   }
   tags(camera) {
