@@ -70,6 +70,24 @@ test('回数の判定：上限に達したら止まり、自動では再開し�
   assert.equal(guard(s2, cfg, next, 'claude', false).ok, false);
 });
 
+test('自動マージ：停止中でも動く。AI_KILL・merge=0・1日の上限では動かない', () => {
+  const s = initialState(cfg, T0);
+  assert.equal(guard(s, cfg, T0, 'merge', true).ok, false); // AI_KILL
+  assert.equal(guard(s, cfg, T0, 'merge', false).ok, true); // まだ開始していない
+  applyCommand(s, cfg, T0, { name: 'start', arg: '' }, 'u', false);
+  const r = applyCommand(s, cfg, T0, { name: 'stop', arg: '' }, 'u', false);
+  assert.match(r.reply, /merge=0/); // 止め方を知らせる
+  assert.equal(guard(s, cfg, T0, 'merge', false).ok, true); // /ai stop の後
+  assert.equal(guard(s, cfg, T0, 'claude', false).ok, false); // AIの実行は止まったまま
+  assert.equal(s.today.merge, 2);
+  applyCommand(s, cfg, T0, { name: 'limit', arg: 'merge=0' }, 'u', false);
+  assert.match(guard(s, cfg, T0, 'merge', false).reason, /merge=0/);
+  applyCommand(s, cfg, T0, { name: 'limit', arg: 'merge=2' }, 'u', false);
+  applyCommand(s, cfg, T0, { name: 'start', arg: '' }, 'u', false);
+  assert.equal(guard(s, cfg, T0, 'merge', false).ok, false); // 今日の2回を使い切った
+  assert.equal(s.running, true); // マージの上限では自動開発を止めない
+});
+
 test('稼働時間を過ぎたら止まる・AI_KILL=1 なら必ず止まる', () => {
   const s = initialState(cfg, T0);
   applyCommand(s, cfg, T0, { name: 'start', arg: '1h' }, 'u', false);

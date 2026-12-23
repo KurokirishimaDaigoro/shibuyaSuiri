@@ -44,8 +44,17 @@
 - CI（`build-and-test`）が合格。
 - Codexのレビューが完了していて、未解決の指摘がない（まとめコメントの `has_unresolved_findings: false`、または👍）。
 - 変更に `SPEC.md`・`src/tuning.js`・`.github/`・`tools/automation/`・`AGENTS.md`・`CLAUDE.md` が含まれない。
-- 停止フラグが立っていない（`AI_KILL` が `1` でない、管理用Issueが停止中でない）。
+- 担当領域の中：Claude の作業（`claude/`・`ai/`）が Codex の担当ファイル（`src/input.js`・`world.js`・`city.js`・`streets.js`・`env.js`・`shaders.js`・`stdmat.js`・`cars.js`・`peds.js`、`tools/codex-qa/`・`tools/ci/`）を変えていない。
+- 競合がない（PRの `mergeable_state` が `clean`）。
+- Codex のレビューが、PRの最新のコミットに対するものである（修正を push した後は Codex の再レビューがないので、手動に回る）。
+- 止められていない（`AI_KILL` が `1` でない、`/ai limit merge=0` でない）。管理用Issueが停止中でも動く（2026-12-23 ユーザー判断）。
 - 1日の自動マージは最大5本（`/ai limit merge=…`）。
+
+実装（2026-12-22）：`.github/workflows/ai-merge.yml` と `tools/automation/merge.mjs`（条件の判定は `verdict()`、テストは `merge.test.mjs`）。
+- 動くきっかけ：CI の完了（`workflow_run`）、Codex のまとめコメント（作成・更新）、ラベル `区分:小さな改善` の付与（`pull_request_target`。PRのコードは取り出さない）、Actions の画面（PR番号を指定）。
+- 調べる（`check`）→ 回数の判定（`control.mjs` の `MODE=guard KIND=merge`、AI_KILL・1日の上限なら止まる）→ マージの直前に条件をすべて調べ直す（待っている間のラベル・Codex のまとめ・コミットの変化を見る）→ マージ（調べたときのコミットを `sha` に渡す）→ PR にコメント → Pages の公開を呼ぶ。
+- 管理用Issueが停止中（`/ai stop`・時間切れ・未開始）でもマージする。AIは動かさず、使用枠も使わないため。自動マージを止めるのは `/ai limit merge=0`（スマホから。戻すときは `merge=5`）か `AI_KILL=1`。
+- 1日の上限に達しても、自動開発の稼働状態は変えない（その日の自動マージだけ止まる）。
 
 注意：`GITHUB_TOKEN` でマージすると、`main` への push をきっかけにした Pages の公開が動きません。そのため `ai-merge.yml` はマージの後に `pages.yml` を手動実行（workflow_dispatch）で呼びます。
 
@@ -62,7 +71,7 @@
 | 使用量の上限エラー（Claude・Codex） | 検出したら即停止 | 再開は `/ai start` だけ |
 | 改善点がない | 着手できるタスクがなく、分析でも新しい候補が出ない | — |
 | 同じ修正の繰り返し | 修正の差分が前の往復と同じ／Codexが同じ指摘を繰り返す／同じタスクが2回失敗 | そのPRは「人の判断が必要」ラベルで止める |
-| 緊急停止 | `/ai stop` またはリポジトリ変数 `AI_KILL=1` | — |
+| 緊急停止 | `/ai stop` またはリポジトリ変数 `AI_KILL=1`（自動マージは `/ai stop` では止まらない。`/ai limit merge=0` か `AI_KILL=1`） | — |
 
 回数の上限値には、変更しても超えられない上限（ハード上限：Claude 10・Codex 10・往復5・8時間・PR 5本）を `tools/automation/limits.json` に置きます（変更はPRでだけ）。
 
@@ -120,6 +129,7 @@
 - **日付**：今日の回数は日本時間0時に0へ戻る。止まっている状態は戻らない（自動で再開しない）。
 - **回数の判定**（A-4以降のワークフローが最初に呼ぶ）：`MODE=guard KIND=claude|codex|merge node tools/automation/control.mjs`。
   `AI_KILL=1`・停止中・稼働時間切れ・今日の上限なら `allowed=false`（時間切れと上限のときは停止にして理由を書く）。動いてよければ回数を1つ使って `allowed=true`。結果は `GITHUB_OUTPUT` に出る。
+  例外は `KIND=merge`：停止中・時間切れでも動き、`AI_KILL=1` と今日の上限（`merge=0` を含む）だけで `allowed=false` になる。
   判定を呼ぶジョブは `concurrency: { group: ai-state, cancel-in-progress: false }` にする（回数の取り合いを防ぐ。待機中に押し出された判定は動かない＝安全側）。
 - **状態の同時書き込み**：`ai-control.yml` は `ai-state` の枠で1つずつ動く。停止（`/ai stop`・緊急停止）だけは、待機中に後のコメントで押し出されて消えないよう毎回別の枠で動く。
   重なったときは `control.mjs` の `update()` が、書く直前と書いた後に読み直して合わせる（`state.mjs` の `reconcile`）：自分が知らない停止（`stopSeq` が新しい）は消さない、今日の回数は大きいほうを残す、自分の停止や回数が上書きされていたら書き直す。

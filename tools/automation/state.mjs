@@ -93,6 +93,13 @@ export function stop(s, now, by, reason) {
 // kind: claude / codex / merge
 export function guard(s, cfg, now, kind, killed) {
   if (killed) return { ok: false, reason: '緊急停止の変数 AI_KILL が 1 です' };
+  /* 自動マージはAIを動かさないので、停止中・時間切れでも動く（2026-12-23 ユーザー判断）。止めるのは AI_KILL=1 か /ai limit merge=0。
+     上限に達しても、自動開発の稼働状態は変えない */
+  if (kind === 'merge') {
+    if (s.today.merge >= s.limits.merge) return { ok: false, reason: s.limits.merge === 0 ? '自動マージは止められています（/ai limit merge=0）' : LIMIT_NAMES.merge + 'の上限（' + s.limits.merge + '回）に達しています' };
+    s.today.merge += 1;
+    return { ok: true, changed: true };
+  }
   const exp = expire(s, now);
   if (exp) return { ok: false, reason: exp, changed: true };
   if (!s.running) return { ok: false, reason: '停止中です（' + (s.stopReason || '理由なし') + '）' };
@@ -197,6 +204,7 @@ export function renderBody(s, cfg, now) {
     '',
     help(),
     '',
+    '**小さな改善の自動マージは、停止中でも動きます。**止めるときは `/ai limit merge=0`（戻すときは `/ai limit merge=5`）。',
     '止まったあと、使用枠が回復しても**自動では再開しません**。続けるときは `/ai start` とコメントしてください。',
     'すぐ止めたいときの予備：Actions の「🛑 AI緊急停止」を実行する、またはリポジトリ変数 `AI_KILL` を `1` にする。',
     '',
@@ -228,7 +236,7 @@ export function applyCommand(s, cfg, now, cmd, by, killed) {
     case 'stop': {
       const reason = cmd.arg ? 'ユーザーの停止：' + cmd.arg.slice(0, 100) : 'ユーザーの緊急停止';
       const was = stop(s, now, by, reason);
-      return { reply: '⏹ ' + (was ? '自動開発を停止しました。' : 'もともと停止中です。念のため、実行中の自動処理を確認しました。'), cancel: true };
+      return { reply: '⏹ ' + (was ? '自動開発を停止しました。' : 'もともと停止中です。念のため、実行中の自動処理を確認しました。') + (s.limits.merge > 0 ? '\n\n小さな改善の自動マージは停止中も動きます。これも止めるときは `/ai limit merge=0`。' : ''), cancel: true };
     }
     case 'focus': {
       if (!cmd.arg) return { reply: '今の方針：' + (s.focus ? esc(s.focus) : '指定なし') + '\n\n変えるときは `/ai focus スマホの操作性を優先` のように書いてください。消すときは `/ai focus clear`。' };
