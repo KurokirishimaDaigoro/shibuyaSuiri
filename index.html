@@ -111,14 +111,72 @@ kbd,#prompt b{font:700 12px/1 "M PLUS 1p",sans-serif;display:inline-block;paddin
 #settings .sseg button{min-width:44px;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:#181826;color:#ccc;font:600 13px "M PLUS 1p",sans-serif;cursor:pointer}#settings .sseg button.on{background:#ff2d8a;border-color:#ff2d8a;color:#fff}
 #settings .vol{display:flex;align-items:center;gap:8px}#settings .vol input{width:150px;accent-color:#ff2d8a}#settings .vol output{width:28px;text-align:right}
 #settings .note{color:#888;font-size:11px;margin:6px 0 0}#settings .sf{display:flex;justify-content:space-between;margin-top:12px}#settings .sf button{padding:8px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#181826;color:#fff;cursor:pointer;font:600 13px "M PLUS 1p",sans-serif}#settings .sf .sclose{background:#ff2d8a;border-color:#ff2d8a}
-#mapov{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(3,3,8,.78);backdrop-filter:blur(4px)}
+#mapov{
+  --key:176px;--gap:16px;--head:58px;--map:min(86vmin,100dvh - var(--head) - 14px,100vw - var(--key) - 44px - 4 * var(--gap));
+  position:fixed;inset:0;z-index:20;display:grid;place-items:center;place-content:center;
+  grid-template-columns:var(--key) var(--map) 44px;grid-template-rows:var(--map);
+  grid-template-areas:"legend city controls";gap:var(--gap);padding:var(--head) 0 14px;
+  background:rgba(4,7,16,.86);backdrop-filter:blur(4px)
+}
 #mapov[hidden]{display:none}
-#bigmap{touch-action:none;cursor:grab}#mapov .mapz{position:absolute;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px}#mapov .mapz button{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(10,10,20,.8);color:#fff;font:700 20px "M PLUS 1p",sans-serif}
-#mapPinClr{font-size:14px!important;letter-spacing:-2px}#mapLegend{position:absolute;left:16px;bottom:16px;max-height:calc(100% - 90px);overflow:auto;padding:10px 12px;border-radius:12px;background:rgba(10,10,18,.82);border:1px solid rgba(255,255,255,.14);font:500 12px "M PLUS 1p",sans-serif;color:#ddd;min-width:150px}#mapLegend summary{font-weight:700;font-size:13px;color:#fff;cursor:pointer}#mapLegend[open] summary{margin-bottom:4px}#mapLegend ul{list-style:none;margin:0;padding:0}#mapLegend li{display:flex;align-items:center;gap:8px;line-height:1.75}#mapLegend .lgH{margin-top:6px;color:#999;font-size:11px}
-#mapLegend i{flex:0 0 12px;width:12px;height:12px;display:inline-block;background:var(--c)}#mapLegend .lg-dot{border-radius:50%}#mapLegend .lg-tri{clip-path:polygon(50% 0,100% 100%,0 100%)}#mapLegend .lg-me{clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%)}#mapLegend .lg-pin{border-radius:50% 50% 50% 0;transform:rotate(-45deg)}#mapLegend .lg-x{background:none;position:relative}#mapLegend .lg-x::before,#mapLegend .lg-x::after{content:"";position:absolute;left:5px;top:0;width:2px;height:12px;background:var(--c);transform:rotate(45deg)}#mapLegend .lg-x::after{transform:rotate(-45deg)}#mapLegend .lgA{border-radius:2px;outline:1px solid rgba(255,255,255,.25)}#mapLegend .lgL{background:none;height:0;border-top:3px dashed}
 #mapov .cap{position:absolute;top:14px;left:0;right:0;text-align:center;font:400 22px "Dela Gothic One",sans-serif}
-#mapov .cap small{font:500 13px "M PLUS 1p",sans-serif;color:#aaa;margin-left:10px}
-#bigmap{border-radius:10px;box-shadow:0 0 0 2px rgba(255,45,138,.4),0 20px 60px #000}
+#mapov .cap small{font:500 13px "M PLUS 1p",sans-serif;color:#c3cde0;margin-left:12px}
+#bigmap{grid-area:city;touch-action:none;cursor:grab;max-width:var(--map);max-height:var(--map);
+  border-radius:10px;box-shadow:0 0 0 1px #63708a,0 16px 44px #0008}
+#mapov .mapz{grid-area:controls;display:flex;flex-direction:column;gap:8px}
+#mapov .mapz button{width:44px;height:44px;border-radius:50%;border:1px solid #55627c;background:#101729;
+  color:#eff6ff;font:700 20px "M PLUS 1p",sans-serif;display:grid;place-items:center;cursor:pointer}
+#mapov .mapz #mapPinClr{color:#dbbeff;border-color:#8971ae;background:#241935}
+#mapov .mapz button:is(:hover,:focus-visible),#mapov .mapz #mapPinClr:active{border-color:#fff;box-shadow:0 0 0 2px #fff3}
+#mapLegend{grid-area:legend;width:100%;min-height:0;max-height:100%;overflow:auto;overscroll-behavior:contain;
+  border-radius:12px;background:#0e1526f5;border:1px solid #424f68;font:500 13px/1.4 "M PLUS 1p",sans-serif;
+  color:#edf3ff;scrollbar-width:thin;scrollbar-color:#576885 #101728}
+#mapLegend summary{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:9px;min-height:44px;
+  padding:0 12px;background:#18243a;font-weight:700;letter-spacing:.1em;color:#fff;cursor:pointer}
+#mapLegend summary::-webkit-details-marker{display:none}
+#mapLegend summary::before{content:"";width:4px;height:14px;background:#53e3fc}
+#mapLegend summary::after{content:"";margin-left:auto;width:7px;height:7px;border:solid #becce6;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#mapLegend[open] summary::after{transform:rotate(225deg)}
+#mapLegend ul{list-style:none;margin:0;padding:8px 12px 12px}
+#mapLegend li{display:flex;align-items:center;gap:9px;min-height:26px}
+#mapLegend .lgH{margin:6px 0 3px;border-top:1px solid #344158;padding-top:6px;color:#aabdd9;font-size:12px}
+#mapLegend i{flex:0 0 12px;width:12px;height:12px;display:block;background:var(--c)}
+#mapLegend .lg-dot{border-radius:50%}
+#mapLegend .lg-tri{clip-path:polygon(50% 0,100% 100%,0 100%)}
+#mapLegend .lg-house{clip-path:polygon(50% 0,100% 42%,100% 100%,0 100%,0 42%)}
+#mapLegend .lg-diamond{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+#mapLegend .lg-me{clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%)}
+#mapLegend .lg-pin{border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:1px solid white;box-shadow:inset 0 0 0 3px var(--c);background:#160f2c}
+#mapLegend .lg-x{background:none;position:relative}
+#mapLegend .lg-x::before,#mapLegend .lg-x::after{content:"";position:absolute;left:5px;top:0;width:2px;height:12px;background:var(--c);transform:rotate(45deg)}
+#mapLegend .lg-x::after{transform:rotate(-45deg)}
+#mapLegend .lgA{border-radius:2px;outline:1px solid #ffffff66}
+#mapLegend .lgL{background:none;height:0;border-top:3px dashed}
+@media(max-width:760px),(max-height:500px){
+  #mapov{--key:158px;--gap:9px;--head:54px}
+  #mapov .cap{top:4px;font-size:16px}
+  #mapov .cap small{display:block;margin:2px auto 0;font-size:12px}
+  #mapLegend ul{padding:6px 8px 9px}
+  #mapLegend li{gap:7px;min-height:24px}
+}
+@media(max-width:355px),(max-width:480px) and (max-height:479px){
+  #mapLegend li{font-size:12px;gap:5px}
+}
+@media(max-width:480px) and (max-height:479px){
+  #mapov{--key:132px;--gap:6px}
+}
+@media(orientation:portrait) and (min-height:480px){
+  #mapov{--map:min(86vw,100dvh - var(--head) - 230px);--key:min(94vw,580px);
+    grid-template-columns:calc(var(--key) - 44px - var(--gap)) 44px;
+    /* Reserve the same space with the legend folded so taps stay on the same street. */
+    grid-template-rows:var(--map) min(300px,100dvh - var(--map) - var(--head) - var(--gap) - 14px);
+    grid-template-areas:"city city" "legend controls"}
+  #mapLegend{align-self:start}
+  #mapov .mapz{align-self:start}
+  #mapLegend ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px}
+  #mapLegend .lgH{grid-column:1/-1}
+}
+
 #credit{right:14px;bottom:8px;font-size:10px;color:rgba(255,255,255,.45)}
 /* タッチ操作 */
 #touch{display:none}
@@ -146,7 +204,7 @@ body.touch #mission{top:calc(56px + env(safe-area-inset-top));right:calc(10px + 
 body.touch #mTitle{font-size:16px}body.touch #mSub{display:none}body.touch #mDist{font-size:20px}body.touch #mTime{font-size:16px}
 body.touch #rw{top:auto;bottom:calc(8px + env(safe-area-inset-bottom));right:50%;transform:translateX(50%)}
 body.touch #mission:not([hidden])~#rw{top:auto}
-body.touch #area{top:calc(14vh)}.tc{display:none}body.touch .tc{display:inline}body.touch .kb{display:none}body.touch #mapov .cap{top:4px;font-size:16px}body.touch #mapov{padding-top:22px}body.touch .lbl{font-size:12px;padding:4px 8px}body.touch .lbl.big{font-size:14px}body.touch #area span{font-size:24px}body.touch #credit{display:none}
+body.touch #area{top:calc(14vh)}.tc{display:none}body.touch .tc{display:inline}body.touch .kb{display:none}body.touch #mapov .cap{top:4px;font-size:16px}body.touch .lbl{font-size:12px;padding:4px 8px}body.touch .lbl.big{font-size:14px}body.touch #area span{font-size:24px}body.touch #credit{display:none}
 #tguide{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(4,3,10,.72);backdrop-filter:blur(3px)}
 #tguide[hidden]{display:none}
 #tguide .card{max-height:calc(100% - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;width:min(460px,90vw);background:rgba(16,12,26,.95);border:1px solid rgba(255,45,138,.4);border-radius:14px;padding:18px 20px}
@@ -476,7 +534,7 @@ body.touch.crime #gobj .row.warning span:last-child:empty{display:none}
 <div class="hud" id="toast"></div>
 <button id="bSettings" type="button" aria-label="設定（画質・音量）" title="設定（O）">⚙</button>
 <div id="settings" hidden></div>
-<div id="mapov" hidden><div class="cap">渋谷 全体地図<small><span class="kb">M で閉じる・ホイールで拡大・ドラッグで移動・クリックでピン</span><span class="tc">外側をタップで閉じる・ピンチで拡大・タップでピン</span></small></div><canvas id="bigmap"></canvas><div class="mapz"><button id="mapZin" aria-label="拡大">＋</button><button id="mapZout" aria-label="縮小">−</button><button id="mapZme" aria-label="自分の位置">◎</button><button id="mapPinClr" aria-label="ピンを全部外す">📍✕</button></div><details id="mapLegend"><summary>凡例</summary><ul></ul></details></div>
+<div id="mapov" hidden><div class="cap">渋谷 全体地図<small><span class="kb">M で閉じる・ホイールで拡大・ドラッグで移動・クリックでピン</span><span class="tc">外側をタップで閉じる・ピンチで拡大・タップでピン</span></small></div><canvas id="bigmap"></canvas><div class="mapz"><button id="mapZin" aria-label="拡大">＋</button><button id="mapZout" aria-label="縮小">−</button><button id="mapZme" aria-label="自分の位置">◎</button><button id="mapPinClr" aria-label="ピンを全部外す"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 25 25" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 22Q2 13 2 9a8 8 0 1 1 16 0q0 1-.5 2"/><circle cx="10" cy="9" r="2.5"/><path d="M15 15l8 8m0-8-8 8"/></svg></button></div><details id="mapLegend"><summary>凡例</summary><ul></ul></details></div>
 <div class="hud" id="credit">地図データ © OpenStreetMap contributors（Overture Maps 経由）</div>
 <div class="hud" id="tags"></div>
 <div class="hud" id="ghud" hidden>
