@@ -11,6 +11,7 @@ const fs = require('node:fs');
     const html = fs.readFileSync('index.html','utf8').replace(/<script[^>]*>[\s\S]*?<\/script>|<link[^>]+>/gi,'');
     await page.setContent(html);
     const bundle = buildSync({bundle:true,write:false,stdin:{resolveDir:process.cwd(),contents:`
+      import { Gang } from './src/gang.js';
       import { HUD } from './src/hud.js';
       import { World } from './src/world.js';
       import data from './data/shibuya.json';
@@ -18,6 +19,7 @@ const fs = require('node:fs');
       const host = document.querySelector('#mapov'), cv = document.querySelector('#bigmap');
       document.body.replaceChildren(host);
       host.hidden = false;
+      const bases = []; Gang.prototype.marks.call({g:{},base:{x:-242,z:42},members:[]}, bases);
       const marks = [
         {x:-210,z:-48,s:'sq',c:'#ff4a3a',lg:'壊れた障害'},
         {x:118,z:190,s:'sq',c:'#3aff9a',lg:'直った障害'},
@@ -26,8 +28,8 @@ const fs = require('node:fs');
         {x:-90,z:-132,s:'sq',c:'#ff8a1a',lg:'工具セット'},
         {x:63,z:-184,s:'sq',c:'#b6ff3a',lg:'部品ケース'},
         {x:235,z:-218,s:'sq',c:'#29e6ff',big:true,label:'補給',lg:'補給物資'},
-        {x:-242,z:42,s:'tri',c:'#ff3a5a',label:'アジト',lg:'ギャングのアジト'},
-        {x:174,z:237,s:'tri',c:'#ff2d8a',big:true,label:'恨み',lg:'恨みの相手'},
+        ...bases,
+        {x:174,z:237,s:'tri',c:'#ff2d8a',big:true,label:'獲物',lg:'獲物'},
         {route:[[0,0],[-12,30],[-70,106]],c:'#29e6ff',lg:'部品箱までの道'}
       ];
       const ctx = cv.getContext('2d');
@@ -47,7 +49,7 @@ const fs = require('node:fs');
         // Sample actual pixels on both canvases. A house widens at its base,
         // while a diamond narrows again. Rotation must leave the icons upright.
         const results=[];
-        for (const lg of ['ギャングのアジト','補給物資']) {
+        for (const lg of [bases[0].lg,'補給物資']) {
           const mark={...marks.find(m=>m.lg===lg),x:0,z:0,label:''};
           const st={x:0,z:64,heading:0,camYaw:Math.PI/2,marks:[mark]};
           hud.drawBigMap(st);
@@ -120,7 +122,7 @@ const fs = require('node:fs');
         const legend = document.querySelector('#mapLegend');
         const icon = name => [...legend.querySelectorAll('li')].find(li=>li.textContent===name)?.querySelector('i');
         const shape = name => getComputedStyle(icon(name)).clipPath;
-        const distinct = shape('補給物資')!==shape('部品箱') && shape('ギャングのアジト')!==shape('恨みの相手');
+        const distinct = shape('補給物資')!==shape('部品箱') && shape(bases[0].lg)!==shape('獲物');
         return {labelPx,distinct,inBounds,overlap,pins:hud.pins.length,overflow:legend.scrollWidth>legend.clientWidth,
           listed:legend.innerText.includes('部品箱') && legend.innerText.includes('ピン')};
       };

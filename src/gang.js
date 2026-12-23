@@ -193,7 +193,7 @@ export class Gang {
     return true;
   }
   marks(out) {
-    const P = this.g.player; out.push({ x: this.base.x, z: this.base.z, c: '#ff3a5a', s: 'tri', label: 'アジト', lg: 'ギャング（取り立て屋）のアジト' });
+    const P = this.g.player; out.push({ x: this.base.x, z: this.base.z, c: '#ff3a5a', s: 'house', label: 'アジト', lg: 'ギャング（取り立て屋）のアジト' });
     for (const h of this.members) if (!h.dead && Math.hypot(h.x - P.x, h.z - P.z) < 35) out.push({ x: h.x, z: h.z, c: h.foe ? '#ff2040' : '#8a2030', local: true });
   }
   tags(camera) {

@@ -8,7 +8,6 @@ const PIN = '#c77dff'; /* ピンの色（ほかの印と重ならない色） */
 // Use the same silhouette in both canvases and the legend. Opus owns the mark data.
 function markShape(m) {
   if (m.lg === '補給物資') return 'diamond';
-  if (m.lg === 'ギャングのアジト') return 'house';
   return m.s || 'dot';
 }
 
