@@ -30,6 +30,21 @@ function droneMesh() {
   return g;
 }
 
+/* 相手を追う道。now＝秒の時計。
+   ・相手が大きく動くまでは同じ道を歩き切る（同じくらいの長さの道が2本あると、引き直すたびに行き先が入れ替わって、行ったり来たりする）
+   ・引き直したら、もう通り過ぎた点は飛ばす（毎回後ろの交差点へ戻ると、同じ場所を回り続ける）。次の点まで建物にさえぎられないときだけ（まだ通っていない曲がり角は飛ばさない） */
+export function chasePath(r, nav, st, tx, tz, now) {
+  const C = T.chase;
+  if (now - (r.markT ?? -9) > C.stuckT || now < r.markT) { if (r.path && r.markT >= 0 && now >= r.markT && now - r.markT < C.stuckT * 2 && Math.hypot(r.x - r.markX, r.z - r.markZ) < C.stuckR) { r.dodgeS = -(r.dodgeS || 1); r.dodgeT = now + C.dodge; } r.markT = now; r.markX = r.x; r.markZ = r.z; } /* 建物の角に押し付けたまま動けないとき */
+  const P0 = r.path, age = now - r.pathT, end = P0?.[P0.length - 1];
+  const done = P0 && Math.hypot(end[0] - r.x, end[1] - r.z) < 2; /* 終点に着いたのに見つからない：立ち止まらずに引き直す */
+  if (P0 && !(age > C.repath && (done || Math.hypot(end[0] - tx, end[1] - tz) > C.moved)) && age < C.stale) return;
+  const P = r.path = nav.path(r.x, r.z, tx, tz); let i = 0;
+  while (i < P.length - 1 && Math.hypot(P[i + 1][0] - r.x, P[i + 1][1] - r.z) < Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) + .5 && st.los(r.x, r.z, .6, P[i + 1][0], P[i + 1][1], .6)) i++;
+  r.pi = i; r.pathT = now;
+}
+/* 引っかかったときに、進む向きへ足す角度 */
+export const dodge = (r, now) => { const left = (r.dodgeT ?? -1) - now; return left > 0 && left <= T.chase.dodge ? r.dodgeS * T.chase.dodgeTurn : 0; }; /* 試合をやり直すと時計が0に戻るので、残りが長すぎるものは前の試合の記録として無視する */
 export function robotMesh(escort = false) {
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
   const plate = cityStd({ color: 0xc9d1dc, roughness: .3, metalness: .45 }, 1.6), navy = cityStd({ color: 0x1b2c5a, roughness: .4, metalness: .5 }, 1.4), joint = cityStd({ color: 0x111316, roughness: .5, metalness: .6 }, 1.2), stripe = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color(.1, .6, 2.6) });
@@ -159,7 +174,7 @@ export class Police {
       let tx = leaving ? r.x + Math.sin(r.h) * 10 : (h.evade > 1 ? h.x : tgt.x), tz = leaving ? r.z + Math.cos(r.h) * 10 : (h.evade > 1 ? h.z : tgt.z);
       // 見えていない間は道路グラフで回り込む
       if (!leaving && !r.sees && this.nav) {
-        r.pathT = (r.pathT || 0) + dt; if (!r.path || r.pathT > 2.5) { r.path = this.nav.path(r.x, r.z, tx, tz); r.pi = 0; r.pathT = 0; }
+        r.clock = (r.clock || 0) + dt; chasePath(r, this.nav, this.st, tx, tz, r.clock);
         const p = r.path[r.pi]; if (p) { if (Math.hypot(p[0] - r.x, p[1] - r.z) < 1.5 && r.pi < r.path.length - 1) r.pi++; tx = p[0]; tz = p[1]; }
       } else r.path = null;
       const dx = tx - r.x, dz = tz - r.z, dd = Math.hypot(dx, dz);
@@ -168,7 +183,7 @@ export class Police {
       const shootNow = r.sees && Math.hypot(tgt.x - r.x, tgt.z - r.z) < T.police.robotRange;
       let want = shootNow ? 0 : leaving ? 2 : Math.min(T.police.robotSpeed, dd > 3 ? T.police.robotSpeed : 0);
       r.speed += (want - r.speed) * Math.min(1, dt * 4);
-      const wantH = Math.atan2(dx, dz); r.h += wrapH(wantH - r.h) * Math.min(1, dt * 6);
+      const wantH = Math.atan2(dx, dz) + (r.path ? dodge(r, r.clock) : 0); r.h += wrapH(wantH - r.h) * Math.min(1, dt * 6);
       // 建物にぶつかったら左右に回り込む
       let nx = r.x + Math.sin(r.h) * r.speed * dt, nz = r.z + Math.cos(r.h) * r.speed * dt;
       if (this.W.buildingAt(nx, nz)) { for (const o of [.8, -.8, 1.6, -1.6]) { const hh = r.h + o; const ax = r.x + Math.sin(hh) * r.speed * dt, az = r.z + Math.cos(hh) * r.speed * dt; if (!this.W.buildingAt(ax, az)) { nx = ax; nz = az; break; } } }

@@ -18,6 +18,7 @@ export const T = {
   },
   heat: { shotHeard: 1, shotSeen: 2, melee: 1, killSeen: 3, killCrowd: 2, selfDefense: 1, carjack: 1, robot: 3, bump: .3, evadeBase: 7, evadePerStar: 2.5, maxStars: 5 },
   /* 連行ロボ（会議で連行が決まった人を追う）：speed はプレイヤーの走り（6.8）より遅く、AIの走り（4.4）より速い。giveUp 秒見失うと逃げ切り */
+  chase: { repath: 2.5, moved: 12, stale: 40, stuckT: 1.5, stuckR: 1.2, dodge: 1, dodgeTurn: 1.4 }, /* stuckT・stuckR＝この秒数でこれだけ進めなければ、壁に引っかかったとみなす dodge・dodgeTurn＝左右交互に向きをずらす時間（秒）と角度。 ロボが相手を追う道の引き直し。repath＝引き直すまでの最短（秒） moved＝相手がこれだけ動いたら引き直す（m） stale＝動いていなくても引き直す（秒） */
   arrest: { scale: 1.3, hp: 600, speed: 6.0, search: 3.6, sight: 40, grabR: 1.8, grabTime: 1.5, giveUp: 45, respawn: 45, spawn: [35, 55], kuroFlee: .85, shiroFlee: .4, voiceR: 60 /* voiceR＝連行ロボの音声がプレイヤーに聞こえる距離（m） */ },
   police: { droneSpeed: 14, droneH: 17, droneSight: 26, droneLose: .3, robotSpeed: 5.4, robotRange: 24, robotDmg: 8, robotCd: .55, robotSpread: .06 },
   /* ギャング（元の『山手線推理』から）：円山町のアジト（見張り＋ボス、奥に二重ロックの金庫）と、街角にたむろする組 */
