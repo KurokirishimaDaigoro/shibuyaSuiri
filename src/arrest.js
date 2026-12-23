@@ -7,6 +7,13 @@ import { robotMesh } from './police.js';
 import { pick } from './chars.js';
 
 const wrapH = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+/* 連行ロボの音声（追われている本人か、近くにいるプレイヤーに聞こえる）。{n}＝追う相手の名前 */
+const VOICE = {
+  go: ['連行命令を受信。{n}、その場で待機してください', '会議の決定により、{n}を連行します'],
+  see: ['{n}を視認。両手を見せてください', '{n}を確認。抵抗しないでください'],
+  grab: ['確保します。動かないでください', '確保。移送を開始します'],
+  lost: ['{n}を見失った。捜索を継続します', '対象の信号が途切れた。周辺を捜索中'],
+};
 
 export class Arrest {
   constructor(game) {
@@ -20,6 +27,11 @@ export class Arrest {
   }
   reset() { for (const c of this.chases) this.release(c, true); this.chases = []; for (const b of this.bots) this.park(b); }
   park(b) { b.active = false; b.dead = true; b.leaving = false; b.mesh.visible = false; this.g.combat.remove(b); }
+  say(c, kind) {
+    const g = this.g, P = g.player, b = c.bot, h = c.h;
+    if (!h.isPlayer && !(b && !P.dead && Math.hypot(b.x - P.x, b.z - P.z) < T.arrest.voiceR)) /* これより離れたプレイヤーには聞こえない（追われているのがプレイヤーなら常に聞こえる） */ return;
+    g.feed(`🤖 連行ロボ「${pick(VOICE[kind], g.R).replace('{n}', h.isPlayer ? 'あなた' : h.s)}」`, kind === 'lost' ? 'warn' : 'bad');
+  }
   wanted(h) { return this.chases.find(c => c.h === h); }
   /* 会議で連行が決まった（game.endMeeting から） */
   start(h, log) {
@@ -34,7 +46,7 @@ export class Arrest {
     const b = this.bots.find(b => !b.active); if (!b) { c.wait = 2; return; }
     const g = this.g, A = T.arrest, [x, z] = g.police.spawnPoint(c.h.x, c.h.z, A.spawn[0], A.spawn[1]);
     Object.assign(b, { x, z, h: Math.atan2(c.h.x - x, c.h.z - z), hp: A.hp, dead: false, active: true, leaving: false, speed: 0, path: null, deadT: 0 }); b.mesh.visible = true; b.mesh.rotation.set(0, 0, 0); b.mesh.position.y = 0; b.mesh.userData.visorM.color.setRGB(.5, 3, 8); g.combat.add(b);
-    c.bot = b; c.lost = 0; c.grab = 0; if (!c.h.isPlayer) c.h.hostile?.add(b);
+    c.bot = b; c.lost = 0; c.grab = 0; c.lostSaid = false; if (!c.h.isPlayer) c.h.hostile?.add(b); this.say(c, 'go');
   }
   /* 連行の追跡を終える。caught：つかまった／それ以外は逃げ切り・死亡・逃亡 */
   release(c, quiet) { const h = c.h; h.wanted = false; h.hostile?.delete(c.bot); if (h.ai) h.ai.arrestPlan = null; if (c.bot && c.bot.active && !c.bot.dead) { c.bot.leaving = true; } this.chases = this.chases.filter(o => o !== c); if (!quiet && c.log) c.log.done = true; }
@@ -46,10 +58,12 @@ export class Arrest {
       if (!c.bot) { c.wait -= dt; if (c.wait <= 0) this.dispatch(c); continue; }
       const b = c.bot; const d = Math.hypot(h.x - b.x, h.z - b.z);
       const sees = d < A.sight && g.stealth.los(b.x, b.z, 2.2, h.x, h.z, 1.2);
+      if (sees && c.sawBot !== b) { c.sawBot = b; this.say(c, 'see'); } /* ロボごとに最初に見つけたとき（追跡の時間の数え方は変えない） */ if (sees) c.lostSaid = false;
+      if (c.seen && !sees && !c.lostSaid && c.lost + dt > A.giveUp / 3) { c.lostSaid = true; this.say(c, 'lost'); }
       if (sees) c.seen = true; c.lost = sees || !c.seen ? 0 : c.lost + dt; /* 一度見つけてから見失った時間で数える（まだ見つけていない間は探し続ける） */
       if (c.lost > A.giveUp) { g.feed(h.isPlayer ? '連行ロボを振り切った（まだ疑われている）' : `連行ロボは${h.s}を見失った`, h.isPlayer ? 'ok' : 'warn'); if (c.log) c.log.out += '→ 逃げ切った'; this.release(c); continue; }
       /* つかまる：すぐそばに grabTime 秒。車の中では無理 */
-      if (d < A.grabR && !h.inCar && sees) { c.grab += dt; /* 建物の角越しにはつかめない（見通せるときだけ） */ if (h.isPlayer && c.grab - dt <= 0) g.feed('連行ロボにつかまれている！ 振りほどけ', 'bad'); } else c.grab = Math.max(0, c.grab - dt * 2);
+      if (d < A.grabR && !h.inCar && sees) { c.grab += dt; /* 建物の角越しにはつかめない（見通せるときだけ） */ if (c.grab - dt <= 0) { this.say(c, 'grab'); if (h.isPlayer) g.feed('連行ロボにつかまれている！ 振りほどけ', 'bad'); } } else c.grab = Math.max(0, c.grab - dt * 2);
       if (c.grab >= A.grabTime) { this.release(c, true); if (c.log) c.log.out += `→ 連行（${h.role === 'kuro' ? 'クロ' : 'シロ'}だった）`; g.arrestNow(h); continue; }
       this.move(b, h, sees, d, dt);
     }
