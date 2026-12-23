@@ -137,7 +137,7 @@ export class Police {
       let tx = leaving ? r.x + Math.sin(r.h) * 10 : (h.evade > 1 ? h.x : tgt.x), tz = leaving ? r.z + Math.cos(r.h) * 10 : (h.evade > 1 ? h.z : tgt.z);
       // 見えていない間は道路グラフで回り込む
       if (!leaving && !r.sees && this.nav) {
-        if (!r.path || performance.now() - (r.pathT || 0) > 2500) { r.path = this.nav.path(r.x, r.z, tx, tz); r.pi = 0; r.pathT = performance.now(); }
+        r.pathT = (r.pathT || 0) + dt; if (!r.path || r.pathT > 2.5) { r.path = this.nav.path(r.x, r.z, tx, tz); r.pi = 0; r.pathT = 0; }
         const p = r.path[r.pi]; if (p) { if (Math.hypot(p[0] - r.x, p[1] - r.z) < 1.5 && r.pi < r.path.length - 1) r.pi++; tx = p[0]; tz = p[1]; }
       } else r.path = null;
       const dx = tx - r.x, dz = tz - r.z, dd = Math.hypot(dx, dz);
