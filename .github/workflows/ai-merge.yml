@@ -83,7 +83,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: 回数の判定（停止中・AI_KILL・1日の上限なら止まる）
+      - name: 回数の判定（AI_KILL・1日の上限なら止まる。管理用Issueが停止中でも動く）
         id: guard
         run: node tools/automation/control.mjs
         env:
