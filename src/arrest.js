@@ -93,7 +93,7 @@ export class Arrest {
     const c = this.wanted(h); if (!c || !h.ai || h.ai.arrestPlan !== 'surrender') return false;
     if (this.g.avoid(h.x, h.z)) return false; /* 封鎖（予告中・封鎖済み）の地区の中なら、待たずに退避する（いつもの判断に任せる） */
     if (h.inCar) { this.g.aiExitCar(h); return true; } /* 車の中なら降りて待つ */
-    h.ai.st = 'surrender'; h.ai.path = null; if (!h.saidT || this.g.elapsed - h.saidT > 30) { h.saidT = this.g.elapsed; if (Math.hypot(h.x - this.g.player.x, h.z - this.g.player.z) < 40) this.g.feed(`${h.s}「${h.role === 'kuro' ? '……好きにしろ' : (h.innoSaid ??= pick(h.def.inno) || 'おれじゃない……')}」`, ''); }
+    h.ai.st = 'surrender'; h.ai.path = null; /* クロも、つかまるまでは無実だと言う（正体が分かるのは連行されたとき） */ if (!h.saidT || this.g.elapsed - h.saidT > 30) { h.saidT = this.g.elapsed; if (Math.hypot(h.x - this.g.player.x, h.z - this.g.player.z) < 40) this.g.feed(`${h.s}「${h.innoSaid ??= pick(h.def.inno) || 'おれじゃない……'}」`, ''); }
     return true;
   }
   /* 目的パネルの1行（プレイヤーが追われているとき） */

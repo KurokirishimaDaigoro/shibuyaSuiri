@@ -59,7 +59,7 @@ export const T = {
   /* 改造キット（試作、2026-12-22 kawa さんの判断。元のゲームの洗脳装置）：クロ専用・1試合 stock 個。range m 以内のアンドロイドを time 秒で書き換える（相手は freeze 秒動けない）。aiSeek＝キットを持つクロの AI が相手を探す距離。sabP＝書き換えられたアンドロイドが妨害に行く確率（判断ごと）。glitchP＝会議の発言にノイズが混じる確率 */
   mod: { parityCount: 0, /* 1＝手先を「シロが減りすぎた」の判定でクロの側に足す（2人分の差）。0＝シロから引くだけ（1人分） */ price: 5000, stock: 1, range: 2.2, time: 3, freeze: 5, aiSeek: 60, sabP: .2, glitchP: .5 },
   /* 会議のアリバイ：clash＝「一緒にいたはずの相手が嘘の場所を言った」と指摘された人に足す疑い。cover＝クロの仲間が犯人をかばう確率。coverRisky＝そのころシロと一緒にいたのにかばう確率 */
-  alibi: { clash: 2, cover: .8, coverRisky: .6, notice: .8, noticeR: 25, denySelf: -.4, denyBack: .3 }, /* notice＝居場所を話さなかったシロが、そのころ嘘をついた人のそば（noticeR m 以内）にいて気づく確率。 denySelf / denyBack＝名指しされて言い返した人と、言い返された告発者に足す疑い */
+  alibi: { clash: 2, cover: .8, coverRisky: .6, notice: .8, noticeR: 25, denySelf: -.4, denyBack: .3, linked: 1.5, own: 1, ownSeen: -.8, bluff: .35, camTruth: .7 }, /* camTruth＝カメラに映っていたAIのクロが、嘘をあきらめて本当の場所を話す確率。 linked＝正体の分かったクロと「一緒にいた」と前に言っていた人に足す疑い。 own／ownSeen＝「倒したのは自分。先に襲われた」と認めたときの疑い（見た人がいないとき／いるとき）。 bluff＝殺すのを見られたAIのクロが、同じことを言って言い逃れる確率 */ /* notice＝居場所を話さなかったシロが、そのころ嘘をついた人のそば（noticeR m 以内）にいて気づく確率。 denySelf / denyBack＝名指しされて言い返した人と、言い返された告発者に足す疑い */
   ghost: { walk: 6, run: 16, height: 2.4, repairMul: .5, breaks: 1 }, // 死後の幽霊：移動の速さ（m/秒）と目線の高さ。シロの幽霊は部品の取り付けを repairMul 倍の速さで続けられ、クロの幽霊は修理済みの障害を breaks 回だけ壊せる
   under: { car: 5.5, walk: 3.5, minThick: 3, pillarGap: 6, roadClear: 2.5, walkClear: 1.2, pillarW: .9 },
   car: { dmgPerMps: 10, minSpeed: 5, aiSpeed: 12, aiRam: 15, aiTakeDist: 140, aiFrom: 60, aiRetry: 45 }, // 車でひく：速さ(m/s)×10 のダメージ（約36km/hで一撃）
