@@ -25,11 +25,11 @@ const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 const PASSIVE = { shot: '撃たれた', stab: '刺された', melee: '襲われた', kill: '襲われた', car: '車ではねられた', bomb: 'グレネードを投げつけられた' };
 const VERB = { shot: '撃つ', kill: '殺す', melee: '襲う', stab: '刺す', car: '車ではねる', buzz: '防犯ブザーを壊す', bomb: 'グレネードを投げる', bm: '闇市の売人と取引する' };
 // 検視で分かる死因（凶器と一致する。証言の矛盾を見抜く手がかり）
-const WOUND = { grenade: '爆発による損傷', gang: 'ギャングに殴られた跡', knife: '鋭い刃物の刺し傷', gun: '銃創', fist: '殴打の跡', car: '車にはねられた跡', police: '警備ロボの銃弾', closure: '封鎖区域のゲートの電撃', unknown: '原因不明' };
+const WOUND = { grenade: '爆発による損傷', gang: '取り立て屋に殴られた跡', knife: '鋭い刃物の刺し傷', gun: '銃創', fist: '殴打の跡', car: '車にはねられた跡', police: '警備ロボの銃弾', closure: '封鎖区域のゲートの電撃', unknown: '原因不明' };
 // クロが獲物を狙う理由：[短い言葉, 役の発表で出す文（{t} に相手の名前）]
 const MOTIVES = [
   /* [短い名前, 役の発表の文, 連行されたときの告白]。クロは狩人（人間）、獲物は人に紛れたアンドロイド（「ロイドキラーロイド」の世界） */
-  ['懸賞', '{t}の首には、回収センターの懸賞がかかっている', '懸賞金があれば、全部やり直せるはずだった'], ['暴走事件', '三年前の暴走事件の夜、{t}に家族を奪われた', 'あの夜のことを、一日も忘れたことはない'], ['借金', '港北ファイナンスへの借金を、{t}の懸賞金で返すつもりだ', '借金を返すには、これしかなかった'],
+  ['懸賞', '{t}の首には、回収センターの懸賞がかかっている', '懸賞金があれば、全部やり直せるはずだった'], ['暴走事件', '三年前の暴走事件の夜、{t}に家族を奪われた', 'あの夜のことを、一日も忘れたことはない'], ['借金', '取り立て屋への借金を、{t}の懸賞金で返すつもりだ', '借金を返すには、これしかなかった'],
   ['免許', '狩猟免許の更新に、あと一体の実績がいる', '免許の外で撃てば、ただの人殺しだと分かっていた'], ['ゴーグル', '識別ゴーグルが、{t}を見て緑に光った', 'ゴーグルは、確かに緑に光ったんだ'], ['誤射', '{t}のジャミングのせいで、相棒が人間を撃ってしまった', '相棒は免許を失って、街を出ていった'],
   ['依頼', '{t}を始末してくれと、匿名の依頼が届いた', '依頼主の顔は、最後まで知らなかった'], ['特ダネ', '{t}の正体を暴けば、一生に一度の特ダネになる', 'スクープのためなら、何でもできると思っていた'],
 ];
@@ -1079,7 +1079,7 @@ export class Game {
     if (this.sudden && win === 'kuro' && this.escaped.length) reason = '最終バスにクロが乗った';
     const st = (h) => h.gone === 'escaped' ? '逃亡' : h.gone === 'arrested' ? '連行' : h.dead ? '死亡' : '生存';
     /* 真相：誰が・どこで・何で。クロには獲物と、仕留めたか（推理の答え合わせ） */
-    const WSHORT = { gang: 'ギャング', knife: '刃物', gun: '銃', fist: '素手', car: '車', police: '警備ロボ', closure: '封鎖', unknown: '不明' };
+    const WSHORT = { gang: '取り立て屋', knife: '刃物', gun: '銃', fist: '素手', car: '車', police: '警備ロボ', closure: '封鎖', unknown: '不明' };
     const how = (h) => { const k = this.kills.find(k => k.v === h); const by = h.killer?.s || (h.killWeapon === 'closure' ? '封鎖' : h.killWeapon === 'police' ? '警備ロボ' : '不明'); return k ? `${esc(by)}<small>${esc(k.zone)}・${WSHORT[k.weapon] || '不明'}・${fmt(k.t)}</small>` : esc(by); };
     const rows = this.all.map(h => `<tr class="${h.role}"><td><i style="background:${cssHex(h.def.jacket)}"></i>${esc(h.name)}${h.isPlayer ? '（あなた）' : ''}${h.role === 'kuro' && h.grudge ? `<small>獲物：${esc(h.grudge.s)}${h.motive ? '（' + esc(h.motive[0]) + '）' : ''}${h.grudgeDone ? ' ✓' : h.grudgeLost === 'arrested' ? '　→ 連行された（晴れず）' : h.grudgeLost ? '　→ 他の原因で倒れた（晴れず）' : ''}</small>` : ''}</td><td>${h.role === 'kuro' ? 'クロ' : 'シロ'}</td><td>${st(h)}</td><td>${h.dead ? how(h) : ''}</td></tr>`).join('');
     /* 陣営は勝ったのに自分は負け、の理由を書く（「敗北／クロが逃げ切った」だけだと矛盾して見える） */

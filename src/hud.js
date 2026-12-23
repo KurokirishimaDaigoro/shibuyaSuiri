@@ -211,7 +211,7 @@ export class HUD {
     if (st.marks) for (const m of st.marks) if (m.lg) add(m.lg, m.c, m.cells ? 'area' : m.route ? 'line' : m.s || 'dot');
     const sh = (o) => o.s === 'area' ? `<i class="lgA" style="background:${o.c}"></i>` : o.s === 'line' ? `<i class="lgL" style="border-color:${o.c}"></i>` : `<i class="lg-${o.s}" style="--c:${o.c}"></i>`;
     let h = [...seen].map(([k, o]) => `<li>${sh(o)}${k}</li>`).join('');
-    if (st.marks) h += `<li class="lgH">ミニマップだけ</li><li><i class="lg-dot" style="--c:#ff9a3a"></i>人（服の色）</li><li><i class="lg-x" style="--c:#fff"></i>遺体</li><li><i class="lg-tri" style="--c:#ff3030"></i>警察（赤）</li><li><i class="lg-dot" style="--c:#ff8060"></i>交番</li><li><i class="lg-dot" style="--c:#8a2030"></i>ギャング</li>`;
+    if (st.marks) h += `<li class="lgH">ミニマップだけ</li><li><i class="lg-dot" style="--c:#ff9a3a"></i>人（服の色）</li><li><i class="lg-x" style="--c:#fff"></i>遺体</li><li><i class="lg-tri" style="--c:#ff3030"></i>警察（赤）</li><li><i class="lg-dot" style="--c:#ff8060"></i>交番</li><li><i class="lg-dot" style="--c:#8a2030"></i>取り立て屋（ギャング）</li>`;
     if (h !== this.lgHtml) { this.lgHtml = h; const el = $('#mapLegend ul'); if (el) el.innerHTML = h; }
   }
   drawBigMap(st) {

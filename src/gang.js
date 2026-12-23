@@ -7,11 +7,12 @@ import { Human } from './human.js';
 import { cityStd } from './stdmat.js';
 import { yen } from './shop.js';
 import { pick } from './chars.js';
+/* ギャング＝街の取り立て屋（原作の固有名は使わない。2026-12-22 kawa さん判断） */
 /* ギャングの台詞：アジトに近づいたときの見張りの警告、絡んできたときの一言（子分／ボス） */
-const WARN = ['おい、そこで止まれ。この先はうちのシマだ', '迷子か？ 回れ右して帰んな', '見ねえ顔だな。それ以上来たら、ただじゃおかねえ', 'アンドロイドか人間か知らねえが、ここは通さねえ'];
-const SHOUT = { base: ['入っていいって誰が言った！', 'おい、侵入者だ！ 囲め！', 'ボスの金庫に近づく奴は許さねえ！'],
-  street: ['どこ見て歩いてんだ、てめえ！', '肩がぶつかったぞ。詫びは体で払え', 'いい度胸じゃねえか。来いよ'],
-  boss: ['……俺のシマで騒ぐな。片付けろ', '金庫の金が欲しいか。なら、俺を倒してからにしな'] };
+const WARN = ['おい、そこで止まれ。この先はうちの事務所だ', '迷子か？ 回れ右して帰んな', 'うちに借りでもあるのか？ ねえなら消えな', 'アンドロイドか人間か知らねえが、ここは通さねえ'];
+const SHOUT = { base: ['入っていいって誰が言った！', 'おい、侵入者だ！ 囲め！', 'うちの帳簿に近づく奴は許さねえ！'],
+  street: ['どこ見て歩いてんだ、てめえ！', '肩がぶつかったぞ。詫び料は利子つきだ', 'いい度胸じゃねえか。取り立ての時間だ'],
+  boss: ['……俺のシマで騒ぐな。片付けろ', '金庫の金が欲しいか。なら、俺を倒してからにしな', '借りは必ず取り立てる。それがうちのやり方だ'] };
 
 const wrapH = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -43,7 +44,7 @@ export class Gang {
     this.vault = { x: 0, z: 0, mesh: vaultMesh(), open: false }; game.scene.add(this.vault.mesh);
     this.door = shutterMesh(); game.scene.add(this.door);
     this.placeBase(0);
-    const mk = (boss) => { const h = new Human(game.scene, boss ? { jacket: 0x1c0a0e, accent: 0xffc23a, hairStyle: 2, hair: 0xd4af37, pants: 0x101014 } : { jacket: 0x7a1f2b, accent: 0xff2a3a, hairStyle: 0, hair: 0x2a0d0d, cap: 0x111114, pants: 0x1a1a22 }); h.gang = true; h.boss = boss; h.kind = 'human'; h.s = boss ? 'ギャングのボス' : 'ギャング'; h.col = {}; h.ai = {}; return h; };
+    const mk = (boss) => { const h = new Human(game.scene, boss ? { jacket: 0x1c0a0e, accent: 0xffc23a, hairStyle: 2, hair: 0xd4af37, pants: 0x101014 } : { jacket: 0x7a1f2b, accent: 0xff2a3a, hairStyle: 0, hair: 0x2a0d0d, cap: 0x111114, pants: 0x1a1a22 }); h.gang = true; h.boss = boss; h.kind = 'human'; h.s = boss ? '取り立て屋の頭' : '取り立て屋'; h.col = {}; h.ai = {}; return h; };
     for (let i = 0; i < G.baseN; i++) this.members.push(Object.assign(mk(false), { home: 'base' }));
     this.members.push(Object.assign(mk(true), { home: 'base' }));
     for (let i = 0; i < G.streetGroups * G.groupN; i++) this.members.push(Object.assign(mk(false), { home: 'street', grp: Math.floor(i / G.groupN) }));
@@ -74,21 +75,21 @@ export class Gang {
   }
   shout(h) { /* 絡んできたギャングの一言（プレイヤーの近くのときだけ） */
     const g = this.g, P = g.player; if (!h || Math.hypot(h.x - P.x, h.z - P.z) > T.gang.voiceR) return;
-    g.feed(`${h.boss ? 'ギャングのボス' : 'ギャング'}「${pick(h.boss ? SHOUT.boss : SHOUT[h.home === 'base' ? 'base' : 'street'], g.R)}」`, 'bad');
+    g.feed(`${h.s}「${pick(h.boss ? SHOUT.boss : SHOUT[h.home === 'base' ? 'base' : 'street'], g.R)}」`, 'bad');
   }
   inBase(x, z) { return Math.hypot(x - this.base.x, z - this.base.z) < T.gang.baseR; }
   alert(foe, why) { /* アジト中が一斉に動く */ for (const h of this.members) if (h.home === 'base' && !h.dead) h.foe = foe; if (foe.isPlayer && why) { this.g.feed(why, 'bad'); this.shout(this.members.filter(h => h.home === 'base' && !h.dead).sort((a, b) => Math.hypot(a.x - foe.x, a.z - foe.z) - Math.hypot(b.x - foe.x, b.z - foe.z))[0]); } }
-  groupAggro(v, foe) { for (const o of this.members) if (!o.dead && (o === v || (v.home === 'base' ? o.home === 'base' : o.home === 'street' && o.grp === v.grp))) { const first = !o.foe; o.foe = foe; if (first && o === v && foe.isPlayer) this.g.feed(v.home === 'base' ? 'アジトのギャングが襲ってきた！' : 'ギャングに絡まれた！', 'bad'); } }
+  groupAggro(v, foe) { for (const o of this.members) if (!o.dead && (o === v || (v.home === 'base' ? o.home === 'base' : o.home === 'street' && o.grp === v.grp))) { const first = !o.foe; o.foe = foe; if (first && o === v && foe.isPlayer) this.g.feed(v.home === 'base' ? 'アジトの取り立て屋が襲ってきた！' : '取り立て屋に絡まれた！', 'bad'); } }
   aggro(h, foe) {
     if (h.dead || !foe || foe.gang) return; const first = !h.foe; h.foe = foe;
     for (const o of this.members) if (!o.dead && o !== h && (h.home === 'base' ? o.home === 'base' : o.grp === h.grp && o.home === 'street')) o.foe = o.foe || foe;
-    if (first && foe.isPlayer) { this.g.feed(h.home === 'base' ? 'アジトのギャングが襲ってきた！' : 'ギャングに絡まれた！', 'bad'); this.shout(h); }
+    if (first && foe.isPlayer) { this.g.feed(h.home === 'base' ? 'アジトの取り立て屋が襲ってきた！' : '取り立て屋に絡まれた！', 'bad'); this.shout(h); }
   }
   /* 戦闘イベント（game.onCombat の先頭から呼ぶ）。ギャングが絡む事件は推理の証拠にしない：会議で「ギャングを倒すのを見た」と疑われないように */
   onCombat(e) {
     const a = e.actor || e.killer, v = e.victim;
     if (a?.gang) { if (v && !v.gang) { v.hostile?.add(a); if (e.type === 'kill' && v.def) this.g.died(v, null, 'gang'); } return true; }
-    if (v?.gang && a && !a.police) { this.groupAggro(v, a); if (e.type === 'kill') { if (a.isPlayer) this.g.feed(v.boss ? 'ギャングのボスを倒した' : 'ギャングを倒した', 'ok'); if (a.def) this.g.shop.earn(a, v.boss ? T.gang.bossCash : T.gang.memberCash, v.boss ? 'ボスの財布' : 'ギャングの財布'); } return true; }
+    if (v?.gang && a && !a.police) { this.groupAggro(v, a); if (e.type === 'kill') { if (a.isPlayer) this.g.feed(v.boss ? '取り立て屋の頭を倒した' : '取り立て屋を倒した', 'ok'); if (a.def) this.g.shop.earn(a, v.boss ? T.gang.bossCash : T.gang.memberCash, v.boss ? '頭の財布' : '取り立て屋の財布'); } return true; }
     return false;
   }
   update(dt) {
@@ -102,7 +103,7 @@ export class Gang {
       const near = Math.hypot(h.x - P.x, h.z - P.z) < T.ai.visibleRadius; h.root.visible = near; h.cd -= dt;
       if (h.foe && (h.foe.dead || h.foe.gone || h.foe.inCar || h.foe.ghost)) h.foe = null;
       if (!h.foe) { /* 絡まれるきっかけ：ぶつかる（走って体が触れる）、アジトの中に入る */
-        for (const o of live) { const d = Math.hypot(o.x - h.x, o.z - h.z); if (d < G.bump && (o.speed || 0) > 3) { this.aggro(h, o); break; } if (h.home === 'base' && this.inBase(o.x, o.z) && d < G.baseR) { this.alert(o, o.isPlayer ? 'アジトに入った！ ギャングが来る' : ''); break; } }
+        for (const o of live) { const d = Math.hypot(o.x - h.x, o.z - h.z); if (d < G.bump && (o.speed || 0) > 3) { this.aggro(h, o); break; } if (h.home === 'base' && this.inBase(o.x, o.z) && d < G.baseR) { this.alert(o, o.isPlayer ? 'アジトに入った！ 取り立て屋が来る' : ''); break; } }
       }
       let wantH = null, sp = 0;
       if (h.foe) {
@@ -137,7 +138,7 @@ export class Gang {
       if (this.vaultT <= 0) this.openVault();
     }
   }
-  startVault() { const g = this.g; this.vaultT = T.gang.unlock; this.alarmT = T.gang.unlock + 6; this.alert(g.player, '警報が鳴った！ アジト中のギャングが来る'); g.heard(this.vault.x, this.vault.z, '警報'); g.sound.ui('alarm'); }
+  startVault() { const g = this.g; this.vaultT = T.gang.unlock; this.alarmT = T.gang.unlock + 6; this.alert(g.player, '警報が鳴った！ アジト中の取り立て屋が来る'); g.heard(this.vault.x, this.vault.z, '警報'); g.sound.ui('alarm'); }
   /* 金庫の中身：拳銃と弾、それにアジトの防犯カメラの記録（直近の殺害の犯人の服の色） */
   openVault() {
     const g = this.g, P = g.player, V = this.vault; V.open = true; for (const d of V.mesh.userData.dials) if (d.geometry.type === 'SphereGeometry') d.material.color.setRGB(.3, 5, 1); /* ランプだけ緑に（金庫の鋼材は共有の材質なので触らない） */
@@ -190,7 +191,7 @@ export class Gang {
     return true;
   }
   marks(out) {
-    const P = this.g.player; out.push({ x: this.base.x, z: this.base.z, c: '#ff3a5a', s: 'tri', label: 'アジト', lg: 'ギャングのアジト' });
+    const P = this.g.player; out.push({ x: this.base.x, z: this.base.z, c: '#ff3a5a', s: 'tri', label: 'アジト', lg: 'ギャング（取り立て屋）のアジト' });
     for (const h of this.members) if (!h.dead && Math.hypot(h.x - P.x, h.z - P.z) < 35) out.push({ x: h.x, z: h.z, c: h.foe ? '#ff2040' : '#8a2030', local: true });
   }
   tags(camera) {
