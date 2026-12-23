@@ -133,7 +133,7 @@ export class Shop {
   update(dt) {
     const g = this.g, P = g.player;
     if (this.isOpen && (P.dead || P.ghost || g.meeting || g.ended || !this.at || Math.hypot(this.at.x - P.x, this.at.z - P.z) > 4)) this.close();
-    if (!this.hinted && g.elapsed > T.shop.hintAt && !P.ghost) { this.hinted = true; g.feed(P.role === 'kuro' ? '💴 金色の看板＝ショップ（拳銃・弾・変装。買うと店の記録に服の色が残る）。紫の屋台＝闇市（グレネード・レーダー。記録は残らないが、買うところを見られると証言される）' : '💴 金色の看板＝ショップ（救急キット・防犯ブザー・凶器探知機・識別ゴーグル）、水色の看板＝バイト。部品を付けてもお金が入る'); }
+    if (!this.hinted && g.elapsed > T.shop.hintAt && !P.ghost) { this.hinted = true; for (const t of P.role === 'kuro' ? ['💴 金色の看板＝ショップ。買うと服の色が記録に残る', '💴 紫の屋台＝闇市。記録は残らないが、人に見られるな'] : ['💴 金色の看板＝ショップ。身を守る道具と調べる道具', '💴 水色の看板＝バイト。部品を付けてもお金が入る']) g.feed(t); /* 1行ずつ短く（長いとミニマップにかぶる） */ }
     if (!g.holding?.freeze) { P.scanP = 0; P.modT = null; } /* 手を離すと、ゴーグルも改造キットも最初から */ /* 手を離すと調べ直し */
     for (const j of this.jobs) if (!g.holding || g.ctxAct?.label?.indexOf(j.name) < 0) j.prog = Math.max(0, j.prog - dt * .5); /* 手を離すと作業が少しずつ戻る */
     this.aiT = (this.aiT || 0) - dt; if (this.aiT > 0) return; this.aiT = 1;
