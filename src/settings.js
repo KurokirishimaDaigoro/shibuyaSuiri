@@ -39,6 +39,7 @@ export class Settings {
   /* 設定画面（#settings）を作る。open() で開く */
   mount(root) {
     this.root = root;
+    if (document.body.classList.contains('touch')) document.querySelector('#tbar').prepend(document.querySelector('#bSettings'));
     root.addEventListener('click', (e) => { if (e.target === root) this.close(); });
     root.addEventListener('keydown', (e) => { if (e.key === 'Escape' || ((e.key === 'o' || e.key === 'O') && e.target.tagName !== 'INPUT')) this.close(); e.stopPropagation(); }); /* 設定画面の操作でゲームのキーが動かないように（Esc・O で閉じる） */
     this.render();
@@ -46,8 +47,8 @@ export class Settings {
   render() {
     const r = this.root; if (!r) return; const scroll = r.querySelector('.sp')?.scrollTop || 0; const v = this.v; /* 作り直してもスクロール位置を保つ（スマホの縦画面で下の項目を押すと先頭に戻っていた。Codex の codex/visual-support から取り込み） */ const fk = document.activeElement?.closest?.('#settings') ? [document.activeElement.dataset.k, document.activeElement.dataset.v, document.activeElement.dataset.vol, document.activeElement.className] : null;
     const btn = (k, val, label) => `<button type="button" data-k="${k}" data-v="${String(val)}" class="${v[k] === val ? 'on' : ''}">${label}</button>`;
-    r.innerHTML = `<div class="sp" role="dialog" aria-label="設定"><div class="sh"><b>設定</b><span id="settingFPS"></span><button type="button" class="sx" aria-label="閉じる">✕</button></div>
-      <div class="sg"><div class="st">処理の重さ</div>
+    r.innerHTML = `<div class="sp" role="dialog" aria-label="設定"><div class="sh"><b>画質と音量</b><span id="settingFPS"></span><button type="button" class="sx" aria-label="閉じる">✕</button></div>
+      <div class="sg"><div class="st">描画品質</div>
         <div class="row"><span class="slb">画質<small>低いほど軽い。下の項目を変えるとカスタムになる</small></span><span class="sseg">${btn('preset', 'low', '低')}${btn('preset', 'mid', '中')}${btn('preset', 'high', '高')}${btn('preset', 'custom', 'カスタム')}</span></div>
         ${ITEMS.map(([k, n, opts, note]) => `<div class="row"><span class="slb">${n}${note ? `<small>${note}</small>` : ''}</span><span class="sseg">${opts.map(([val, l]) => btn(k, val, l)).join('')}</span></div>`).join('')}
         <p class="note">重いときは「低」を選び、上の fps の数字が上がるか確かめてください（変えてから数秒で測り直します）。設定はこのブラウザに保存され、次回も使われます。</p></div>
