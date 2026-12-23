@@ -1185,7 +1185,7 @@ export class Game {
     } /* pairs：シロが「一緒にいた」と言った相手（後で、その相手の話と食い違えば指摘する） */
     for (const o of near) {
       const h = o.h; if (o.done || said.has(h)) continue; /* 見かけた証言をした人・仲間をかばった人は重ねて言わない */
-      if (h === killer && h.role === 'kuro') {
+      if (h === killer && h.role === 'kuro' && !(camSaw.includes(h) && this.R() < T.alibi.camTruth) /* カメラに映っていたと聞いたら、たいていは嘘をあきらめて、近くにいたことは認める */) {
         /* 嘘のアリバイ：現場から遠い、誰かが実際にいた場所を言う */
         const fake = this.fakeZone(k);
         const alone = this.R() < .4; said.set(h, fake); lied.add(h); lines.push([h, alibiLine(h, fake, null, alone)]); /* 正直な人と同じ言い回し（言い方で嘘がばれないように） */

@@ -7,7 +7,7 @@ import { T } from './tuning.js';
 import { Human } from './human.js';
 import { cityStd } from './stdmat.js';
 import { yen } from './shop.js';
-import { pick } from './chars.js';
+import { pick, speak } from './chars.js';
 /* ギャング＝街の取り立て屋（原作の固有名は使わない。2026-12-22 kawa さん判断） */
 /* ギャングの台詞：アジトに近づいたときの見張りの警告、絡んできたときの一言（子分／ボス） */
 const WARN = ['おい、そこで止まれ。この先はうちの事務所だ', '迷子か？ 回れ右して帰んな', 'うちに借りでもあるのか？ ねえなら消えな', 'アンドロイドか人間か知らねえが、ここは通さねえ'];
@@ -129,7 +129,7 @@ export class Gang {
     this.door.userData.neon.material.color.setRGB(6, .5 + (this.alarmT > 0 ? Math.sin(g.elapsed * 14) * .5 + .5 : 0) * 3, 1.2);
   }
   /* 同行：近くの名前付きキャラに「ついて来て」と頼むと、しばらく後ろを歩く（クロかもしれない） */
-  follow(h) { const g = this.g; this.helper = h; h.ai.followT = T.gang.followT; h.ai.st = 'follow'; h.ai.path = null; h.ai.site = null; h.speed = 0; /* 前の行動（修理・移動）をやめて、すぐそばで待つ */ g.feed(`${h.s}「${h.role === 'kuro' ? 'いいよ。……二人きりなら、ね' : 'わかった、ついていく'}」`, ''); g.sound.ui('pick'); }
+  follow(h) { const g = this.g; this.helper = h; h.ai.followT = T.gang.followT; h.ai.st = 'follow'; h.ai.path = null; h.ai.site = null; h.speed = 0; /* 前の行動（修理・移動）をやめて、すぐそばで待つ */ g.feed(`${h.s}「${speak(h, 'follow')}」`, ''); /* クロでも同じ返事（頼むだけで正体が分からないように） */ g.sound.ui('pick'); }
   vaultUpdate(dt) {
     const g = this.g, V = this.vault, P = g.player;
     if (this.alarmT > 0) this.alarmT -= dt;
