@@ -393,7 +393,7 @@ export class Game {
       const selfDef = v && ((a.lastHit && a.lastHit.src === v && performance.now() - a.lastHit.t < 10000) || (a.role === 'shiro' && a.hostile?.has(v))); // 暴力を目撃した相手を止めた場合も
       if (seen) { this.police.add(a, selfDef ? T.heat.selfDefense : w.named.length ? T.heat.killSeen : T.heat.killCrowd, e.x, e.z); this.crowd.scare(e.x, e.z, 25, 8); }
       this.witness(w, a, 'kill', e.x, e.z, v, e.car, !!selfDef);
-      if (v?.def) this.died(v, a, e.weapon);
+      if (v?.def) this.died(v, a, e.weapon, !!selfDef);
       if (a.isPlayer && seen) this.feed(`見られた！ 目撃者 ${seen}人`, 'bad');
     }
   }
@@ -419,12 +419,12 @@ export class Game {
     if (d < (P.skill === 'ears' ? Math.max(600, far) : far)) { const dir = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(((Math.atan2(x - P.x, -(z - P.z)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8]; const H = this.lastHeard; if (H && H.what === what && this.elapsed - H.t < T.feed.soundMergeT && Math.hypot(H.x - x, H.z - z) < T.feed.soundMergeR) { H.t = this.elapsed; H.n++; if (P.skill === 'ears') this.ping = { x, z, t: 6 }; return; } /* 続けざまの銃声は1行にまとめる */
       this.lastHeard = { what, x, z, t: this.elapsed, n: 1 }; this.feed(`${what}：${dir}、${this.zone(x, z)}の方（${Math.round(d / 10) * 10}m）`, 'warn'); if (P.skill === 'ears') this.ping = { x, z, t: 6 }; }
   }
-  died(v, killer, weapon) {
+  died(v, killer, weapon, selfDef = false) {
     if (v.deadMark) return; v.deadMark = true; v.part = 0; if (!v.isPlayer && v.inCar) this.aiExitCar(v); if (!v.isPlayer) this.dropWeapons(v); this.dropAids(v); v.killer = killer; v.killWeapon = weapon; v.deadAt = this.elapsed;
     this.bodies.push({ v, x: v.x, z: v.z, t: this.elapsed, reported: false });
     /* そのときの全員の居場所を残す（会議のアリバイ・目撃の材料。後から変わらない事実） */
     const snap = this.all.filter(h => h !== v && !h.dead && !h.gone).map(h => ({ h, x: h.x, z: h.z, zone: this.zone(h.x, h.z), car: !!h.inCar }));
-    this.kills.push({ v, killer, weapon, t: this.elapsed, x: v.x, z: v.z, zone: this.zone(v.x, v.z), snap, dark: !!(this.dark && this.districtAt(v.x, v.z) === this.dark.i), check: !!(this.check && killer?.def && this.districtAt(v.x, v.z) === this.check.i), kcw: killer?.cw });
+    this.kills.push({ v, killer, weapon, selfDef, t: this.elapsed, x: v.x, z: v.z, zone: this.zone(v.x, v.z), snap, dark: !!(this.dark && this.districtAt(v.x, v.z) === this.dark.i), check: !!(this.check && killer?.def && this.districtAt(v.x, v.z) === this.check.i), kcw: killer?.cw });
     for (const k of this.all) if (k.role === 'kuro' && k.grudge === v && !k.grudgeDone) { if (killer === k) { k.grudgeDone = true; this.shop.earn(k, T.money.prey, '獲物の懸賞'); } else k.grudgeLost = 'dead'; /* 獲物を仕留めたことになるのは自分の手で倒したときだけ。警察・封鎖・他人の手では晴れない（最終バスのサドンデスでしか逃げられない） */ }
     if (killer && killer.isPlayer && weapon === 'knife' && !this.ended) { this.fx.slowmo(.55); this.kick = .6; }
     if (killer && killer.isPlayer && v === killer.grudge) { this.fx.banner('獲物を仕留めた', '渋谷駅前の深夜バスで逃げろ', 'win'); this.sound.ui('done'); }
@@ -1178,10 +1178,10 @@ export class Game {
     const near = talkers.filter(o => o.d < 160).sort((a, b) => a.d - b.d).slice(0, 4);
     if (killer && !killer.isPlayer && talkers.some(o => o.h === killer) && !near.some(o => o.h === killer)) near.push(talkers.find(o => o.h === killer));
     const said = new Map(), pairs = [], lied = new Set(), with_ = []; /* with_：「〇〇と一緒」と言った人と相手 */
-    /* 自分が倒したと認めて「先に襲われた」と言う：正当防衛で倒したシロは必ず言う。クロも、見られていたら同じことを言って言い逃れることがある（認めたからシロとは限らない） */
+    /* 自分が倒したと認めて「先に襲われた」と言う：正当防衛で倒したシロだけが必ず言う。クロも、見られていたら同じことを言って言い逃れることがある（認めたからシロとは限らない） */
     if (killer && alive.includes(killer) && kPos) {
       const seen = alive.some(h => h !== killer && h.role === 'shiro' && h.mem.some(m => m.who === killer && m.what === 'kill' && Math.abs(m.t - k.t) < 3));
-      if (killer.role === 'shiro' || (!killer.isPlayer && seen && this.R() < T.alibi.bluff)) { this.owned = killer; said.set(killer, kPos.zone); lines.push([killer, speak(killer, 'own', { v: body.v.s })]); add(killer, seen ? T.alibi.ownSeen : T.alibi.own); }
+      if ((killer.role === 'shiro' && k.selfDef /* 襲われていないのに倒したシロは「先に襲われた」と言わない */) || (killer.role === 'kuro' && !killer.isPlayer && seen && this.R() < T.alibi.bluff)) { this.owned = killer; said.set(killer, kPos.zone); lines.push([killer, speak(killer, 'own', { v: body.v.s })]); add(killer, seen ? T.alibi.ownSeen : T.alibi.own); }
     } /* pairs：シロが「一緒にいた」と言った相手（後で、その相手の話と食い違えば指摘する） */
     for (const o of near) {
       const h = o.h; if (o.done || said.has(h)) continue; /* 見かけた証言をした人・仲間をかばった人は重ねて言わない */
